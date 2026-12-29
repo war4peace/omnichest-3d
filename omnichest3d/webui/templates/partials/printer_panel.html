@@ -1,0 +1,10 @@
+{#
+The live panel of a printer's page, from /printers/<id>/status. It carries
+its own next poll, written by polled (webui/polling.py) with the interval
+the route chose: 5 s while the printer answers, 60 s after a poll got
+nothing usable, and none when the printer has no live status. The mark of
+the prints beside it goes with it, so the page learns of others.
+#}
+<div class="printer-status" {{ polled('printer-live', '/printers/' ~ p.id ~ '/status' ~ ('?prints=' ~ prints_mark if prints_mark else ''), poll, when=poll) }}>
+{% include "partials/printer_live.html" %}
+</div>

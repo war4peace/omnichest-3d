@@ -1,0 +1,5 @@
+{# The bar's menu, as htmx swaps it into #selection-menu (routes_open.
+   open_selection_menu). The macro is the same one the page without
+   JavaScript draws, in the flow rather than floating. #}
+{% import "partials/open_menu.html" as openmenu %}
+{{ openmenu.selection_menu(pack, selected, slicers, offer, problem, computers_link, csrf_token, floating=True) }}

@@ -1,0 +1,433 @@
+{% extends "base.html" %}
+{% import "_macros.html" as macros %}
+{% block title %}Filaments - OmniChest 3D{% endblock %}
+{% block content %}
+{#
+The filament a household keeps in its own Spoolman, read when the page
+opens and on Refresh (webui/routes_filaments.py). The List view: one row
+per filament, its spools stacked in one cell, a line each or "2×" for
+several alike. webui/filament_list.py says what each value means and
+which columns the one-value rule leaves out.
+
+Spool-level columns (Format, Where, Price and a household's own spool
+fields) hold a line per spool line, each the same height, so a value
+sits level with its spool's line; so do the admins' Spoolman links. A
+row unfolds on a click into what is rarely needed.
+
+The search box works as the pack list's (webui/filament_search.py).
+Typed into, it asks for the page again and puts the answer's #filaments,
+counts and controls in place of its own, the box left as it is; the
+controls write the box and load the page.
+
+By color family draws the same filaments as cards under each family's
+heading, each card's lines as the List's lines, with the fields the
+one-value rule keeps. Each account keeps its view; the View chips choose
+it.
+#}
+{% set admin = user.role == 'admin' %}
+{% macro value(shown) -%}
+{%- if shown.date %}<time datetime="{{ shown.date }}" data-date>{{ shown.text }}</time>{% else %}{{ shown.text }}{% endif -%}
+{%- endmacro %}
+{% macro spoolman_link(path, words, title) -%}
+<a href="{{ address }}/{{ path }}" target="_blank" rel="noopener noreferrer" title="{{ title }}">{{ words }}</a>
+{%- endmacro %}
+{#  One to three colours side by side, or a dashed ring where Spoolman
+    has none. #}
+{% macro swatch(row, size='') -%}
+{%- if row.colours %}
+<span class="filament-swatch{% if size %} {{ size }}{% endif %}{% if row.translucent %} is-translucent{% endif %}"{% if row.translucent %} title="Translucent"{% endif %}>
+  {%- for colour in row.colours %}<i style="background:#{{ colour.rgb }};opacity:{{ colour.opacity }}"></i>{% endfor -%}
+</span>
+{%- else %}
+<span class="filament-swatch is-none{% if size %} {{ size }}{% endif %}" title="No color picked in Spoolman"></span>
+{%- endif %}
+{%- endmacro %}
+{#  A value on a card, which has no headings: the net weight and the
+    price say what they are, a household's own field gives its name, and
+    each names its column when pointed at. A brand, a material, a format
+    and a number never break inside themselves; Where and a household's
+    own fields may be long text, and wrap. #}
+{% macro fact(column, shown) -%}
+{%- if '.' in column.key %}<span>{{ column.heading }}: {{ value(shown) }}</span>
+{%- else %}<span{% if column.key != 'where' %} class="filament-fact"{% endif %} title="{{ column.heading }}">
+  {%- if column.key == 'weight' %}{{ shown.text }} net
+  {%- elif column.key == 'price' %}{{ shown.text }}{% if listing.currency %} {{ listing.currency }}{% endif %}
+  {%- else %}{{ value(shown) }}{% endif %}</span>
+{%- endif %}
+{%- endmacro %}
+{% macro state(line) -%}
+<span class="filament-state{% if line.state|lower == 'ordered' %} is-ordered{% elif line.state == 'Empty' %} is-empty{% endif %}">
+  {%- if line.count > 1 %}{{ line.count }}&times; {% endif %}{{ line.state }}</span>
+<span class="filament-left{% if not line.left_known %} is-unknown{% endif %}">{{ line.left }}</span>
+{%- endmacro %}
+
+<h2>Filaments {% call macros.help('filaments-help', 'About filaments') %}
+  Read from your Spoolman when this page opens, and again on Refresh. Filaments and spools are added and changed in
+  Spoolman.
+{% endcall %}</h2>
+
+{% if not address %}
+{#  What Spoolman is and where its address goes, for an admin; the menu
+    offers the page to no one else until there is one. #}
+{% if admin %}
+<p>
+  This page lists the filament kept in
+  <a href="https://github.com/Donkie/Spoolman" target="_blank" rel="noopener noreferrer">Spoolman</a>, a free inventory
+  of filaments and spools that runs on your own server. No Spoolman is connected yet.
+</p>
+<p>Its address goes in <a href="/admin/settings#setting-spoolman">Admin &rarr; Settings</a>.</p>
+{% else %}
+<p>No Spoolman is connected, so there is no filament to list. An admin connects one.</p>
+{% endif %}
+{% else %}
+
+{#  The counts: everything read, the filaments with no spool and the
+    Empty spools included, and how many filaments are not shown for
+    having no spool behind the (?). A search puts its answer's in place,
+    as it read Spoolman again. #}
+<div id="filament-counts">
+{% if listing %}
+<p class="meta filament-counts">F: {{ listing.filaments }}, S: {{ listing.spools }}
+  {% call macros.help('filament-counts-help', 'About these numbers') -%}
+  {{ listing.filaments }} filament{{ '' if listing.filaments == 1 else 's' }} and {{ listing.spools }}
+  spool{{ '' if listing.spools == 1 else 's' }} read from your Spoolman{% if listing.version %} {{ listing.version }}{% endif %}.
+  {%- if listing.no_spool %} {{ listing.no_spool }} filament{{ ' with no spool is' if listing.no_spool == 1 else 's with no spool are' }} not shown.{% endif %}
+  {%- endcall %}</p>
+{% endif %}
+</div>
+
+{#  The box, drawn once: a search swaps what is under it, so what is
+    typed while one runs is kept. The order rides along in the form, as
+    the headings chose it. Without a list there is nothing to search. #}
+{% if listing %}
+<form class="search-bar filament-search" method="get" action="/filaments">
+  <div class="search-line">
+    <input type="search" name="q" value="{{ q }}"
+           placeholder="pla  brand:&quot;Bambu Lab&quot; state:opened where:dryer dry:yes"
+           hx-get="/filaments" hx-trigger="keyup changed delay:300ms, search" hx-include="closest form"
+           hx-target="#filaments" hx-select="#filaments" hx-swap="outerHTML"
+           hx-select-oob="#filament-counts,#filament-controls" hx-push-url="true"
+           autocomplete="off" spellcheck="false" aria-label="Search filaments"
+           aria-describedby="filament-search-help">
+    {% if sort != default_sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    {% call macros.help('filament-search-help', 'How to search') %}
+      A word on its own searches brand, name, material, color, format, where, shop, the comments and your own text
+      fields. These narrow it to one field and match anywhere in it: <code>name:</code> <code>where:</code>
+      <code>shop:</code>. These name a value: <code>brand:</code> <code>material:</code> <code>color:</code>
+      <code>format:</code> <code>diameter:</code> <code>state:</code> <code>dry:yes|no</code>. The spool keys,
+      <code>state:</code> <code>dry:</code> <code>format:</code> <code>where:</code> and <code>shop:</code>, also
+      narrow a filament's spools. A leading <code>!</code> turns a term around; <code>*</code> stands for any run of
+      characters, <code>?</code> for one; a quoted value is one term.
+    {% endcall %}
+  </div>
+</form>
+{% endif %}
+
+{#  The controls, each writing its key into the box: its own form, so a
+    choice sends its key alone and leaves a term it cannot show in
+    another key as typed (the pack list's Category and Library, the same
+    way). A control with one value to offer is left out. One whose key
+    holds what it cannot show, "material:!pla" say, says "As typed". Then
+    Reset, back to state:!empty, Refresh and Export, a CSV of the spools
+    shown. #}
+<div id="filament-controls" class="filter-selects filament-controls">
+  {% if listing %}
+  {% for control in listing.controls %}
+  {% set picked = control.picked(query) %}
+  <form class="filter-category" method="get" action="/filaments">
+    <input type="hidden" name="q" value="{{ q }}">
+    {% if sort != default_sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    <label for="filament-{{ control.key }}-select">{{ control.label }}</label>
+    <select id="filament-{{ control.key }}-select" name="{{ control.key }}" onchange="this.form.requestSubmit()">
+      {% if picked is none %}<option value="" selected disabled>As typed</option>{% endif %}
+      <option value=""{% if picked == '' %} selected{% endif %}>All</option>
+      {% if control.key == 'state' %}
+      <option value="{{ all_but_empty }}"{% if picked == all_but_empty %} selected{% endif %}>All but Empty</option>
+      {% endif %}
+      {% for option in control.options %}
+      <option value="{{ option.written }}"{% if picked == option.value %} selected{% endif %}>{{ option.value }} ({{ option.count }})</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="needs-no-script">Go</button>
+  </form>
+  {% endfor %}
+  {% if listing.dry_control %}
+  {#  Ticked for dry:yes alone; a click on it writes dry:yes, or, ticked,
+      takes the key out of the box. #}
+  <form class="filter-category" method="get" action="/filaments">
+    <input type="hidden" name="q" value="{{ q }}">
+    {% if sort != default_sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    <input type="hidden" name="dry" value="{{ '' if query.dry else 'yes' }}">
+    <label class="filament-dry-control"><input type="checkbox"{% if query.dry %} checked{% endif %}
+           onchange="this.form.requestSubmit()"> Dry first</label>
+    <button type="submit" class="needs-no-script">Go</button>
+  </form>
+  {% endif %}
+  <a class="chip" href="{{ reset_url }}" title="Back to how the page opens">Reset</a>
+  {% endif %}
+  <a class="chip" href="{{ refresh_url }}" title="Read Spoolman again">Refresh</a>
+  {% if listing %}
+  <a class="chip filament-export" href="{{ export_url }}" title="Download the spools shown as a CSV file">Export</a>
+  {% endif %}
+</div>
+
+{#  What a search swaps; data-search is the search it was drawn for,
+    which the script below puts in the box's value attribute, so the
+    browser's Back shows the box as the list was. #}
+<div id="filaments" data-search="{{ q }}" data-view="{{ view }}">
+{% include "partials/filament_spoolman_line.html" %}
+
+{% if listing and admin %}
+{% if not listing.keeps_fields %}
+<p class="meta">This Spoolman keeps no fields of its own, so it holds no state, format or Dry first.</p>
+{% elif listing.missing_fields %}
+<p class="meta">
+  Your Spoolman lacks some of the tool's fields ({{ listing.missing_fields | join(', ') }}).
+  <a href="/admin/settings#setting-spoolman">Admin &rarr; Settings</a> adds them.
+</p>
+{% endif %}
+{% endif %}
+
+{#  With no copy - a restart during an outage, or a Spoolman never read -
+    the line above says why, and nothing more is shown. #}
+{% if listing %}
+{% if query.unrecognized %}
+<p class="search-unrecognized">Not understood, ignored: {{ query.unrecognized|join(', ') }}</p>
+{% endif %}
+{% if not listing.spools %}
+<p class="meta">Your Spoolman holds no spools yet.</p>
+{% else %}
+<div class="filament-under">
+  <p class="meta filament-matching">{{ listing.rows|length }} matching.</p>
+  {#  The account's view: these are the only links that name one, and
+      the address they leave behind does not, so the search and the
+      order stay and Back never brings a view back. #}
+  <div class="view-chips">
+    <span class="filter-label">View</span>
+    {% for name, label in view_chips %}
+    <a class="chip{% if view == name %} is-on{% endif %}" href="{{ view_url(name) }}" hx-get="{{ view_url(name) }}"
+       hx-target="#filaments" hx-select="#filaments" hx-swap="outerHTML" hx-replace-url="{{ refresh_url }}"
+       {%- if view == name %} aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% if listing.rows and view == 'colour' %}
+{#  By color family: a heading per family with how many filaments it
+    holds, in the families' order, "Unknown" last. A card is the List's
+    row: its name, the filament's fields the one-value rule keeps, then a
+    line per spool line, and an admin's Spoolman links. #}
+{% for family in listing.families %}
+<section class="filament-family">
+  <h3 class="filament-family-heading">{{ family.name }} <span class="meta">{{ family.rows|length }}</span></h3>
+  <div class="filament-cards">
+    {% for row in family.rows %}
+    <article class="filament-card">
+      {% if listing.swatch %}{{ swatch(row, 'is-big') }}{% endif %}
+      <div class="filament-card-body">
+        <div class="filament-card-name">{{ value(row.values['name']) }}</div>
+        <div class="filament-card-facts">
+          {%- for column in listing.card_facts if not row.values[column.key].blank %}{{ ' · ' if not loop.first }}{{ fact(column, row.values[column.key]) }}{% endfor -%}
+        </div>
+        <div class="filament-card-lines">
+          {%- for line in row.lines %}
+          <div class="filament-card-line">{{ state(line) }}
+            {%- for column in listing.card_spool_facts if not line.values[column.key].blank %}{{ ' ' if loop.first else ' · ' }}{{ fact(column, line.values[column.key]) }}{% endfor %}
+            {%- if line.dry %} <span class="filament-dry" title="Dry it before printing">Dry first</span>{% endif %}</div>
+          {%- endfor %}
+        </div>
+        {% if admin %}
+        {% set spool_ids = row.lines | map(attribute='spool_ids') | sum(start=[]) %}
+        <div class="filament-card-spoolman">In Spoolman:
+          {{ spoolman_link('filament/show/' ~ row.filament_id, 'filament #' ~ row.filament_id, 'Change this filament in Spoolman') }}
+          {%- if spool_ids %}, spool{{ 's' if spool_ids|length > 1 }}
+          {%- for spool_id in spool_ids %} {{ spoolman_link('spool/show/' ~ spool_id, '#' ~ spool_id, 'Change this spool in Spoolman') }}{% endfor %}{% endif %}</div>
+        {% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+{% elif listing.rows %}
+{% set width = listing.columns | length + (1 if listing.swatch else 0) + (1 if admin else 0) %}
+{#  A household's own fields can make it wider than the window: then the
+    table scrolls within its own box, not the page. #}
+<div class="table-scroll">
+<table class="print-jobs filament-list">
+  <thead>
+    <tr>
+      {% if listing.swatch %}<th class="filament-swatch-cell"></th>{% endif %}
+      {#  Every heading but Spools sorts by its column, and the one sorted
+          reverses; Material, Brand and Name to start with. #}
+      {% for column in listing.columns %}
+      {% if column.sortable %}
+      {% set active = listing.is_sorted_by(column.key) %}
+      <th class="sortable{% if active %} is-on{% endif %}{% if column.numeric %} num-cell{% endif %}" scope="col"
+          {% if active %}aria-sort="{{ 'descending' if listing.descending else 'ascending' }}"{% endif %}>
+        <a href="{{ sort_url(column.key) }}"
+           title="{% if active %}Reverse this order{% else %}Sort by {{ column.heading|lower }}{% endif %}">{{ column.heading }}{% if active %} {{ '↓' if listing.descending else '↑' }}{% endif %}</a>
+      </th>
+      {% else %}
+      <th scope="col">{{ column.heading }}</th>
+      {% endif %}
+      {% endfor %}
+      {% if admin %}<th scope="col" class="filament-spoolman">{{ spoolman_link('', 'Spoolman', 'Open Spoolman') }}</th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in listing.rows %}
+    <tr class="filament-row" tabindex="0" aria-expanded="false" aria-controls="filament-more-{{ row.filament_id }}">
+      {% if listing.swatch %}
+      <td class="filament-swatch-cell">{{ swatch(row) }}</td>
+      {% endif %}
+      {% for column in listing.columns %}
+      {% if column.key == 'spools' %}
+      <td class="filament-spools">
+        {%- for line in row.lines %}
+        <div class="filament-line">
+          {{ state(line) }}
+          {%- if line.dry %} <span class="filament-dry" title="Dry it before printing">Dry first</span>{% endif %}
+        </div>
+        {%- endfor %}
+      </td>
+      {% elif column.level == 'spool' %}
+      <td class="filament-lines{% if column.numeric %} num-cell{% endif %}">
+        {%- for line in row.lines %}<div class="filament-line">{{ value(line.values[column.key]) }}</div>{% endfor -%}
+      </td>
+      {% else %}
+      <td class="filament-one{% if column.numeric %} num-cell{% endif %}">{{ value(row.values[column.key]) }}</td>
+      {% endif %}
+      {% endfor %}
+      {% if admin %}
+      {#  Each filament and spool linked to its page in Spoolman, a
+          spool's links level with its line. #}
+      <td class="filament-spoolman">
+        <div class="filament-spoolman-links">
+          <div class="filament-line">{{ spoolman_link('filament/show/' ~ row.filament_id, 'Filament #' ~ row.filament_id, 'Change this filament in Spoolman') }}</div>
+          <div>
+            {%- for line in row.lines %}
+            <div class="filament-line">Spool{{ 's' if line.count > 1 }}
+              {%- for spool_id in line.spool_ids %} {{ spoolman_link('spool/show/' ~ spool_id, '#' ~ spool_id, 'Change this spool in Spoolman') }}{% endfor %}</div>
+            {%- endfor %}
+          </div>
+        </div>
+      </td>
+      {% endif %}
+    </tr>
+    <tr class="filament-more" id="filament-more-{{ row.filament_id }}" hidden>
+      {% if listing.swatch %}<td></td>{% endif %}
+      <td colspan="{{ width - (1 if listing.swatch else 0) }}">
+        {% if row.anything_more %}
+        {% if row.maker_page %}
+        <p>Maker's page:
+          {% if row.maker_page_linked %}<a href="{{ row.maker_page }}" target="_blank" rel="noopener noreferrer">{{ row.maker_page }}</a>{% else %}{{ row.maker_page }}{% endif %}</p>
+        {% endif %}
+        {% if row.comment %}<p>{{ row.comment }}</p>{% endif %}
+        {% for more in row.spools_more if more.anything %}
+        <p>{{ more.heading }}:
+          {%- for before, date, after in more.parts %} {{ before }}
+          {%- if date %} <time datetime="{{ date }}" data-date>{{ date[:10] }}</time>{% endif %}
+          {%- if after %} {{ after }}{% endif %}{{ ',' if not loop.last }}
+          {%- endfor %}</p>
+        {% endfor %}
+        {% else %}
+        <p>Nothing more is recorded for this filament.</p>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endif %}
+</div>
+{#  A row unfolds and folds on a click, or Enter or Space when it has
+    the focus; a link in it opens the link instead, and a click that ends
+    a text selection does nothing. Bound once, for every list a search
+    draws. After a search, the box's value attribute follows the search
+    drawn (htmx's snapshot for Back keeps attributes), and its text too
+    when something else asked.
+
+    Export, clicked, adds the browser's time zone to its address, for
+    the days the file writes and the one in its name; without it the
+    server's zone is used.
+
+    A page the browser puts back from memory (htmx's snapshot on Back, or
+    the back/forward cache) is in the view it was drawn in. If this tab
+    has drawn the other view since, the account now says that one, so the
+    page is read again, as the pack list's check does. #}
+<script>
+(function () {
+  if (window.filamentRowsBound) { return; }
+  window.filamentRowsBound = true;
+  var VIEW_KEY = 'omnichest.filamentView';
+  function drawnView() {
+    var list = document.getElementById('filaments');
+    return list ? list.getAttribute('data-view') : null;
+  }
+  function rememberView() {
+    var view = drawnView();
+    if (!view) { return; }
+    try { sessionStorage.setItem(VIEW_KEY, view); } catch (e) { /* the check just does not run */ }
+  }
+  function viewOutOfDate() {
+    var view = drawnView();
+    var last = null;
+    try { last = sessionStorage.getItem(VIEW_KEY); } catch (e) { return false; }
+    return Boolean(view && last && view !== last);
+  }
+  var entry = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+  if (entry && entry.type === 'back_forward' && viewOutOfDate()) { window.location.reload(); return; }
+  rememberView();
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted && viewOutOfDate()) { window.location.reload(); }
+  });
+  document.addEventListener('htmx:historyRestore', function () {
+    if (viewOutOfDate()) { window.location.reload(); }
+  });
+  document.addEventListener('htmx:afterSwap', function (event) {
+    var list = document.getElementById('filaments');
+    var box = document.querySelector('.filament-search input[name="q"]');
+    var target = event.detail && event.detail.target;
+    if (!list || !target || target.id !== 'filaments') { return; }
+    rememberView();
+    if (!box) { return; }
+    var drawn = list.getAttribute('data-search');
+    box.setAttribute('value', drawn);
+    var asker = event.detail.requestConfig && event.detail.requestConfig.elt;
+    if (asker !== box && box.value !== drawn) { box.value = drawn; }
+  });
+  document.addEventListener('click', function (evt) {
+    var link = evt.target.closest && evt.target.closest('a.filament-export');
+    if (!link) { return; }
+    try {
+      var url = new URL(link.href);
+      url.searchParams.set('tz', Intl.DateTimeFormat().resolvedOptions().timeZone);
+      link.href = url.toString();
+    } catch (e) { /* the server's zone, then */ }
+  });
+  function toggle(row) {
+    var more = document.getElementById(row.getAttribute('aria-controls'));
+    if (!more) { return; }
+    more.hidden = !more.hidden;
+    row.setAttribute('aria-expanded', more.hidden ? 'false' : 'true');
+  }
+  document.addEventListener('click', function (evt) {
+    var row = evt.target.closest && evt.target.closest('tr.filament-row');
+    if (!row || evt.target.closest('a, button')) { return; }
+    if (window.getSelection && String(window.getSelection())) { return; }
+    toggle(row);
+  });
+  document.addEventListener('keydown', function (evt) {
+    var row = evt.target;
+    if ((evt.key === 'Enter' || evt.key === ' ') && row.matches && row.matches('tr.filament-row')) {
+      evt.preventDefault();
+      toggle(row);
+    }
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

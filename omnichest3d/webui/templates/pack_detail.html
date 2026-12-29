@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+{% import "_macros.html" as macros %}
+{% block title %}{{ pack.display_name }} - OmniChest 3D{% endblock %}
+{% block head %}
+{% include "partials/viewer_importmap.html" %}
+{# The pack page never loads three.js until a model row's "3D" button is
+   pressed: this delegate imports viewer.js on the click, and the import
+   resolves the bare "three" specifier through the map above. A classic
+   <script>, so browsing packs costs nothing. #}
+<script>
+  document.addEventListener('click', function (event) {
+    if (!event.target.closest) return;
+    // A model row's "3D" button opens a floating preview over the list,
+    // so a reader never leaves the page they are scanning.
+    var modalButton = event.target.closest('[data-viewer-modal]');
+    if (!modalButton || modalButton.disabled) return;
+    modalButton.disabled = true;
+    import('{{ static_url("viewer.js") }}')
+      .then(function (viewer) { viewer.openModal(modalButton); })
+      .catch(function (error) { console.error(error); })
+      .finally(function () { modalButton.disabled = false; });
+  });
+</script>
+{% if offer and offer.paired %}
+{% include "partials/open_menu_script.html" %}
+{% endif %}
+{% endblock %}
+{% block content %}
+{# Drawn as the whole library; base.html points it at the list the reader
+   came from, which only the browser knows. #}
+<p><a href="/packs" data-back-to-list>&laquo; Back to packs</a></p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if notice %}<p class="job-busy" role="status">{{ notice }}</p>{% endif %}
+<h2>{{ pack.display_name }}</h2>
+{% if user.role == 'admin' and pack.original_name and pack.original_name != pack.display_name %}
+{# The name its folder had before the import's renaming, an admin's to put
+   back. A <div>, for the same reason .pack-actions is: the button is a form.
+   Shown only while it differs: a name typed back by hand has nothing to
+   revert. #}
+<div class="pack-original-name meta">
+  Original name: <code>{{ pack.original_name }}</code>
+  {% if not write_refusal %}
+  <form class="inline-form" method="post" action="/packs/{{ pack.id }}/revert-name">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="secondary" title="Gives the pack's folder this name again.">Revert</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+<p class="meta">
+  {{ macros.tech_badge(pack.print_technology) }}
+  {{ macros.partial_badge(missing_files|length) }}
+  {{ macros.corrupted_badge(corrupted.total) }}
+  {{ macros.library_badge(library_away) }}
+  {{ macros.gone_badge(folder_gone) }}
+  {{ macros.review_badge(library_in_review, library_not_ready) }}
+  added <time datetime="{{ pack.accepted_at }}" data-date>{{ pack.accepted_at[:10] }}</time>
+</p>
+{# The category is the folder this pack physically sits in, and it was
+   the one pack-level fact this page did not state. A link rather than
+   text, like every other fact the library can be filtered by: it writes
+   the search that lists the rest of the folder.
+
+   Changing it enters the SAME flow the action panel's Change category
+   does, with a selection of one - a recategorization moves a folder on
+   disk under the library lock, so it keeps its preview and its
+   refusals here rather than becoming a dropdown that saves itself. #}
+<p class="pack-category">
+  Category:
+  {% if pack.category %}
+  <a href="/packs?q={{ ('in:"' ~ pack.category ~ '"')|urlencode }}">{{ pack.category }}</a>
+  {% else %}
+  <span class="meta">none (this pack is not in a category folder)</span>
+  {% endif %}
+  {% if user.role == 'admin' and not write_refusal %}
+  <a class="button" href="/admin/packs/category?ids={{ pack.id }}&amp;back=/packs/{{ pack.id }}">Change&hellip;</a>
+  {% endif %}
+</p>
+{% if pack_library %}
+{# Which library - which share - the pack is in, once there is more than
+   one. An admin's, like the folder's path. #}
+<p class="pack-library">Library: <a href="/admin/libraries?library={{ pack_library.id }}">{{ pack_library.label }}</a></p>
+{% endif %}
+{# Tags are a property of the PACK, so they live here and never on a
+   model row. #}
+{% include "partials/pack_tags.html" %}
+{% if missing_files %}
+<div class="missing-files">
+  <h3>Missing from the archive</h3>
+  <p class="meta">
+    The archive this pack came from listed {{ missing_files|length }} file{{ 's' if missing_files|length != 1 }}
+    it could not deliver: a damaged download. Everything else extracted normally.
+    These are not on disk, so they cannot be downloaded.
+  </p>
+  <ul>
+    {% for f in missing_files %}
+    <li class="missing-file">{{ f.relative_path }}
+      <span class="missing-file-meta">({{ f.size_bytes }} bytes, {{ f.reason }})</span>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{# Its model files found damaged, cut short, empty or holding no model, by name,
+   each a link to its row in the folder that holds it: each row is marked too,
+   but a pack paged 200 rows at a time is no place to look for two. Everyone
+   sees it; deleting the pack or replacing a file is what the page offers an
+   admin already. #}
+{% if corrupted.total %}
+<div class="corrupted-files">
+  <h3>Corrupted</h3>
+  <p class="meta">
+    {{ corrupted.total }} of this pack&rsquo;s {{ model_total }} models {{ 'is' if corrupted.total == 1 else 'are' }} corrupted.
+  </p>
+  <ul>
+    {% for m in corrupted.models %}
+    <li class="corrupted-file"><a href="{{ m.url }}">{{ m.path }}</a>
+      <span class="corrupted-file-meta">{{ m.title }}</span></li>
+    {% endfor %}
+    {% if corrupted.total > corrupted.models|length %}
+    <li class="corrupted-file-more">and {{ corrupted.total - corrupted.models|length }} more</li>
+    {% endif %}
+  </ul>
+</div>
+{% endif %}
+{# A <div>, not a <p>: the mark buttons are forms, and a parser closes a
+   <p> at the first <form>, which left this row's flex layout applying
+   to nothing. #}
+<div class="pack-actions">
+  {{ macros.mark_button('favorite', 'pack', pack.id, pack_favorited, csrf_token) }}
+  {{ macros.mark_button('wishlist', 'pack', pack.id, pack_wishlisted, csrf_token) }}
+  <a class="button" href="/packs/{{ pack.id }}/download">Download all (.zip)</a>
+  {% if offer and offer.paired %}
+  {# The files are already on the user's own share, so this asks their
+     helper to show the folder in Explorer rather than re-download it as a
+     zip (architecture.md, "The helper relay"). The helper turns the path
+     into the one its own machine uses. Shown to anyone with a paired
+     computer, like Open…: a helper that is off or out of date answers
+     with a sentence, below, not with a missing button.
+
+     It opens the folder the list shows: the list's folder line carries a
+     hidden `folder` joined to this form by its id, so a folder click,
+     which swaps the list and not these buttons, changes what it sends. #}
+  <form id="pack-open-folder" class="inline-form" method="post" action="/packs/{{ pack.id }}/open-folder"
+        hx-post="/packs/{{ pack.id }}/open-folder" hx-target="#folder-status" hx-swap="innerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="button">Open folder</button>
+  </form>
+  {% endif %}
+  {% if user.role == 'admin' %}
+  {# The cover is the database's, so it is chosen in any library. #}
+  <a class="button" href="/packs/{{ pack.id }}/cover/choose">Choose cover</a>
+  {# A reading writes the database, so a pack is read again in any library
+     that is there (architecture.md, "Reconcile", *One pack is read again
+     on its own*); one that is not says so when pressed. #}
+  <form class="inline-form" method="post" action="/packs/{{ pack.id }}/read-again">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="button" data-pending-label="Reading…"
+            title="Reads this pack's folder again: files put in, removed or changed since the last reading, and its cover.">Read again</button>
+  </form>
+  {% if not write_refusal %}
+  <a class="button" href="/packs/{{ pack.id }}/rename">Rename</a>
+  {# Opens its confirmation in a pop-up over this page (base.html,
+     data-fetch-modal); without JavaScript the href is that page. #}
+  <a class="button danger" href="/packs/{{ pack.id }}/delete/confirm"
+     data-fetch-modal="Delete “{{ pack.display_name }}”?">Delete pack</a>
+  {% endif %}
+  {% endif %}
+</div>
+{% if write_refusal %}
+<p class="meta pack-browse-only">{{ write_refusal }}</p>
+{% endif %}
+{% if offer and offer.paired %}
+{# Open folder's answer, right under the button: #open-status belongs to
+   the model list, and on a phone that is a screen or two further down. #}
+<div id="folder-status" class="open-status-area"></div>
+{% endif %}
+<hr class="plate-rule">
+<div class="detail-layout">
+  <div class="detail-preview" id="detail-preview">
+    {# The pack's own image, full size, falling back to the small rendered
+       copy if the original has gone from disk since; with no cover, the
+       first model's picture, the same way. #}
+    {% set big, small = none, none %}
+    {# Each with the moment it was drawn: a cover chosen again is a new
+       address, which no browser answers from its cache. #}
+    {% if has_cover %}
+    {% set big = versioned("/packs/%d/cover/full" % pack.id, cover_drawn_at) %}
+    {% set small = versioned("/packs/%d/cover" % pack.id, cover_drawn_at) %}
+    {% elif preview_model_id %}
+    {% set big = versioned("/packs/%d/preview/%d" % (pack.id, preview_model_id), preview_drawn_at) %}
+    {% set small = versioned("/thumbnails/%d" % preview_model_id, preview_drawn_at) %}
+    {% endif %}
+    {% if big %}
+    {# Maximize cover: the picture as large as the window holds, in a
+       pop-up over the page (base.html, data-image-modal) - from the
+       button, or from the picture itself. It replaced View in 3D, Open
+       full window and the first model's name, which sat here and had
+       nothing to do with the cover; every model row keeps its own 3D.
+       Without JavaScript both are links to the image. #}
+    <a href="{{ big }}" data-image-modal="{{ big }}" data-image-title="{{ pack.display_name }}" data-image-maximize>
+      <img src="{{ big }}" alt="{{ pack.display_name }}"
+           onerror="this.onerror=null; this.src='{{ small }}';">
+    </a>
+    <p class="cover-actions">
+      <a class="button" href="{{ big }}" data-image-modal="{{ big }}" data-image-title="{{ pack.display_name }}"
+         data-image-fallback="{{ small }}" data-image-maximize>Maximize cover</a>
+    </p>
+    {% else %}
+    <div class="pack-thumb pack-thumb-placeholder">No preview</div>
+    {% endif %}
+  </div>
+  <div>
+    {# The pack's own search box. Free text, no key grammar: this
+       filters one pack's files, and there is nothing here for `type:`
+       or `fav:` to mean. Terms are ANDed and matched against the WHOLE
+       relative path, which is what makes `upright m60` find
+       `Upright/M60 Gunner.stl`.
+
+       Outside #pack-models on purpose - the box must not be swapped out
+       from under the cursor while somebody is typing in it. #}
+    <form class="search-bar model-search" method="get" action="/packs/{{ pack.id }}">
+      {# A search made inside a folder stays in that folder. hx-include
+         is what carries it - htmx sends the element's own value for a
+         GET, not the form's, so without this the folder would be
+         dropped on the first keystroke while the no-JS submit kept it. #}
+      {% if folder is not none %}<input type="hidden" name="folder" value="{{ folder }}">{% endif %}
+      <input type="search" name="q" value="{{ q }}"
+             placeholder="Filter this pack&rsquo;s files"
+             aria-label="Search this pack"
+             hx-get="/packs/{{ pack.id }}" hx-trigger="keyup changed delay:300ms, search"
+             hx-include="closest form"
+             hx-target="#pack-models" hx-push-url="true" autocomplete="off">
+      <div class="search-hint">
+        Type a part of a file name or folder name. <code>*</code> stands for any characters,
+        <code>?</code> for a single character.
+      </div>
+    </form>
+    {# Pinned to the top of the list together, so a choice made at row 80
+       is on screen with its answer - and one pinned block rather than
+       two, which would stack on top of each other. Outside #pack-models,
+       so a search or a folder click swaps neither.
+
+       The selection bar: what the ticked models are for.
+
+       #open-status: what the helper answered, in one place for the whole
+       page, because the menu that asked closes as soon as it has asked. #}
+    <div class="list-head">
+      {% include "partials/model_selection.html" %}
+      {% if offer and offer.paired %}
+      <div id="open-status" class="open-status-area"></div>
+      {% endif %}
+    </div>
+    <div id="pack-models">
+      {% include "partials/model_list.html" %}
+    </div>
+  </div>
+</div>
+{% endblock %}

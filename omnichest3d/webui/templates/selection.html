@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Selected packs - OmniChest 3D{% endblock %}
+{% block content %}
+{# The dock's Show without JavaScript: the packs ticked on the page it
+   came from. With it, the same fragment opens in a pop-up over the list
+   and lists the whole selection. #}
+<p><a href="{{ back }}">&laquo; Back to packs</a></p>
+<h2>Selected packs</h2>
+{% include "partials/selection_view.html" %}
+{% endblock %}

@@ -1,0 +1,64 @@
+{# Back up now's buttons, the copy being made, and the backup list
+   (webui/routes_admin_database.py). Asks for itself while a copy is
+   being made, so the new copy appears in the list when it is done. #}
+{% import "_macros.html" as m %}
+<div {{ polled('database-copies', '/admin/database', when=running) }}>
+  {% for choice in back_up_now %}
+  <div class="database-backup-now {{ 'of-pictures' if choice.holds == 'pictures' else 'of-library' }}">
+    {% for place in choice.places %}
+    <form method="post" action="/admin/database/backup" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="holds" value="{{ choice.holds }}">
+      <input type="hidden" name="where" value="{{ place.where }}">
+      <button type="submit"{% if running or place.refusal %} disabled{% endif %} title="{{ place.refusal or place.said }}">{{ place.label }}</button>
+    </form>
+    {% endfor %}
+    {% if choice.export %}
+    <a class="button" href="/admin/database/export?holds={{ choice.holds }}" download title="{{ choice.export }}">Export</a>
+    {% else %}
+    <button type="submit" disabled title="Export does not work with this server's version of SQLite. Make an internal backup, then download it from the list.">Export</button>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% if refused %}<p class="error" role="alert">{{ refused }}</p>{% endif %}
+  {% if job %}
+  {#- The Prepare tab's line. A copy counts nothing: SQLite writes it in
+      one call. Once it has ended, what it made takes the items' place. #}
+  <div class="database-job" role="status">
+    {{ m.job_line(job, 'database-copy', running=waiting or 'Making a backup…', words=job.summary or '', items='') }}
+    {% if job.status == 'failed' %}<pre class="job-output job-error">The backup was not made: {{ job.error }}</pre>{% endif %}
+  </div>
+  {% endif %}
+
+  {# Folded until opened; its id keeps it open through a redraw
+     (base.html), and a copy deleted from it lands back on it open. #}
+  <details class="fold-section" id="backup-list"{% if list_open %} open{% endif %}>
+  <summary><h4>Backup list{% if copies %} ({{ copies | length }}){% endif %}{% if copies | selectattr('theirs') | first %} {% call m.help("database-theirs-help", "What a backup from another database is", mark="i") %}A backup “from another database” was made by another server that uses the same folder, or by this one before it was set up again. You can restore it. It is kept until you delete it.{% endcall %}{% endif %}</h4></summary>
+  {% if copies %}
+  <table class="model-list database-copies">
+    <thead>
+      <tr><th>Made</th>{% if external %}<th>Where</th>{% endif %}<th>Holds</th><th>Size</th><th>How</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for copy in copies %}
+      <tr>
+        <td><time datetime="{{ copy.taken }}">{{ copy.taken }}</time></td>
+        {% if external %}<td>{{ copy.where }}</td>{% endif %}
+        <td>{{ copy.holds }}</td>
+        <td>{{ copy.size }}</td>
+        <td>{{ copy.made_by }}{% if copy.theirs %}, from another database{% endif %}</td>
+        <td><a href="{{ copy.download }}" download="{{ copy.download_name }}"
+               title="Save {{ copy.download_name }} on this computer">Download</a>
+            <a href="{{ copy.restore }}"
+               data-fetch-modal="Restore this backup?">Restore&hellip;</a>
+            <a href="{{ copy.delete }}"
+               data-fetch-modal="Delete this backup?">Delete&hellip;</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="meta">No backups yet.</p>
+  {% endif %}
+  </details>
+</div>

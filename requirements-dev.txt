@@ -1,0 +1,11 @@
+# What a checkout needs to run the checks. Not installed in the runtime
+# image - see requirements.lock for that.
+pytest==9.1.1
+# Runs tests/unit across every core (scripts/check.sh): the suite is
+# CPU-bound.
+pytest-xdist==3.8.0
+httpx==0.28.1
+ruff==0.16.5
+# Browser tests for the 3D viewer (tests/browser/). Never in the runtime image.
+# Its Chromium is a separate `playwright install`.
+playwright==1.63.0

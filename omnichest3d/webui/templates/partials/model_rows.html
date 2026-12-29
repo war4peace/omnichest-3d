@@ -1,0 +1,16 @@
+{% import "partials/model_row.html" as rows with context %}
+{% for model in models %}{{ rows.row(model) }}{% endfor %}
+{% if next_url %}
+{# The sentinel IS the no-JS pager, exactly as it is at the end of the
+   pack grid: htmx fires it when it scrolls into view and swaps the row
+   for the next chunk of rows plus a new sentinel, all landing inside
+   the table body. With no JS it stays a plain link to the next page.
+   One element, both behaviours. #}
+<tr class="scroll-more-row">
+  <td colspan="{{ 9 if colours_column else 8 }}">
+    <a class="scroll-more" href="{{ next_page_url }}"
+       hx-get="{{ next_url }}" hx-trigger="revealed"
+       hx-target="closest tr" hx-swap="outerHTML">Show more</a>
+  </td>
+</tr>
+{% endif %}

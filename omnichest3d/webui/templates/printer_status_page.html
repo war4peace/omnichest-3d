@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }} - Printers - OmniChest 3D{% endblock %}
+{% block content %}
+{#
+The no-JS path for a live panel: the same partial, as a page. It shows
+what one look saw and stops there - reload it to ask again. With
+JavaScript on, the panel's own hx-* attributes take over and it polls.
+#}
+<h2><a href="/printers">Printers</a> / <a href="/printers/{{ p.id }}">{{ p.name }}</a></h2>
+{% include "partials/printer_panel.html" %}
+<p class="meta"><a href="/printers/{{ p.id }}/status">Ask again</a></p>
+{% endblock %}

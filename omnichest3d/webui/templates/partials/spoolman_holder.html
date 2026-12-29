@@ -1,0 +1,11 @@
+{# Beside Spoolman's address (webui/routes_admin_settings.py): whether it
+   answers, asked once the page is drawn, so an address that does not
+   answer holds up this mark and not the page. Drawn again, and asked
+   again, whenever the address changes: a change shares the form's
+   hx-sync, so it ends an asking of the old address. #}
+{% import "_macros.html" as macros %}
+<span class="spoolman-state" id="spoolman-state"
+      {%- if current.value %} hx-get="/admin/settings/spoolman/state" hx-trigger="load" hx-target="this" hx-swap="outerHTML"{% endif %}>
+  {% if current.value %}{% call macros.help("spoolman-answer", "Spoolman's state", mark="…") %}Asking Spoolman…{% endcall %}{% endif %}
+  {% call macros.help("setting-spoolman-help", "About Spoolman's address", mark="i") %}{{ row.help }}{% endcall %}
+</span>

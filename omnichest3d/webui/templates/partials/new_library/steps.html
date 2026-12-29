@@ -1,0 +1,14 @@
+{# A wizard's steps, beside the one shown. One reached before is a button
+   of the wizard's form, named `goes`, so what was changed here goes along;
+   the admin account is made once and is no page to go back to. #}
+<ol class="setup-steps">
+  {% for one in steps %}
+  <li class="{% if loop.index0 == at %}is-here{% elif loop.index0 < reached or loop.index0 < at %}is-done{% endif %}"{% if loop.index0 == at %} aria-current="step"{% endif %}>
+    {% if loop.index0 <= reached and loop.index0 != at and one.key != 'account' %}
+    <button type="submit" class="setup-step" form="library-wizard" name="{{ goes }}" value="{{ one.key }}"><span class="setup-number" aria-hidden="true">{{ '✓' if loop.index0 < reached else loop.index }}</span>{{ one.title }}</button>
+    {% else %}
+    <span class="setup-step"><span class="setup-number" aria-hidden="true">{{ '✓' if loop.index0 < at else loop.index }}</span>{{ one.title }}</span>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ol>

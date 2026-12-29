@@ -1,0 +1,112 @@
+{# The progress control's panel, an admin's
+   (routes_activity.activity_panel): each task running with its numbers and
+   its Stop or Pause, the paused tasks with Resume, and each slot's last
+   result, with Dismiss, and Dismiss all beside two or more.
+
+   Every button posts to the route its page's own button posts to, with
+   `back` set to this panel, so the admin stays on the page they are on and
+   the panel is drawn again (admin_common.ACTIVITY_PANEL). A task's numbers
+   and its bar are every job's line's (_macros.html's items_line). #}
+{% import "_macros.html" as macros %}
+{% macro post(url, label, extra={}) %}
+<form method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#activity-panel" hx-swap="innerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="back" value="/activity/panel">
+  {% for name, value in extra.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  <button type="submit" class="activity-action">{{ label }}</button>
+</form>
+{% endmacro %}
+{% macro dismiss(label, jobs) %}
+<form method="post" action="/activity/dismiss" hx-post="/activity/dismiss" hx-target="#activity-panel" hx-swap="innerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% for one in jobs %}<input type="hidden" name="job" value="{{ one.slot }} {{ one.started_at }}">{% endfor %}
+  <button type="submit" class="activity-action">{{ label }}</button>
+</form>
+{% endmacro %}
+{% if busy_notice %}<p class="activity-busy">{{ busy_notice }}</p>{% endif %}
+{% if activity.ready %}
+{# Libraries added with one press, ready: kept until dismissed. #}
+<section class="activity-section">
+  <h3>Ready</h3>
+  {% for one in activity.ready %}
+  <div class="activity-row">
+    <div class="activity-row-head">
+      <a href="/admin/libraries?library={{ one.folder_id }}">“{{ one.library }}” is ready</a>
+      {{ post('/admin/libraries/' ~ one.folder_id ~ '/ready/dismiss', 'Dismiss') }}
+    </div>
+    <p class="meta">{{ '{:,}'.format(one.packs) }} pack{{ '' if one.packs == 1 else 's' }}, {{ '{:,}'.format(one.models) }} model{{ '' if one.models == 1 else 's' }}</p>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% if activity.tasks %}
+<section class="activity-section">
+  <h3>Running</h3>
+  {% for task in activity.tasks %}
+  <div class="activity-row">
+    <div class="activity-row-head">
+      <a href="{{ task.page }}">{{ task.words }}</a>
+      {% if task.stopping %}
+      <span class="meta">{{ 'Pausing…' if task.pauses else 'Stopping…' }}</span>
+      {% else %}
+      {{ post(task.stop_url, 'Pause' if task.pauses else 'Stop') }}
+      {% endif %}
+    </div>
+    {{ macros.items_line(task.done, task.total, true, items='Items' if task.unit is none else task.unit | capitalize) }}
+    {% if task.time_left %}<p class="meta">{{ task.time_left }} {{ task.left_words }}</p>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% if activity.waiting %}
+{# Libraries in the line to be added (webui/library_line.py). #}
+<section class="activity-section">
+  <h3>Waiting in line</h3>
+  {% for one in activity.waiting %}
+  <div class="activity-row">
+    <div class="activity-row-head">
+      <a href="/admin/libraries?library={{ one.folder_id }}">“{{ one.library }}” waits to be added</a>
+      {{ post('/admin/libraries/' ~ one.folder_id ~ '/line/leave', 'Remove') }}
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% if activity.paused %}
+<section class="activity-section">
+  <h3>Paused</h3>
+  {% for one in activity.paused %}
+  <div class="activity-row">
+    <div class="activity-row-head">
+      <span>{{ one.words }}{% if one.since %} <span class="meta">since <time datetime="{{ one.since }}">{{ one.since }}</time></span>{% endif %}</span>
+      {{ post(one.resume_url, 'Resume', {'folder_id': one.folder_id} if one.kind == 'library_import' else {}) }}
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% if activity.finished %}
+<section class="activity-section">
+  <div class="activity-section-head">
+    <h3>Finished</h3>
+    {% if activity.finished | length > 1 %}{{ dismiss('Dismiss all', activity.finished) }}{% endif %}
+  </div>
+  {% for one in activity.finished %}
+  <div class="activity-row activity-{{ one.outcome }}">
+    <div class="activity-row-head">
+      <a href="{{ one.page }}">{{ one.words }}</a>
+      {{ dismiss('Dismiss', [one]) }}
+    </div>
+    <p class="meta activity-outcome">{{ one.outcome }}{% if one.at %}, <time datetime="{{ one.at }}">{{ one.at }}</time>{% endif %}</p>
+    {% if one.lines %}
+    <p class="activity-lines">{% for line in one.lines %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+    {% else %}
+    <p class="meta">Its report is on <a href="{{ one.page }}">its page</a>.</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% if not activity.tasks and not activity.paused and not activity.finished and not activity.ready and not activity.waiting %}
+<p class="meta">Nothing is running.</p>
+{% endif %}

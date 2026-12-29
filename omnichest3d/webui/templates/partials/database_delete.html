@@ -1,0 +1,19 @@
+{# What deleting a kept copy takes, shown before anything goes
+   (webui/routes_admin_database.py). #}
+<span hidden data-modal-title>Delete this backup?</span>
+<p>{{ copy.name }}{% if copy.place == 'external' %}, in the external folder{% endif %}: {{ copy.holds_said | lower }}, {{ copy.made_how }}, <time datetime="{{ taken }}">{{ taken }}</time>, {{ size }}.</p>
+{% if copy.made_by == 'before-restore' %}
+<p>It was made before a restore. Without it, you cannot undo that restore.</p>
+{% endif %}
+{% if only_one %}
+<p>This is the only backup of the database.</p>
+{% endif %}
+{% if refusal %}
+<p class="error" role="alert">{{ refusal }}</p>
+{% else %}
+<form method="post" action="{{ delete_url }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit" class="dock-danger">Delete this backup</button>
+  <a href="/admin/database" data-modal-dismiss>Keep it</a>
+</form>
+{% endif %}

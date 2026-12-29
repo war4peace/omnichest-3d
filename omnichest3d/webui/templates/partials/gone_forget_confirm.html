@@ -1,0 +1,63 @@
+{#
+Forget the packs gone from the share…: what forgetting them takes out of the
+database, read back before anything goes - the counts, then the packs by name.
+Every one listed, or one category's. The body of the pop-up the gone list's
+buttons open (base.html, data-fetch-modal), and of the page they reach without
+JavaScript (admin/gone_forget_confirm.html). The form carries the packs shown,
+by id: nothing else is forgotten, and one whose folder is back by then is kept
+(execution/gone_packs.py).
+#}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{% set where = (category or 'no category') ~ ' in “' ~ library.label ~ '”' if category is not none else '“' ~ library.label ~ '”' %}
+{% set count = listing.packs | length %}
+<span hidden data-modal-title>Forget {{ n(count) }} pack{{ '' if count == 1 else 's' }} missing from {{ where }}?</span>
+{% if refusal %}
+<p class="error" role="alert">{{ refusal }}</p>
+{% endif %}
+{% if not listing.packs %}
+{% if not listing.unavailable %}
+<p>No pack of {{ where }} is missing from the share now: there is nothing to forget.</p>
+{% endif %}
+{% else %}
+<p>
+  This deletes what the tool keeps about {{ 'this pack' if count == 1 else 'these packs' }}: the models, marks, tags,
+  covers and thumbnails. The {{ 'folder is' if count == 1 else 'folders are' }} already missing from
+  <code>{{ library.path }}</code>, and <strong>no file on the share is deleted or changed.</strong>
+  If you put a folder back later, the tool adds the folder as a new pack.
+</p>
+<dl class="delete-summary">
+{% with whose = 'these' %}{% include "partials/forget_counts.html" %}{% endwith %}
+</dl>
+{# Its own scroll box, as Delete...'s pack list: the totals above it and
+   the buttons below it stay on screen. #}
+<div class="delete-pack-list">
+  <table>
+    <thead><tr>{% if category is none %}<th>Category</th>{% endif %}<th>Pack</th><th class="num">Models</th></tr></thead>
+    <tbody>
+      {% for row in listing.packs %}
+      <tr>
+        {% if category is none %}<td>{{ row.category or '' }}</td>{% endif %}
+        <td>{{ row.display_name }}</td>
+        <td class="num">{{ n(row.model_count) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if listing.came_back %}
+<p class="meta">{{ n(listing.came_back) }} other {{ 'pack is' if listing.came_back == 1 else 'packs are' }} back on the share, and
+  {{ 'is' if listing.came_back == 1 else 'are' }} not forgotten.</p>
+{% endif %}
+<p class="meta">
+  The Libraries page shows the progress. If the tool stops before the end, forget the packs again to finish.
+</p>
+{% endif %}
+<form method="post" action="/admin/libraries/{{ library.id }}/gone/forget" class="confirm-actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="ids" value="{{ ids }}">
+  {% if category is not none %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
+  {% if not refusal and listing.packs %}
+  <button type="submit" class="danger">Forget {{ n(count) }} pack{{ '' if count == 1 else 's' }}</button>
+  {% endif %}
+  <a href="/admin/libraries/{{ library.id }}/gone" data-modal-dismiss>Cancel</a>
+</form>

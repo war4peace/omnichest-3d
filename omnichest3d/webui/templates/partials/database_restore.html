@@ -1,0 +1,61 @@
+{# What restoring a copy would change, shown before anything does
+   (webui/routes_admin_database.py). #}
+<span hidden data-modal-title>Restore this backup?</span>
+<p class="meta">{{ copy.name }}{% if copy.place == 'external' %}, in the external folder{% endif %}: {{ copy.holds_said | lower }}, {{ copy.made_how }}.</p>
+{% if refusal %}
+<p class="error" role="alert">{{ refusal }}</p>
+{% endif %}
+{% if summary %}
+<table class="model-list database-restore">
+  <thead><tr><th></th><th>In the backup</th><th>Now</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Packs</th><td>{{ "{:,}".format(summary.copy.packs) }}</td><td>{{ "{:,}".format(summary.now.packs) }}</td></tr>
+    <tr><th scope="row">Models</th><td>{{ "{:,}".format(summary.copy.models) }}</td><td>{{ "{:,}".format(summary.now.models) }}</td></tr>
+    <tr><th scope="row">Accounts</th><td>{{ "{:,}".format(summary.copy.users) }}</td><td>{{ "{:,}".format(summary.now.users) }}</td></tr>
+  </tbody>
+</table>
+{% if summary.only_now %}
+<p>{{ "{:,}".format(summary.only_now) }} {{ "pack is" if summary.only_now == 1 else "packs are" }} in the library but not in this backup.
+  {{ "Its folder stays" if summary.only_now == 1 else "Their folders stay" }}, and Refresh library finds {{ "it" if summary.only_now == 1 else "them" }} again, without tags, marks or covers.</p>
+{% endif %}
+<ul>
+  <li>The current database is backed up first{% if summary.before_with_pictures %}, with its pictures{% endif %}. To undo this, restore that backup.{% if summary.with_pictures and not summary.before_with_pictures %} There is no room to copy its pictures, so every thumbnail would then be made again.{% endif %}</li>
+  <li>The server restarts. Everyone must sign in again, with the accounts and passwords in this backup.</li>
+  <li>Accounts and paired computers removed since this backup was made come back. Those added since are lost.</li>
+  <li>The list Prepare made is lost, and so are your choices in it.</li>
+</ul>
+{% endif %}
+
+{% if summary and not refusal %}
+<form method="post" action="{{ restore_url }}" class="database-restore-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if summary.with_pictures %}
+  <p>The backup includes the thumbnails.</p>
+  {% elif not summary.need_thumbnails %}
+  <p>No thumbnails are lost.</p>
+  <input type="hidden" name="thumbnails" value="draw">
+  {% else %}
+  <fieldset>
+    <legend>{{ "{:,}".format(summary.need_thumbnails) }} {{ "model needs" if summary.need_thumbnails == 1 else "models need" }} a thumbnail</legend>
+    <label><input type="radio" name="thumbnails" value="shrink" checked>
+      {% set shrink = words(summary.shrink_seconds or 0) %}
+      Shrink their large pictures, {{ shrink if shrink.startswith("less") else "about " ~ shrink }}.
+      <span class="meta">Models without a usable large picture are drawn instead. In the dark theme, these thumbnails
+      have a light-gray background.</span></label>
+    <label><input type="radio" name="thumbnails" value="draw">
+      Draw them again, {{ summary.draw.said() }}{% if summary.draw.seconds is not none %}, {{ draw_basis }}{% endif %}.</label>
+  </fieldset>
+  {% endif %}
+  <button type="submit" class="dock-danger">Restore this backup</button>
+  {% if upload %}
+  <button type="submit" formaction="/admin/database/uploads/{{ upload }}/discard">Discard the upload</button>
+  {% else %}
+  <a href="/admin/database" data-modal-dismiss>Keep the database as it is</a>
+  {% endif %}
+</form>
+{% elif upload %}
+<form method="post" action="/admin/database/uploads/{{ upload }}/discard">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit">Discard the upload</button>
+</form>
+{% endif %}

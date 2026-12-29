@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Missing from “{{ library.label }}” - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'libraries' %}
+{% include "admin/_nav.html" %}
+{#
+The packs gone from a library's share: the packs a reading found gone whose
+folders are still absent, looked at again as the page is drawn, by category,
+each with what is attached to it. Forget… opens a pop-up that shows what goes
+before anything does - every one listed, or a category's. Never forgotten by
+themselves (execution/gone_packs.py). Each category's packs fold and are drawn
+folded: its line, with its count and Forget…, stays in sight.
+#}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{% macro plural(count, one, many) %}{{ n(count) }} {{ one if count == 1 else many }}{% endmacro %}
+<h2>Missing from “{{ library.label }}”</h2>
+{% if listing.unavailable %}
+<p class="meta job-error">{{ listing.unavailable }}</p>
+{% else %}
+<p class="meta gone-intro">
+  The folders of these packs are no longer in <code>{{ library.path }}</code>. The tags, marks and prints of a
+  pack are kept until you forget the pack. Forgetting a pack deletes no file. A pack that was only moved is not
+  listed here: the next refresh finds the pack in its new folder.
+</p>
+{% if forgetting %}
+<p class="import-gone-busy" role="status">Some of these packs are being forgotten now.
+  <a href="/admin/libraries?library={{ library.id }}">See the progress on the Libraries page</a>.</p>
+{% endif %}
+{% if listing.packs %}
+{% set categories = listing.by_category %}
+{# A folder no pack has could be one of these put back, and the next
+   reading carries it - so nothing is forgotten, and no Forget… is
+   offered, until a reading has taken it in. #}
+{% if listing.wait %}
+<p class="import-gone-wait" role="status">{{ listing.wait }}</p>
+{% endif %}
+<div class="gone-summary">
+  <p><strong>{{ plural(listing.packs | length, 'pack', 'packs') }}</strong>{% if categories | length > 1 %} in
+    {{ n(categories | length) }} categories{% endif %}: {{ plural(listing.model_count, 'model', 'models') }}
+    ({{ model_size }}).</p>
+  {% if not listing.wait %}
+  <a class="button danger" href="/admin/libraries/{{ library.id }}/gone/forget"
+     data-fetch-modal="Forget the packs missing from “{{ library.label }}”?">Forget {{ 'this pack' if listing.packs | length == 1 else 'all ' ~ n(listing.packs | length) ~ ' packs' }}…</a>
+  {% endif %}
+</div>
+{% for category, rows in categories %}
+{% set models = rows | sum(attribute='model_count') %}
+<section class="gone-category">
+  <div class="gone-category-head">
+    <h3>{{ category or 'No category' }}</h3>
+    <span class="meta">{{ plural(rows | length, 'pack', 'packs') }} · {{ plural(models, 'model', 'models') }} ({{ category_sizes[category] }})</span>
+    {% if categories | length > 1 and not listing.wait %}
+    <a class="gone-forget" href="/admin/libraries/{{ library.id }}/gone/forget?category={{ category | urlencode }}"
+       data-fetch-modal="Forget the packs missing from {{ category or 'no category' }}?">Forget {{ 'this pack' if rows | length == 1 else 'these ' ~ n(rows | length) ~ ' packs' }}…</a>
+    {% endif %}
+  </div>
+  <details class="fold-section gone-packs" id="gone-packs-{{ loop.index }}">
+    <summary>{{ 'The pack' if rows | length == 1 else 'The ' ~ n(rows | length) ~ ' packs' }}</summary>
+    <table class="gone-table">
+      <thead><tr><th>Pack</th><th>Its folder</th><th class="num">Models</th><th>Attached to it</th><th>Missing since</th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td><a href="/packs/{{ row.id }}">{{ row.display_name }}</a></td>
+          <td><code>{{ folders[row.id] }}</code></td>
+          <td class="num">{{ n(row.model_count) }}{% if row.model_count %} <span class="meta">({{ sizes[row.id] }})</span>{% endif %}</td>
+          <td>
+            {%- set attached = [] -%}
+            {%- if row.thumbnail_count %}{% set _ = attached.append(plural(row.thumbnail_count, 'thumbnail', 'thumbnails')) %}{% endif -%}
+            {%- if row.favorite_count %}{% set _ = attached.append(plural(row.favorite_count, 'favorite', 'favorites')) %}{% endif -%}
+            {%- if row.wishlist_count %}{% set _ = attached.append(plural(row.wishlist_count, 'wishlist entry', 'wishlist entries')) %}{% endif -%}
+            {%- if row.tag_count %}{% set _ = attached.append(plural(row.tag_count, 'tag', 'tags')) %}{% endif -%}
+            {%- if row.chosen_cover %}{% set _ = attached.append('a cover chosen by hand') %}{% endif -%}
+            {%- if row.print_jobs %}{% set _ = attached.append(plural(row.print_jobs, 'print job', 'print jobs')) %}{% endif -%}
+            {{ attached | join(' · ') if attached else '' }}
+          </td>
+          <td><time datetime="{{ row.missing_since }}" data-date>{{ row.missing_since[:10] }}</time></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </details>
+</section>
+{% endfor %}
+{% else %}
+<p>No pack is missing from “{{ library.label }}”.</p>
+{% endif %}
+{% if listing.came_back %}
+<p class="meta">{{ plural(listing.came_back, 'more pack', 'more packs') }} that a reading found missing
+  {{ 'is' if listing.came_back == 1 else 'are' }} back on the share, and not listed: the next reading keeps
+  {{ 'it' if listing.came_back == 1 else 'them' }}.</p>
+{% endif %}
+{% if listing.unreadable %}
+<div class="meta">
+  <p>{{ plural(listing.unreadable | length, 'more', 'more') }} could not be looked at, and
+    {{ 'is' if listing.unreadable | length == 1 else 'are' }} not listed: a folder the server may not look at is
+    not counted as missing.</p>
+  <ul class="skipped-names">
+    {% for name, why in listing.unreadable[:10] %}<li><code>{{ name }}</code>: {{ why }}</li>{% endfor %}
+  </ul>
+  {% if listing.unreadable | length > 10 %}<p>and {{ n(listing.unreadable | length - 10) }} more.</p>{% endif %}
+</div>
+{% endif %}
+{% endif %}
+<p><a href="/admin/libraries?library={{ library.id }}">“{{ library.label }}” on the Libraries page</a></p>
+{% endblock %}

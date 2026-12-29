@@ -1,0 +1,20 @@
+{#
+A paired computer's name, saving itself (architecture.md, "Client
+computers and API keys").
+
+partials/printer_field.html's shape, for its two rules: a deliberate edit
+saves on `change`, and saving re-renders this cell and nothing beside it.
+A refused name comes back inside the cell with status 200, since htmx does
+not swap an error status, and the typed text stays in the box to correct.
+#}
+<div class="computer-name-field" id="computer-{{ c.id }}-name">
+<form class="inline-form" method="post" action="/computers/{{ c.id }}/name"
+      hx-post="/computers/{{ c.id }}/name"
+      hx-trigger="change" hx-target="closest .computer-name-field" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="text" name="name" value="{{ typed if typed is not none else c.name }}" maxlength="64" required
+         spellcheck="false" autocomplete="off" aria-label="Name of this computer">
+  <noscript><button type="submit">Save</button></noscript>
+</form>
+{% if field_error %}<span class="error">{{ field_error }}</span>{% endif %}
+</div>

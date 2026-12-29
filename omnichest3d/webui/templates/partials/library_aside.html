@@ -1,0 +1,36 @@
+{#
+A library that is set aside, on its tab of the Libraries page: what its
+packs do meanwhile, its path, which brings it back with every pack and
+print job (webui/routes_library_settings.py), and Forget this library…,
+or Remove once nothing of it is left. Plain forms: done or refused, the
+browser comes back to this tab, which is not polled, so what is typed
+stays.
+#}
+{% import "_macros.html" as macros %}
+<div class="library-aside">
+  <p>
+    {%- if view.aside.packs %}<strong>{{ n(view.aside.packs) }} pack{{ '' if view.aside.packs == 1 else 's' }}</strong>,
+    hidden from viewers until the library is back. Admins see {{ 'it' if view.aside.packs == 1 else 'them' }} marked <em>library unavailable</em>.
+    {%- else %}It holds no packs.{% endif %}</p>
+  <form class="library-line" method="post" action="/admin/libraries/{{ library.id }}/settings/path">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="library-{{ library.id }}-path">Path:</label>
+    <input type="text" id="library-{{ library.id }}-path" name="path" value="{{ aside_typed or library.path }}"
+           autocomplete="off" spellcheck="false"{% if aside_error %} class="is-invalid" aria-invalid="true"{% endif %}>
+    <button type="submit">Use this path</button>
+    {% call macros.help("library-" ~ library.id ~ "-path-help", "About Path", mark="i") %}Brings the library back. If its folder is now at another path, type that path first. The packs keep their tags, marks and thumbnails.{% endcall %}
+  </form>
+  {% if aside_error %}<p class="name-cell-error" role="alert">{{ aside_error }}</p>{% endif %}
+  <div class="import-panel-actions import-panel-actions-end">
+    {% if view.aside.packs or view.latest %}
+    <a class="button secondary" href="/admin/libraries/{{ library.id }}/forget"
+       data-fetch-modal="Forget “{{ library.label }}”?">Forget this library…</a>
+    {% else %}
+    <form class="library-line" method="post" action="/admin/libraries/{{ library.id }}/settings/remove">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="secondary">Remove</button>
+      {% call macros.help("library-" ~ library.id ~ "-leave-help", "About Remove", mark="i") %}Takes the library off the list. Nothing on the share is changed.{% endcall %}
+    </form>
+    {% endif %}
+  </div>
+</div>

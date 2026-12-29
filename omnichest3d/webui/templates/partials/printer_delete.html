@@ -1,0 +1,23 @@
+{# Delete… of a printer with no recorded print: which models stop naming
+   it, before it goes. #}
+{% if cannot %}
+<p class="error">{{ cannot }}</p>
+<p class="confirm-actions"><a href="/printers/{{ p.id }}" data-modal-dismiss>Close</a></p>
+{% else %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<p>It has no recorded prints.</p>
+{% if models_total %}
+<p>{% if models_total == 1 %}One model is marked as printed on it. It stays marked, with no printer named:{% else %}{{ '{:,}'.format(models_total) }} models are marked as printed on it. They stay marked, with no printer named:{% endif %}</p>
+<ul class="printer-models">
+  {% for model in models %}
+  <li>{{ model.pack_name }} / {{ model.relative_path }}</li>
+  {% endfor %}
+  {% if models_total > models|length %}<li class="meta">and {{ '{:,}'.format(models_total - models|length) }} more</li>{% endif %}
+</ul>
+{% endif %}
+<form method="post" action="/printers/{{ p.id }}/delete" class="confirm-actions" data-modal-form>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit" class="danger">Delete</button>
+  <a href="/printers/{{ p.id }}" data-modal-dismiss>Cancel</a>
+</form>
+{% endif %}

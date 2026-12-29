@@ -1,0 +1,69 @@
+{% import "_macros.html" as macros %}
+{#
+Polling lives on this element itself (not a wrapper in admin/import.html)
+and swaps outerHTML: webui/polling.polled writes its poll while a job
+runs and none once it has stopped, so polling stops - "polls while a job
+is running", not forever. polled says why its four attributes go
+together.
+
+The panel of one tab (webui/import_tabs.py): `tab_job` is the slot's job
+when it is this tab's, and `job` the slot's job whatever it is. The tab
+polls its own address while either runs, so its button comes back when
+a job on the other tab ends.
+#}
+{% set running = job and job.status == 'running' %}
+{% set slot_job = job %}
+<div {{ polled('job-status', '/admin/import/' ~ tab, when=running) }}>
+{% set job = tab_job %}
+{% if job %}
+{#- The job's line (macros.job_line), the same on both tabs. Once it has
+    ended, the (i) beside the state shows its Summary on hover, and
+    Notes the kinds of download Prepare found. A tidy-up is the server's
+    own, after a restart cut a run off, and says so while it runs. #}
+{{ macros.job_line(job, tab, summary=line_summary, notes=line_notes, running='Tidying up the cut-off run…' if job.action == 'tidy' else 'Processing…') }}
+{% if job.status == 'running' %}
+{{ macros.stop_button('pipeline', csrf_token, job.cancel_requested, 'it stops between items, never inside one, so no item is left part-moved.') }}
+{% endif %}
+{% if job.status in ('succeeded', 'cancelled') and (report_html or job.summary) %}
+{#
+report_html is a pre-check's report re-rendered by the route for THIS
+request (routes_admin._precheck_report_html), because the editable names
+in it are real <form>s that need this request's CSRF token - the job
+built its own copy in a worker thread that had no request to take one
+from. job.summary is the fallback: a run's report, or a pre-check whose
+report is no longer held, both uneditable.
+#}
+  {% if report_html %}
+{#- In an element of its own, #precheck-report, which an edit that moves
+    a row between the report's sections draws again whole
+    (routes_admin_precheck._whole_report). #}
+{{ report_html | safe }}
+  {% elif job.action in ('precheck', 'run') %}
+{{ job.summary | safe }}
+  {% else %}
+<pre class="job-output">{{ job.summary }}</pre>
+  {% endif %}
+{% elif job.status == 'failed' and job.error %}
+{#- Failed., with the reason under it. #}
+<pre class="job-output job-error">{{ job.error }}</pre>
+{% endif %}
+{% elif after_a_run %}
+{#- Prepare's list is gone with the run that replaced it in the slot,
+    and the downloads it listed are filed and deleted: what is left
+    needs a Prepare of its own. #}
+<p>Press Prepare for the downloads left.</p>
+{% elif cut_off_lines %}
+{#- A run a restart cut off waits for its tidy-up, which the slot no
+    longer shows: what is left, and why. #}
+<pre class="job-output">{{ cut_off_lines | join("\n") }}</pre>
+{% endif %}
+{#- With no action run this session it says nothing, and the last run is
+    not named here: Prepare's and Run…'s tooltips on the Import page say
+    both. #}
+</div>
+{#- The poll's last answer, the action ended: the button it greyed is
+    enabled again (partials/pipeline_actions.html). Not on the page's own
+    load, which draws it in place. #}
+{% if redraw and not running %}
+{% with oob = true, job = slot_job %}{% include "partials/pipeline_actions.html" %}{% endwith %}
+{% endif %}

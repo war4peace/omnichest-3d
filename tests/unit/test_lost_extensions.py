@@ -1,0 +1,753 @@
+"""Files whose name lost its extension, named again by what they hold.
+
+Files with no extension are read, and given one where their bytes tell
+it. Real cases are here in small: `Belfort_v1`, a zip holding models;
+`MONTA`, an STL; `myairbridge-58 ... (Adventurer)7z`, a 7z cut at 1,000
+MiB that does not open; BattleTech's `png` and its LightWave objects;
+and what keeps its name - a `LICENSE`, and a Mac's files that lost their
+dot."""
+
+from __future__ import annotations
+
+import errno
+import io
+import logging
+import os
+import struct
+import time
+import zipfile
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from tests.unit.test_import_review import _import
+from tests.unit.test_library_walks import _config, _conn
+from omnichest3d import library_db, library_folders
+from omnichest3d.execution import lost_extensions as mod
+from omnichest3d.execution.lost_extensions import (
+    AddRefused,
+    add_extensions,
+    identify,
+    look_into,
+    lost_extensions,
+    new_name,
+)
+from omnichest3d.execution.reconcile import reconcile_library
+from omnichest3d.webui.app import create_app
+from omnichest3d.webui.auth import hash_password
+from tests.said import said_by
+
+STL_LIB = 1
+
+
+def _binary_stl(triangles: int = 2, seed: int = 0) -> bytes:
+    body = bytes((seed + i) % 251 for i in range(50 * triangles))
+    return b"solid-ish header".ljust(80, b"\0") + struct.pack("<I", triangles) + body
+
+
+def _png(color=(200, 30, 30)) -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (4, 4), color).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def _zip(files: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        for name, data in files.items():
+            zf.writestr(name, data)
+    return buffer.getvalue()
+
+
+def _write(path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+LWOB = b"FORM" + struct.pack(">I", 12) + b"LWOB" + b"PNTS\0\0\0\0"
+
+
+@pytest.fixture
+def library(tmp_path):
+    config = _config(tmp_path, "stl_lib")
+    root = tmp_path / "stl_lib"
+    belfort = {"Belfort/a.stl": _binary_stl(seed=1), "Belfort/b.stl": _binary_stl(seed=2)}
+    _write(root / "Adult/Belfort v1 NSFW/Belfort_v1", _zip(belfort))
+    _write(root / "Adult/Belfort v1 NSFW/cover.jpg", b"\xff\xd8\xff\xe0 jpeg")
+    # One of the zip's files is in the library already.
+    _write(root / "Adult/Other/a.stl", _binary_stl(seed=1))
+    _write(root / "Fantasy/Knights/MONTA", _binary_stl(seed=3))
+    _write(root / "Fantasy/Knights/knight.stl", _binary_stl(seed=4))
+    cut = b"7z\xbc\xaf\x27\x1c\x00\x04" + b"\x11" * 64
+    _write(root / "_UNSORTED/Jadeshell/myairbridge-58 Jadeshell (Adventurer)7z", cut)
+    _write(root / "Fantasy/BattleTech/model.stl", _binary_stl(seed=5))
+    _write(root / "Fantasy/BattleTech/Compressed/images/png", _png())
+    _write(root / "Fantasy/BattleTech/Compressed/CatArmLeftbrn", LWOB)
+    _write(root / "Fantasy/BattleTech/LICENSE", b"MIT License\n\nPermission is hereby granted")
+    # A name that is all extension: a picture already, `..png` never.
+    _write(root / "Fantasy/BattleTech/images/.png", _png((10, 20, 30)))
+    _write(root / "Fantasy/BattleTech/DS_Store", b"\x00\x00\x00\x01Bud1" + b"\0" * 40)
+    _write(root / "Fantasy/BattleTech/_Completo", b"\x00\x05\x16\x07" + b"\0" * 40)
+    # The name it would get is taken.
+    _write(root / "Games/Megamon/Megamon", _binary_stl(seed=6))
+    _write(root / "Games/Megamon/Megamon.stl", _binary_stl(seed=7))
+    # The same bytes under the name it would get: a copy, removed rather
+    # than renamed.
+    _write(root / "Games/Various/Skeleton Holder", _binary_stl(seed=8))
+    _write(root / "Games/Various/Skeleton Holder.stl", _binary_stl(seed=8))
+    reconcile_library(config, folder_id=None)
+    _import(config, STL_LIB)
+    conn = _conn(config)
+    yield config, conn, library_folders.folder(conn, STL_LIB), root
+    conn.close()
+
+
+def _listed(listing):
+    return [(f.pack, f.old, f.new_name, f.kind.ext) for f in listing.to_rename]
+
+
+# --- what a file is ---
+
+
+@pytest.mark.parametrize(
+    ("head", "ext"),
+    [
+        (b"PK\x03\x04rest", "zip"),
+        (b"Rar!\x1a\x07\x00rest", "rar"),
+        (b"Rar!\x1a\x07\x01\x00rest", "rar"),
+        (b"7z\xbc\xaf\x27\x1c\x00\x04", "7z"),
+        (b"\xff\xd8\xff\xe0", "jpg"),
+        (b"\x89PNG\r\n\x1a\n", "png"),
+        (b"GIF89a", "gif"),
+        (b"RIFF\0\0\0\0WEBPVP8 ", "webp"),
+        (b"%PDF-1.4", "pdf"),
+        (b"BLENDER-v300", "blend"),
+        (LWOB, "lwo"),
+        (b"FORM\0\0\0\x0cLWO2", "lwo"),
+        (b"\x43\x12\x23\xab\x07\0\0\0", "chitubox"),
+        (b"\x19\x00\xfd\x12\x03\0\0\0", "cbddlp"),
+        (b"\x86\x00\xfd\x12\x03\0\0\0", "ctb"),
+        (b'\x04\0\0\0P\x05\0\0L\x05\0\0E\x05\0\0{"version":"3.1.0","mangoFiles":{', "lys"),
+        (b"solid cube\n facet normal 0 0 1\n", "stl"),
+        (b"[InternetShortcut]\r\nURL=https://www.thingiverse.com/thing:1", "url"),
+        (b"; generated by PrusaSlicer 2.1.1+win64 on 2020-06-17", "gcode"),
+        (b";FLAVOR:Marlin\n;TIME:6666", "gcode"),
+        # 
+        (b"# Blender v3.6 OBJ File\nmtllib m.mtl\no Cube\nv 1 1 -1\nv 1 -1 -1\nv 1 1 1\nv 1 -1 1\n", "obj"),
+        (b"Kaydara FBX Binary  \x00\x1a\x00\xe8\x1c\x00\x00", "fbx"),
+        (b"; FBX 7.4.0 project file\n", "fbx"),
+        (b"ply\nformat ascii 1.0\nelement vertex 8\n", "ply"),
+        (b"ISO-10303-21;\nHEADER;", "step"),
+        (b'<?xml version="1.0"?>\n<COLLADA version="1.4.1">', "dae"),
+        (b"#VRML V2.0 utf8\n", "wrl"),
+    ],
+)
+def test_a_header_one_format_starts_with_names_it(head, ext):
+    assert identify(head, 10_000).ext == ext
+
+
+def test_a_binary_stl_is_told_by_its_exact_size():
+    data = _binary_stl(triangles=3)
+    assert identify(data, len(data)).ext == "stl"
+    assert identify(data, len(data) + 1) is None
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        b"MIT License\n",
+        b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
+        b"",
+        b'{"file_version" : "0.6.0.0"',
+        b"solid but no facets",
+        b"v 1 2 3\nv 4 5 6\n",
+        b'<?xml version="1.0"?>\n<Error><Code>NoSuchKey</Code>',
+    ],
+)
+def test_text_a_shared_header_and_nothing_keep_their_names(head):
+    assert identify(head, 1_000) is None
+
+
+def test_a_zip_holding_a_3mf_model_is_a_3mf(tmp_path):
+    path = tmp_path / "printable"
+    path.write_bytes(_zip({"3D/3dmodel.model": b"<model/>", "[Content_Types].xml": b"<Types/>"}))
+
+    assert mod.what_it_is(path.read_bytes()[:4096], path.stat().st_size, path).ext == "3mf"
+
+
+# --- the name it gets ---
+
+
+def test_the_extension_is_added_or_its_dot_put_back():
+    assert new_name("Belfort_v1", "zip", set()) == "Belfort_v1.zip"
+    assert new_name("airbridge (Adventurer)7z", "7z", set()) == "airbridge (Adventurer).7z"
+    assert new_name("png", "png", set()) == "png.png"
+    assert new_name("JPG", "jpg", set()) == "JPG.jpg"
+
+
+def test_a_name_taken_in_its_folder_whatever_its_case_is_numbered():
+    assert new_name("Megamon", "stl", {"megamon.stl"}) == "Megamon (2).stl"
+    assert new_name("Megamon", "stl", {"megamon.stl", "megamon (2).stl"}) == "Megamon (3).stl"
+
+
+# --- the list ---
+
+
+def test_the_list_names_what_the_content_says_and_leaves_the_rest(library):
+    _config_, conn, folder, _root = library
+
+    listing = lost_extensions(conn, folder)
+
+    assert _listed(listing) == [
+        ("BattleTech", "Compressed/CatArmLeftbrn", "CatArmLeftbrn.lwo", "lwo"),
+        ("BattleTech", "Compressed/images/png", "png.png", "png"),
+        ("Belfort v1 NSFW", "Belfort_v1", "Belfort_v1.zip", "zip"),
+        ("Jadeshell", "myairbridge-58 Jadeshell (Adventurer)7z", "myairbridge-58 Jadeshell (Adventurer).7z", "7z"),
+        ("Knights", "MONTA", "MONTA.stl", "stl"),
+        ("Megamon", "Megamon", "Megamon (2).stl", "stl"),
+    ]
+    # LightWave's object is a model too.
+    assert listing.models == 3 and listing.packs == 5
+    assert listing.unreadable == 0
+    assert [(f.pack, f.old, f.copy_of) for f in listing.to_remove] == [
+        ("Various", "Skeleton Holder", "Skeleton Holder.stl")
+    ]
+
+
+def test_the_list_is_the_same_twice_and_changes_with_the_library(library):
+    config, conn, folder, root = library
+    first = lost_extensions(conn, folder).fingerprint
+
+    assert lost_extensions(conn, folder).fingerprint == first
+    os.unlink(root / "Fantasy/Knights/MONTA")
+    reconcile_library(config, folder_id=None)
+    assert lost_extensions(conn, folder).fingerprint != first
+
+
+def test_an_archive_says_whether_it_opens_and_what_the_library_holds(library):
+    _config_, conn, folder, _root = library
+    found = {f.old: f for f in lost_extensions(conn, folder).found}
+
+    belfort = look_into(conn, found["Belfort_v1"].path, found["Belfort_v1"].kind)
+    cut = look_into(conn, found["myairbridge-58 Jadeshell (Adventurer)7z"].path, mod.SEVEN_Z)
+
+    assert (belfort.opens, belfort.files, belfort.in_library) == (True, 2, 1)
+    assert cut.opens is False
+
+
+# --- the rename ---
+
+
+def test_the_rename_names_each_file_moves_its_row_and_makes_the_stl_a_model(library):
+    config, conn, folder, root = library
+    listing = lost_extensions(conn, folder)
+    knights = library_db.find_pack_by_stl_out_path(conn, str(root / "Fantasy/Knights"))
+    row = conn.execute(
+        "SELECT sha256 FROM pack_files WHERE pack_id = ? AND relative_path = 'MONTA'", (knights["id"],)
+    ).fetchone()
+
+    result = add_extensions(config, STL_LIB, listing.fingerprint, who="owner")
+
+    assert result.finished and not result.kept
+    assert len(result.renamed) == 6 and result.models == 3
+    assert result.removed == [("Various/Skeleton Holder", "Skeleton Holder.stl")]
+    assert (root / "Fantasy/Knights/MONTA.stl").is_file() and not (root / "Fantasy/Knights/MONTA").exists()
+    assert (root / "Games/Megamon/Megamon (2).stl").is_file() and (root / "Games/Megamon/Megamon.stl").is_file()
+    assert (root / "Fantasy/BattleTech/Compressed/images/png.png").is_file()
+    assert (root / "Adult/Belfort v1 NSFW/Belfort_v1.zip").is_file()
+    assert (root / "Fantasy/BattleTech/LICENSE").is_file() and (root / "Fantasy/BattleTech/DS_Store").is_file()
+    moved = conn.execute(
+        "SELECT sha256 FROM pack_files WHERE pack_id = ? AND relative_path = 'MONTA.stl'", (knights["id"],)
+    ).fetchone()
+    assert moved["sha256"] == row["sha256"]
+    models = {r["relative_path"] for r in library_db.list_models(conn, knights["id"])}
+    assert models == {"knight.stl", "MONTA.stl"}
+    assert "Added an extension to 6 files, 3 of them now models." in result.summary()
+    assert (
+        "Removed 1 file, the same as the file beside it under the name it would get: "
+        "Various/Skeleton Holder (as Skeleton Holder.stl)."
+    ) in result.summary()
+    assert lost_extensions(conn, folder).found == ()
+    # The copy is gone and its row with it; the file it copied stays.
+    assert not (root / "Games/Various/Skeleton Holder").exists()
+    assert (root / "Games/Various/Skeleton Holder.stl").is_file()
+    various = library_db.find_pack_by_stl_out_path(conn, str(root / "Games/Various"))
+    assert [r[0] for r in conn.execute("SELECT relative_path FROM pack_files WHERE pack_id = ?", (various["id"],))] == [
+        "Skeleton Holder.stl"
+    ]
+
+
+def test_a_list_that_is_not_the_one_the_page_showed_is_refused(library):
+    config, _conn_, _folder, root = library
+
+    with pytest.raises(AddRefused, match="changed since the page was drawn"):
+        add_extensions(config, STL_LIB, "an old page", who="owner")
+    assert (root / "Fantasy/Knights/MONTA").is_file()
+
+
+def test_a_file_changed_since_the_page_is_kept_and_said(library):
+    config, conn, folder, root = library
+    listing = lost_extensions(conn, folder)
+    os.utime(root / "Fantasy/Knights/MONTA", ns=(1, 1))
+
+    result = add_extensions(config, STL_LIB, listing.fingerprint, who="owner")
+
+    assert ("Knights/MONTA", "it changed since the page was drawn") in result.kept
+    assert (root / "Fantasy/Knights/MONTA").is_file()
+    assert len(result.renamed) == 5
+
+
+def test_a_copy_no_longer_the_same_as_the_file_beside_it_is_kept_and_said(library):
+    config, conn, folder, root = library
+    listing = lost_extensions(conn, folder)
+    # The same size and time, other bytes: only reading both whole tells.
+    twin = root / "Games/Various/Skeleton Holder.stl"
+    stamp = twin.stat()
+    twin.write_bytes(_binary_stl(seed=9))
+    os.utime(twin, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+
+    result = add_extensions(config, STL_LIB, listing.fingerprint, who="owner")
+
+    assert (
+        "Various/Skeleton Holder",
+        "it is no longer the same file as “Skeleton Holder.stl” beside it",
+    ) in result.kept
+    assert (root / "Games/Various/Skeleton Holder").is_file() and result.removed == []
+
+
+def test_a_copy_whose_twin_has_gone_is_kept_and_said(library):
+    config, conn, folder, root = library
+    listing = lost_extensions(conn, folder)
+    os.unlink(root / "Games/Various/Skeleton Holder.stl")
+
+    result = add_extensions(config, STL_LIB, listing.fingerprint, who="owner")
+
+    assert ("Various/Skeleton Holder", "“Skeleton Holder.stl” beside it is no longer there") in result.kept
+    assert (root / "Games/Various/Skeleton Holder").is_file()
+
+
+def test_a_copy_the_share_will_not_delete_is_kept_and_said_in_the_log(library, monkeypatch, caplog):
+    """The line before had no line after."""
+    from omnichest3d import deletions
+
+    config, conn, folder, root = library
+    listing = lost_extensions(conn, folder)
+    monkeypatch.setattr(deletions, "remove_file", lambda path: deletions.Removal(problems=[(".", "permission denied")]))
+
+    with caplog.at_level(logging.INFO, logger="omnichest3d.deletions"):
+        result = add_extensions(config, STL_LIB, listing.fingerprint, who="owner")
+
+    assert ("Various/Skeleton Holder", "it could not be removed: permission denied") in result.kept
+    copy = root / "Games/Various/Skeleton Holder"
+    lines = [(r.levelname, r.getMessage()) for r in caplog.records if r.name == "omnichest3d.deletions"]
+    assert (
+        "INFO",
+        f"owner is deleting {copy}: the same file as Skeleton Holder.stl beside it, under the name it would get",
+    ) in lines
+    assert ("WARNING", f"owner could not delete {copy}: permission denied") in lines
+
+
+def test_a_copy_a_cover_names_is_kept_and_said(library):
+    config, conn, folder, root = library
+    listing = lost_extensions(conn, folder)
+    various = library_db.find_pack_by_stl_out_path(conn, str(root / "Games/Various"))
+    with conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO pack_covers (pack_id, relative_path, source, source_sha1) "
+            "VALUES (?, 'Skeleton Holder', 'admin', 'x')",
+            (various["id"],),
+        )
+
+    result = add_extensions(config, STL_LIB, listing.fingerprint, who="owner")
+
+    assert ("Various/Skeleton Holder", "a cover or a print names it") in result.kept
+    assert (root / "Games/Various/Skeleton Holder").is_file()
+
+
+def test_a_name_taken_on_the_share_since_the_page_is_kept_and_said(library):
+    config, conn, folder, root = library
+    listing = lost_extensions(conn, folder)
+    _write(root / "Fantasy/Knights/monta.STL", b"put there by hand")
+
+    result = add_extensions(config, STL_LIB, listing.fingerprint, who="owner")
+
+    assert ("Knights/MONTA", "a file called “MONTA.stl” is already there") in result.kept
+    assert (root / "Fantasy/Knights/MONTA").is_file()
+
+
+def test_a_rename_the_rows_refuse_is_undone_on_the_share(library, monkeypatch):
+    """As the Windows-names page's test holds its own: the file goes back
+    to its name, and its rows are as they were."""
+    config, conn, folder, root = library
+    listing = lost_extensions(conn, folder)
+    knights = library_db.find_pack_by_stl_out_path(conn, str(root / "Fantasy/Knights"))
+    real = mod.library_db.rename_in_pack
+
+    def refuse(conn, pack_id, old, new):
+        if old == "MONTA":
+            raise RuntimeError("the database said no")
+        return real(conn, pack_id, old, new)
+
+    monkeypatch.setattr(mod.library_db, "rename_in_pack", refuse)
+
+    with pytest.raises(RuntimeError, match="the database said no"):
+        add_extensions(config, STL_LIB, listing.fingerprint, who="owner")
+
+    assert (root / "Fantasy/Knights/MONTA").is_file() and not (root / "Fantasy/Knights/MONTA.stl").exists()
+    rows = {r[0] for r in conn.execute("SELECT relative_path FROM pack_files WHERE pack_id = ?", (knights["id"],))}
+    assert "MONTA" in rows and "MONTA.stl" not in rows
+
+
+@pytest.mark.parametrize("same", [True, False])
+def test_a_second_copy_the_share_showed_under_the_old_name_is_deleted_or_kept(library, monkeypatch, same):
+    """A share that keeps one path on two disks shows the other copy once
+    the first is renamed: the same bytes go, a different file stays and
+    is named."""
+    from tests.unit.test_share_copies import SecondDisk
+
+    config, conn, folder, root = library
+    listing = lost_extensions(conn, folder)
+    monta = root / "Fantasy/Knights/MONTA"
+    disk = SecondDisk(monkeypatch)
+    if same:
+        disk.hold(monta)
+    else:
+        disk.hold(monta, data=b"another file", mtime_ns=6_000_000_000)
+
+    result = add_extensions(config, STL_LIB, listing.fingerprint, who="owner")
+
+    assert result.finished and len(result.renamed) == 6
+    assert (root / "Fantasy/Knights/MONTA.stl").is_file()
+    if same:
+        assert not monta.exists() and result.left_behind == []
+    else:
+        assert monta.read_bytes() == b"another file" and result.left_behind == ["Knights/MONTA"]
+        assert (
+            "The share still showed 1 file under the old name afterward, not the same as the renamed one, "
+            "and kept it: Knights/MONTA."
+        ) in result.summary()
+
+
+def _share_refuses(monkeypatch, name: str, err: int = errno.EIO) -> None:
+    """The share answers a rename of `name` with `err`, as one that stops
+    answering or refuses mid-list does; every other rename is made."""
+    real = os.rename
+
+    def rename(src, dst, *args, **kwargs):
+        if os.path.basename(src) == name:
+            raise OSError(err, os.strerror(err), str(src))
+        return real(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(mod.os, "rename", rename)
+
+
+@pytest.mark.parametrize(
+    "err,why",
+    [
+        (errno.EIO, "it could not be renamed: input/output error (file, mode "),
+        (errno.ENOENT, "it is no longer there"),
+    ],
+)
+def test_a_rename_the_share_refuses_is_kept_and_said(library, monkeypatch, caplog, err, why):
+    """The share's error escaped add_extensions, the job's result was lost
+    and the page showed `[Errno 5] Input/output error: '/mnt/nas/...'`.
+    Now the file is kept with the reason, as a changed or taken one is, and
+    the list goes on."""
+    config, conn, folder, root = library
+    listing = lost_extensions(conn, folder)
+    knights = library_db.find_pack_by_stl_out_path(conn, str(root / "Fantasy/Knights"))
+    _share_refuses(monkeypatch, "MONTA", err)
+
+    with caplog.at_level(logging.WARNING, logger="omnichest3d.access"):
+        result = add_extensions(config, STL_LIB, listing.fingerprint, who="owner")
+
+    assert result.finished
+    [(where, kept)] = result.kept
+    assert where == "Knights/MONTA" and kept.startswith(why), kept
+    assert len(result.renamed) == 5 and result.models == 2
+    assert (root / "Fantasy/Knights/MONTA").is_file() and not (root / "Fantasy/Knights/MONTA.stl").exists()
+    rows = {r[0] for r in conn.execute("SELECT relative_path FROM pack_files WHERE pack_id = ?", (knights["id"],))}
+    assert "MONTA" in rows and "MONTA.stl" not in rows
+    summary = result.summary()
+    assert f"Left 1 file as it was: Knights/MONTA: {why}" in summary
+    assert "Errno" not in summary
+    if err == errno.EIO:
+        assert "1 item(s) in the library could not be accessed; each is in the log." in summary
+        assert any(r.getMessage().startswith("cannot rename ") and "MONTA" in r.getMessage() for r in caplog.records)
+    # What is left is that file, for the next press.
+    assert [f.old for f in lost_extensions(conn, folder).to_rename] == ["MONTA"]
+
+
+@pytest.mark.parametrize(
+    "renamed,models,line",
+    [
+        (1, 1, "Added an extension to 1 file, now a model."),
+        (3, 1, "Added an extension to 3 files, 1 of them now a model."),
+        (3, 2, "Added an extension to 3 files, 2 of them now models."),
+        (1, 0, "Added an extension to 1 file."),
+    ],
+)
+def test_the_summary_counts_the_models_in_words(renamed, models, line):
+    """One file that became a model must not read "1 of them now model"."""
+    result = mod.Added(total=renamed, visited=renamed, finished=True, models=models)
+    result.renamed.extend((f"Pack/f{i}", f"f{i}.stl") for i in range(renamed))
+
+    assert result.summary() == line
+
+
+def test_a_stop_between_packs_leaves_the_rest_for_another_press(library):
+    import threading
+
+    config, conn, folder, root = library
+    listing = lost_extensions(conn, folder)
+    cancel = threading.Event()
+
+    def stop_after_first(result):
+        cancel.set()
+
+    result = add_extensions(
+        config, STL_LIB, listing.fingerprint, who="owner", cancel=cancel, on_progress=stop_after_first
+    )
+
+    # BattleTech, the first pack, holds two: a Stop waits for the pack it is on.
+    assert not result.finished and len(result.renamed) == 2
+    assert "Add the extensions again finishes it." in result.summary()
+    again = lost_extensions(conn, folder)
+    add_extensions(config, STL_LIB, again.fingerprint, who="owner")
+    assert lost_extensions(conn, folder).found == ()
+
+
+# --- the page ---
+
+
+@pytest.fixture
+def client(library):
+    config, conn, _folder, _root = library
+    admin = library_db.add_user(conn, "owner", "admin")
+    library_db.set_user_password_hash(conn, admin, hash_password("testpass123"))
+    with TestClient(create_app(config)) as c:
+        page = c.get("/login").text
+        c.post("/login", data={"display_name": "owner", "password": "testpass123", "csrf_token": _csrf(page)})
+        yield c
+
+
+def _csrf(html):
+    return html.split('name="csrf_token" value="', 1)[1].split('"', 1)[0]
+
+
+def _fingerprint(html):
+    return html.split('name="fingerprint" value="', 1)[1].split('"', 1)[0]
+
+
+def _wait(runner, timeout=20.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if runner.current is not None and runner.current.status != "running":
+            return runner.current
+        time.sleep(0.02)
+    raise AssertionError("job did not finish in time")
+
+
+def test_both_lists_are_drawn_open_under_the_button(client, library):
+    """Nothing folds; the button sits above the lists it takes."""
+    page = client.get(f"/admin/libraries/{STL_LIB}/extensions").text
+
+    assert "<details" not in page.split("<main", 1)[1]
+    assert "<h3>Files without an extension (6)</h3>" in page
+    assert "<h3>Files without an extension, to remove (1)</h3>" in page
+    assert page.index(">Add the extensions</button>") < page.index('id="extensions-lost"')
+
+
+def test_the_page_lists_them_and_the_button_renames_what_it_listed(client, library):
+    _config_, _conn_, _folder, root = library
+
+    page = client.get(f"/admin/libraries/{STL_LIB}/extensions")
+
+    assert page.status_code == 200
+    text = " ".join(page.text.split())
+    assert "<p>6 files without an extension, and 1 copy to remove, in 6 packs.</p>" in text
+    assert "3 models among the files without an extension." in text
+    assert "<code>Belfort_v1</code>" in text and "<code>Belfort_v1.zip</code>" in text
+    assert "A zip archive<br><span class=\"meta\">2 files, 1 of them already in the library.</span>" in text
+    assert "It does not open: it may be cut short, or one part of an archive split in several." in text
+    assert "An STL model" in text and "<code>Megamon (2).stl</code>" in text
+    assert "LICENSE" not in text and "_Completo" not in text and "..png" not in text
+    assert "to remove (1)" in text and "<code>Skeleton Holder.stl</code>, beside it" in text
+    assert 'title="Renames and removes what is listed below' in text and ">Add the extensions</button>" in text
+
+    done = client.post(
+        f"/admin/libraries/{STL_LIB}/extensions",
+        data={"csrf_token": _csrf(page.text), "fingerprint": _fingerprint(page.text)},
+        follow_redirects=False,
+    )
+
+    # Back to the step.
+    assert done.status_code == 303 and done.headers["location"] == f"/admin/libraries/{STL_LIB}/cleanup?step=extensions"
+    job = _wait(client.app.state.import_jobs)
+    assert job.status == "succeeded", job.error
+    assert (root / "Fantasy/Knights/MONTA.stl").is_file()
+    import_page = " ".join(client.get(f"/admin/libraries?library={STL_LIB}").text.split())
+    # The tab draws no job panel: its row says where the check stands, and the
+    # step what the job did.
+    assert "</strong>: done" not in import_page
+    assert not (root / "Games/Various/Skeleton Holder").exists()
+    after = " ".join(client.get(f"/admin/libraries/{STL_LIB}/extensions").text.split())
+    # The step draws what was done, and nothing is left to rename.
+    assert "Added an extension to 6 files, 3 of them now models." in after
+    assert "Removed 1 file, the same as the file beside it" in after
+    assert "Add the extensions</button>" not in after and "to remove" not in after
+    assert "No file without an extension is in this library." in after or (
+        "No file in this library is without its extension, has the wrong one, or is dated in the future." in after
+    )
+
+
+def test_the_import_page_says_which_rename_the_share_refused(client, library, monkeypatch):
+    """The job ends with its result, not the share's raw error."""
+    _config_, _conn_, _folder, root = library
+    page = client.get(f"/admin/libraries/{STL_LIB}/extensions").text
+    _share_refuses(monkeypatch, "MONTA")
+
+    client.post(
+        f"/admin/libraries/{STL_LIB}/extensions",
+        data={"csrf_token": _csrf(page), "fingerprint": _fingerprint(page)},
+        follow_redirects=False,
+    )
+
+    job = _wait(client.app.state.import_jobs)
+    assert job.status == "succeeded", job.error
+    # The step draws the result.
+    step = " ".join(client.get(f"/admin/libraries/{STL_LIB}/extensions").text.split())
+    assert "Added an extension to 5 files, 2 of them now models." in step
+    assert "Knights/MONTA: it could not be renamed: input/output error (file, mode " in step
+    assert "Errno" not in step
+    assert (root / "Fantasy/Knights/MONTA").is_file()
+
+
+def test_a_second_press_while_it_renames_is_answered_in_words(client, library, monkeypatch):
+    """A second press of Add the extensions landed on "A extensions
+    adding job is already running"."""
+    import threading
+
+    from omnichest3d.execution import wrong_extensions
+
+    entered, release = threading.Event(), threading.Event()
+
+    def held(config, folder_id, fingerprint, **kwargs):
+        entered.set()
+        release.wait(10)
+        return mod.Added()
+
+    monkeypatch.setattr(wrong_extensions, "correct_them", held)
+    page = client.get(f"/admin/libraries/{STL_LIB}/extensions").text
+    form = {"csrf_token": _csrf(page), "fingerprint": _fingerprint(page)}
+    try:
+        client.post(f"/admin/libraries/{STL_LIB}/extensions", data=form, follow_redirects=False)
+        assert entered.wait(10)
+        second = client.post(f"/admin/libraries/{STL_LIB}/extensions", data=form, follow_redirects=False)
+        said = said_by(second)  # before the page takes it
+        landed = " ".join(client.get(second.headers["location"]).text.split())
+    finally:
+        release.set()
+        _wait(client.app.state.import_jobs)
+
+    assert second.status_code == 303 and said.get("busy") == "import"
+    label = library_folders.folder(library[1], STL_LIB).label
+    assert (
+        "A library&#39;s extensions and dates are being corrected: wait for it to finish, or press Stop on its panel, "
+        f"on the “{label}” tab."
+    ) in landed
+
+
+def test_with_only_copies_left_the_button_says_it_removes_them(client, library):
+    config, conn, folder, _root = library
+    listing = lost_extensions(conn, folder)
+    assert listing.to_rename and listing.to_remove
+    # Name every file the page would rename, by hand: only the copy is left.
+    for f in listing.to_rename:
+        os.rename(f.path, f.path.with_name(f.new_name))
+    reconcile_library(config, folder_id=None)
+
+    text = " ".join(client.get(f"/admin/libraries/{STL_LIB}/extensions").text.split())
+
+    assert "without an extension (" not in text and "to remove (1)" in text
+    assert 'title="Removes what is listed below, and nothing else.' in text and ">Remove it</button>" in text
+
+
+def test_the_library_lock_held_elsewhere_renames_nothing(client, library):
+    _config_, _conn_, _folder, root = library
+    page = client.get(f"/admin/libraries/{STL_LIB}/extensions").text
+    client.app.state.library_lock.take("a library import", STL_LIB)
+
+    done = client.post(
+        f"/admin/libraries/{STL_LIB}/extensions",
+        data={"csrf_token": _csrf(page), "fingerprint": _fingerprint(page)},
+        follow_redirects=False,
+    )
+
+    assert done.status_code == 303 and said_by(done).get("busy") == "library"
+    assert (root / "Fantasy/Knights/MONTA").is_file()
+
+
+def test_the_import_page_links_to_it(client):
+    page = client.get(f"/admin/libraries?library={STL_LIB}").text
+
+    # A row of its own on the library's tab: its name, with its (i).
+    assert '<th scope="row">Extensions and dates</th>' in page
+    assert '<td class="import-check-about"><span class="help">' in page
+
+
+def test_a_viewer_cannot_reach_it(library):
+    config, conn, _folder, _root = library
+    viewer = library_db.add_user(conn, "family", "viewer")
+    library_db.set_user_password_hash(conn, viewer, hash_password("testpass123"))
+    with TestClient(create_app(config)) as c:
+        page = c.get("/login").text
+        c.post("/login", data={"display_name": "family", "password": "testpass123", "csrf_token": _csrf(page)})
+
+        assert c.get(f"/admin/libraries/{STL_LIB}/extensions", follow_redirects=False).status_code in (303, 403)
+        assert c.post(
+            f"/admin/libraries/{STL_LIB}/extensions",
+            data={"csrf_token": "x", "fingerprint": "x"},
+            follow_redirects=False,
+        ).status_code in (303, 403)
+
+
+def test_the_extensions_page_reads_no_whole_index(library):
+    """The list was made from every row of the content index, of every
+    library - 944,163 on live, 0.85 s of the page's 0.95 s - to find the
+    30 whose name has no dot. Now through their own partial index (schema
+    62): every statement over pack_files names a pack, and the one that
+    finds them uses idx_pack_files_no_ext. The list is what it was."""
+    _config_, conn, folder, _root = library
+    statements: list[str] = []
+    conn.set_trace_callback(statements.append)
+    try:
+        listing = lost_extensions(conn, folder)
+    finally:
+        conn.set_trace_callback(None)
+
+    over_index = [s for s in statements if "FROM pack_files" in s]
+    assert over_index and all("pack_id" in s.split("FROM pack_files", 1)[1] for s in over_index), over_index
+    plan = conn.execute(
+        "EXPLAIN QUERY PLAN SELECT pack_id FROM pack_files INDEXED BY idx_pack_files_no_ext "
+        f"WHERE {library_db.NAME_WITHOUT_EXTENSION_SQL}"
+    ).fetchall()
+    assert any("idx_pack_files_no_ext" in row[-1] for row in plan)
+    assert len(listing.to_rename) == 6 and len(listing.to_remove) == 1
+
+
+def test_a_file_indexed_without_an_extension_is_in_the_partial_index(library):
+    """SQLite keeps the index as rows are written: a file indexed after the
+    library was read is found with no writer knowing of it."""
+    config, conn, folder, root = library
+    _write(root / "Fantasy/Knights/HELM", _binary_stl(seed=9))
+    from omnichest3d.execution import content_index
+
+    pack = library_db.find_pack_by_stl_out_path(conn, str(root / "Fantasy/Knights"))
+    content_index.index_pack(conn, pack["id"], root / "Fantasy/Knights")
+
+    names = {row["relative_path"] for row in library_db.files_without_extension(conn, folder.id)}
+
+    assert {"MONTA", "HELM"} <= names
+    assert not any("." in name.rsplit("/", 1)[-1] for name in names)

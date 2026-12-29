@@ -1,0 +1,310 @@
+{% macro tech_badge(tech) -%}
+{%- if tech == 'resin' -%}
+<span class="badge badge-resin">resin</span>
+{%- elif tech == 'fdm' -%}
+<span class="badge badge-fdm">fdm</span>
+{%- elif tech == 'both' -%}
+<span class="badge badge-resin">resin</span><span class="badge badge-fdm">fdm</span>
+{%- endif -%}
+{%- endmacro %}
+
+{# An explanation behind a (?) beside what it explains: a page's beside
+   its title, a section's beside its heading, a line's beside the thing on
+   it. The pack list's how to search is the first. Shown while the pointer
+   rests on the mark or it has the focus, by the stylesheet alone, and the
+   pointer can go down onto the text, so a link in it can be followed.
+   `id` names the text, which the mark is described by; `label` is the
+   mark's name for a screen reader. `mark` is "i" for an (i), which says
+   what a thing is rather than how to use it: a clean-up check's. #}
+{% macro help(id, label, mark='?') -%}
+<span class="help"><button type="button" class="help-mark" aria-label="{{ label }}" aria-describedby="{{ id }}">{{ mark }}</button><span class="help-text" id="{{ id }}" role="tooltip">{{ caller() }}</span></span>
+{%- endmacro %}
+
+{# A printer's state as its icon (webui/printer_view.py): a green circle,
+   a green play sign, a yellow pause sign, a red circle, a black dot in a
+   grey ring, a grey square. The shapes are the stylesheet's. `state` has
+   the key and the words, which a screen reader says and the pointer
+   shows; `silent` where the words are beside it. #}
+{% macro printer_dot(state, silent=false) -%}
+<span class="printer-dot printer-dot-{{ state.key }}"{% if not silent %} role="img" aria-label="{{ state.words }}" title="{{ state.words }}"{% endif %}></span>
+{%- endmacro %}
+
+{# A colour a slicer project's print uses, as a square: a filament of
+   several colours split between them. `colour` is a model_colours row. #}
+{% macro colour_swatch(colour) -%}
+{%- set codes = [colour.code] + (colour.others.split() if colour.others else []) -%}
+{%- if codes | length == 1 -%}
+<span class="colour-swatch" style="background: {{ colour.code }}"></span>
+{%- else -%}
+{%- set step = 100 / (codes | length) -%}
+<span class="colour-swatch" style="background: linear-gradient(90deg{% for code in codes %}, {{ code }} {{ (loop.index0 * step) | round(1) }}% {{ (loop.index * step) | round(1) }}%{% endfor %})"></span>
+{%- endif -%}
+{%- endmacro %}
+
+{# What a model's 3D view is told of its print (viewer.js printedFrom):
+   that its mesh carries filaments and plates, which a 3MF's does
+   (rendering/threemf_view.py); its colours, "1:#000000:1
+   2:#D6001C:0.25", by filament, each with how opaque it is drawn
+   (colour_matches.file_opacity), a filament of several colours by its
+   first; and where its colour templates are asked for and saved, by any
+   account. An admin's is also told where a turn is saved. #}
+{% macro viewer_print(pack, model, colours, csrf_token, admin) -%}
+{%- if admin %} data-viewer-save="/packs/{{ pack.id }}/models/{{ model.id }}/orientation"{% endif -%}
+{%- if admin or colours %} data-viewer-csrf="{{ csrf_token }}"{% endif -%}
+{%- if model.ext == '3mf' %} data-viewer-marks{% endif -%}
+{%- if colours %} data-viewer-templates="/packs/{{ pack.id }}/models/{{ model.id }}/colour-templates" data-viewer-colours="{% for colour in colours if colour.code %}{{ colour.slot }}:{{ colour.code }}:{{ "%g" | format(file_opacity(colour)) }}{% if not loop.last %} {% endif %}{% endfor %}"{% endif -%}
+{%- endmacro %}
+
+{# The rainbow wheel: a print of five colours or more on the pack page,
+   and the heading of its colour column. #}
+{% macro colour_wheel(label='') -%}
+<span class="colour-wheel"{% if label %} role="img" aria-label="{{ label }}" title="{{ label }}"{% endif %}></span>
+{%- endmacro %}
+
+{# A model's colours in its pack page's row: a swatch each, up to four,
+   the wheel from five, and while the pointer rests on them or they have
+   the focus, each colour's swatch, material, the file's own name for the
+   filament and its code. A click opens the colours pop-up; with
+   JavaScript off it goes to the model's page, which shows the same. #}
+{% macro colours_mark(colours, id, url) -%}
+<span class="help colours"><a class="colours-mark" href="{{ url }}" data-fetch-modal="Colors" aria-label="{{ colours | length }} colors" aria-describedby="{{ id }}">
+{%- if colours | length > 4 %}{{ colour_wheel() }}{% else %}{% for colour in colours %}{{ colour_swatch(colour) }}{% endfor %}{% endif -%}
+</a><span class="help-text colours-list" id="{{ id }}" role="tooltip"><span class="colours-grid">
+{%- for colour in colours %}{{ colour_swatch(colour) }}<span>{{ colour.material }}</span><span>{{ colour.filament }}</span><span class="colours-code">{{ colour.code }}{% if colour.others %} {{ colour.others }}{% endif %}</span>{% endfor -%}
+</span></span></span>
+{%- endmacro %}
+
+{# A Spoolman filament's colour as a square: its one to three colours side by side, a translucent
+   one over a checkerboard, a dashed outline where Spoolman has none; one a template keeps that
+   Spoolman no longer holds says so, as does a saved print's own colour. `filament` is a
+   colour_matches.Filament. #}
+{% macro filament_square(filament) -%}
+{%- if filament.colours -%}
+{%- set said = 'Deleted in Spoolman' if filament.gone else 'Not in your Filament Manager' if filament.outside else 'No filament' if filament.bare else 'Translucent' if filament.translucent else '' -%}
+<span class="filament-swatch is-square{% if filament.translucent %} is-translucent{% endif %}{% if filament.gone %} is-gone{% endif %}"{% if said %} title="{{ said }}"{% endif %}>
+  {%- for colour in filament.colours %}<i style="background:#{{ colour.rgb }};opacity:{{ colour.opacity }}"></i>{% endfor -%}
+</span>
+{%- else -%}
+<span class="filament-swatch is-square is-none" title="No color picked in Spoolman"></span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro partial_badge(missing_count) -%}
+{%- if missing_count -%}
+<span class="badge badge-partial" title="{{ missing_count }} file(s) the archive could not deliver">partial</span>
+{%- endif -%}
+{%- endmacro %}
+
+{# A pack holding a model file found damaged, cut short, empty or holding
+   no model. Everyone sees it. #}
+{% macro corrupted_badge(count) -%}
+{%- if count -%}
+<span class="badge badge-corrupted" title="{{ count }} of its models {{ 'is' if count == 1 else 'are' }} corrupted">corrupted</span>
+{%- endif -%}
+{%- endmacro %}
+
+{# The denied icon: a corrupted model's thumbnail and 3D view, whose
+   sound part showed a model marked corrupted as sound. `sentence` is
+   said on hover and to a screen reader; without one the icon is
+   decoration beside a sentence on the page. Inline, so it costs no
+   request, and drawn in currentColor. #}
+{% macro denied_icon(sentence='', class='') -%}
+<span class="denied{% if class %} {{ class }}{% endif %}"
+  {%- if sentence %} role="img" aria-label="{{ sentence }}" title="{{ sentence }}"{% else %} aria-hidden="true"{% endif %}>
+  {#- -#}<svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M5.64 5.64l12.72 12.72"/></svg>
+  {#- -#}</span>
+{%- endmacro %}
+
+{# Two ways to be invisible to a viewer, and an admin has to be able to
+   tell them apart, because they are undone in different places: a pack
+   hidden on its own by the dock, a whole category hidden on
+   /admin/categories. A pack hidden by its category with no badge at all
+   was the version of this that shipped for about an hour. #}
+{# A pack whose library is set aside or not there: hidden from viewers
+   with it, and an admin is told why. `why` is the sentence, shown on
+   hover. #}
+{% macro library_badge(why) -%}
+{%- if why -%}
+<span class="badge badge-hidden" title="{{ why }}">library unavailable</span>
+{%- endif -%}
+{%- endmacro %}
+
+{# A pack whose folder is gone from the share: hidden from viewers until it
+   is found there again, and an admin is told since when. `why` is the
+   sentence, shown on hover. #}
+{% macro gone_badge(why) -%}
+{%- if why -%}
+<span class="badge badge-hidden" title="{{ why }}">folder missing</span>
+{%- endif -%}
+{%- endmacro %}
+
+{# A pack in a library whose first reading waits for the admin's review:
+   hidden from viewers until the admin says it is the right library. #}
+{% macro review_badge(in_review, not_ready=false) -%}
+{%- if not_ready -%}
+<span class="badge badge-hidden" title="Hidden from viewers until the library is ready">being added</span>
+{%- elif in_review -%}
+<span class="badge badge-hidden" title="Hidden from viewers until its library is reviewed on the Libraries page">awaiting review</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro hidden_badge(hidden, by_category=false) -%}
+{%- if hidden -%}
+<span class="badge badge-hidden" title="Hidden from viewer accounts">hidden</span>
+{%- elif by_category -%}
+<span class="badge badge-hidden" title="Hidden from viewer accounts with its whole category">hidden: category</span>
+{%- endif -%}
+{%- endmacro %}
+
+{# A mark that is SET is a ✓, favorite and wishlist alike: the star says
+   "not a favorite yet" and the check says it is (★ beside ☆ is too
+   alike to see).
+
+   `compact` draws the wishlist as one sign, the size of the star beside
+   it - the pack list's rows. The form carries it, so the button a click
+   brings back is drawn the same way; the pack page keeps its worded
+   button. #}
+{% macro mark_button(kind, entity_type, entity_id, marked, csrf_token, compact=false) -%}
+<form method="post" action="/marks/{{ kind }}/{{ entity_type }}/{{ entity_id }}" class="inline-form"
+      hx-post="/marks/{{ kind }}/{{ entity_type }}/{{ entity_id }}" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {%- if compact %}
+  <input type="hidden" name="compact" value="1">
+  {%- endif %}
+  {%- if kind == 'favorite' %}
+  <button type="submit" class="mark-toggle mark-favorite{% if marked %} active{% endif %}"
+          aria-pressed="{{ 'true' if marked else 'false' }}" title="{{ 'Unfavorite' if marked else 'Favorite' }}">
+    {{ '✓' if marked else '☆' }}
+  </button>
+  {%- elif compact %}
+  <button type="submit" class="mark-toggle mark-wishlist mark-compact{% if marked %} active{% endif %}"
+          aria-pressed="{{ 'true' if marked else 'false' }}"
+          title="{{ 'On the wishlist - click to take it off' if marked else 'Add to the wishlist' }}">
+    {{ '✓' if marked else '+' }}
+  </button>
+  {%- else %}
+  <button type="submit" class="mark-toggle mark-wishlist{% if marked %} active{% endif %}"
+          aria-pressed="{{ 'true' if marked else 'false' }}">
+    {{ '✓ Wishlisted' if marked else '+ Wishlist' }}
+  </button>
+  {%- endif %}
+</form>
+{%- endmacro %}
+
+{# The Stop button on a running job's panel.
+
+   Inside the polled partial, deliberately: it is rendered only for a job
+   that is running, so it disappears on its own the moment one finishes
+   and there is never a Stop to press on a job that has none.
+
+   A plain form POST, no htmx. Every other button on this dashboard
+   navigates, the redirect lands on a dashboard whose panel already shows
+   the new state, and a Stop that needs JavaScript is a Stop that is
+   missing on the one page load where something went wrong.
+
+   `waiting` is the honest half. A job stops BETWEEN items, so the press
+   and the stop are not the same moment - the largest real archive is
+   about two minutes of extraction, and a model render can be 90 seconds.
+   Saying so is what stops a second press, and then a third, on a button
+   that is already working. #}
+{# `verb` is "Pause" for the two jobs that resume after a restart - the import
+   and the thumbnail backfill - where the same route records the pause before it cancels. #}
+{#- `back`: the import's wizard page, which its Pause returns to. #}
+{% macro stop_button(slot, csrf_token, waiting, note, verb='Stop', back='') -%}
+{%- if waiting %}
+<p class="job-stopping" role="status">
+  {{ 'Pausing' if verb == 'Pause' else 'Stopping' }}: {{ note }} Nothing is left half-done: it finishes the one it is on and stops there.
+</p>
+{%- else %}
+<form method="post" action="/admin/jobs/{{ slot }}/cancel" class="inline-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {%- if back %}
+  <input type="hidden" name="back" value="{{ back }}">
+  {%- endif %}
+  <button type="submit" class="job-stop" title="{{ note }}">{{ verb }}</button>
+</form>
+{%- endif %}
+{%- endmacro %}
+
+{# A job's line: its state, *Processing…* while it runs and *Done.*,
+   *Stopped.* or *Failed.* once it has ended, then its items, counted
+   with a bar, the percentage written across it. A click on either opens
+   the log, folded away while the job runs and after; it stays open
+   through the panel's redraws, and through the last one too, since the
+   <details> has an id (base.html). Once it has ended, the (i) beside
+   the state shows its Summary on hover, and Notes what else the job has
+   to say.
+
+   The Prepare tab's first, and the look every job's progress takes: the
+   print archive scan's on the Prints page draws it too. `key` makes its
+   ids its own. `summary` is the whole tooltip the (i) describes itself
+   by, with the id `pipeline-summary-<key>`
+   (import_tabs.summary_tooltip), since an edit of Prepare's list draws
+   it again out of band; `notes` is what Notes shows. While the job
+   runs, what it has found or done so far and its time left follow the
+   bar, unless `after` says otherwise. `words` and `items` are
+   progress_line's. #}
+{% macro job_line(job, key, summary='', notes='', running='Processing…', after='', words='', items='Items') -%}
+{%- set state = {'succeeded': 'Done.', 'cancelled': 'Stopped.', 'failed': 'Failed.'}.get(job.status) or running %}
+{%- set going = job.progress if job.status == 'running' else none %}
+{%- set said = after or ([going.so_far, going.rate_note] | select | join(' · ') if going else '') %}
+{{- progress_line(key, state, job.progress, job.status == 'running', summary=summary, notes=notes, after=said, words=words, items=items) }}
+{%- endmacro %}
+
+{# How far something has got: its items, counted with the bar, the
+   percentage written across it; *Items: counting…* before it has counted.
+   The second half of a job's line, and all a task has of it in the
+   progress control's panel, whose row names the task itself. `items`,
+   `after` and `words` are progress_line's. #}
+{% macro items_line(completed, total, running, items='Items', after='', words='') -%}
+{%- if total %}
+{%- set percent = 100 * completed // total %}
+<span class="pipeline-items">{{ items }}: {{ '{:,}'.format(completed) }}/{{ '{:,}'.format(total) }} <span class="items-bar" role="progressbar" aria-valuenow="{{ completed }}" aria-valuemin="0" aria-valuemax="{{ total }}"><span class="items-bar-text">{{ percent }}%</span><span class="items-bar-fill" style="width: {{ percent }}%"><span class="items-bar-text">{{ percent }}%</span></span></span>
+{%- if after %} <span class="pipeline-after">{{ after }}</span>{% endif %}</span>
+{%- elif words %}
+<span class="pipeline-items">{{ words }}</span>
+{%- elif running and items %}
+<span class="pipeline-items">{{ items }}: counting…</span>
+{%- endif %}
+{%- endmacro %}
+
+{# The line itself, for what is not a job of its own: each stage of a
+   library's reading, on its tab and on the Add a library page. `state` is
+   the word, `p` what it counts (`completed`, `total`, `log_lines`,
+   `log_lines_total` and `current`, or none), and `running` whether it is
+   going, which ends its log with the item in hand and says *Items:
+   counting…* before it has counted. `after` follows the bar, as the
+   thumbnails' time left; `words` take the items' place when it counts
+   none, as *1 model pending*, and `items` is what it counts, where that
+   has a name of its own: "" for what counts nothing, as a copy of the
+   database. #}
+{% macro progress_line(key, state, p, running, summary='', notes='', after='', words='', items='Items') -%}
+{%- set logged = p and (p.log_lines or (running and p.current)) %}
+{%- set line %}
+<span class="pipeline-line"><span class="pipeline-state">{{ state }}</span>
+{%- if summary %} <span class="help pipeline-info"><button type="button" class="help-mark" aria-label="Summary" aria-describedby="pipeline-summary-{{ key }}">i</button>{{ summary | safe }}</span>{% endif %}
+{%- if notes %} <span class="help pipeline-notes"><button type="button" class="pipeline-notes-word" aria-describedby="pipeline-notes-{{ key }}">Notes</button><span class="help-text" id="pipeline-notes-{{ key }}" role="tooltip">{{ notes | safe }}</span></span>{% endif %}</span>
+{{- items_line(p.completed if p else 0, p.total if p else none, running, items=items, after=after, words=words) }}
+{%- endset %}
+{%- if logged %}
+<details class="pipeline-lines" id="pipeline-log-{{ key }}">
+  <summary>{{ line }}</summary>
+  {#- Always there, hidden until the server keeps only the log's last
+      lines: a redraw that changed how many elements the log holds would
+      draw it again whole, folding it shut. #}
+  <p class="meta pipeline-log-cap"{% if p.log_lines_total <= p.log_lines | length %} hidden{% endif %}>The last {{ '{:,}'.format(p.log_lines | length) }} of {{ '{:,}'.format(p.log_lines_total) }} lines.</p>
+  <pre class="pipeline-log">{% for one in p.log_lines %}{{ one }}
+{% endfor %}{% if running and p.current %}{{ p.current }}{% endif %}</pre>
+</details>
+{%- else %}
+<div class="pipeline-lines">{{ line }}</div>
+{%- endif %}
+{%- endmacro %}
+
+{# When a job will finish, an instant in UTC: base.html's localizeTimes
+   writes it as "October 17th, 03:45 local time" in the reader's own
+   time zone, after every poll too. Without JavaScript the UTC value
+   stays, and says so. #}
+{% macro moment(iso) -%}
+<time datetime="{{ iso }}" data-moment>{{ iso[:10] }} {{ iso[11:16] }} UTC</time>
+{%- endmacro %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Delete packs - OmniChest 3D{% endblock %}
+{% block content %}
+{# Reached only when the dock's Delete... did not delete everything it
+   was given: the library was busy and nothing was touched, or some of
+   the packs would not go. Each of those is still in the library, brought
+   in line with what is left of it, exactly as Delete pack leaves one. #}
+{% if busy %}
+<h2>Nothing was deleted</h2>
+<p class="error">{{ busy }}</p>
+<p class="meta">Your selection is unchanged.</p>
+{% else %}
+<h2>Deleted {{ deleted|length }} of {{ deleted|length + failed|length }} packs</h2>
+{# The packs that did go leave the selection here, through the mark
+   base.html reads (dropStale), and the ones that stayed are what is left
+   in it - so Delete... again is a retry of exactly these. This page has
+   no dock, so the scope holds the mark and nothing else. #}
+<div data-selection="omnichest.selection" hidden>
+  <span data-selection-stale="{{ deleted|join(' ') }}"></span>
+</div>
+<h3>These were not deleted</h3>
+<ul class="merge-notes">
+  {% for pack, why in failed %}
+  <li><a href="/packs/{{ pack.id }}"><strong>{{ pack.display_name }}</strong></a>: {{ why }}</li>
+  {% endfor %}
+</ul>
+<p class="meta">
+  Your selection now holds only these. Deal with what stopped each one, then press
+  <strong>Delete&hellip;</strong> again.
+</p>
+{% endif %}
+<p><a href="{{ back }}">&laquo; Back to packs</a></p>
+{% endblock %}

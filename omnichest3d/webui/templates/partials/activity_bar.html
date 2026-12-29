@@ -1,0 +1,114 @@
+{# The progress control in the top bar (webui/activity.py). A percentage per
+   task running, three at most and then +N, its details in a pop-up on hover;
+   a dot for a paused task (orange) or a failed one (red), none for a finish.
+   It asks for itself again
+   - every 3 seconds while something runs, every 30 while nothing does - and
+   at once when the panel changes something (webui/polling.py).
+
+   A viewer's: the percentages and a plain phrase, nothing else - no library,
+   no count, no time, no dot, no panel; and nothing at all while nothing
+   runs. An admin's opens the panel.
+
+   Before it, the tool's warnings (webui/tool_warnings.py): an orange
+   triangle for every account while there is one, listing each on hover, a
+   link to its page - plain words for an account that cannot open it. They
+   ride on this poll, so a warning comes and goes without a reload. A
+   warning's sentence ends with the moment it began, written for the reader
+   (data-clock). An admin's has Try again, where trying again can mend it,
+   and Dismiss: each answers with this control.
+
+   Before both, a bell while a computer runs an older helper than this server
+   offers (webui/helper_updates.py): one's own computers, and an admin's
+   every account's, another account's named with its owner. A notice, not a
+   fault, so not the triangle, which lights every helper's yellow dot. It
+   rides on this poll too. #}
+{% set admin = user.role == 'admin' %}
+{% set warnings = warnings_now() %}
+{% set updates = helper_updates(user) %}
+{% set copying = activity.tasks | selectattr('slot', 'equalto', 'database') | first %}
+{% macro warning_post(url, label, extra={}) %}
+<form method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#activity" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% for name, value in extra.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  <button type="submit" class="activity-action">{{ label }}</button>
+</form>
+{% endmacro %}
+{# An admin's carries why buttons are greyed out while a category is
+   renamed, and why Rename… is (webui/greyed.py); base.html does it. #}
+<div {{ polled('activity', '/activity', activity.poll ~ 's', also='activity-changed from:body') }}
+     {%- if admin %}{{ greyed_out(activity) | xmlattr }}{% endif %}
+     class="activity{% if not activity.tasks %} is-idle{% endif %}">
+  {% if updates %}
+  <span class="helper-bell">
+    <button type="button" class="helper-bell-button" aria-label="Helper updates" aria-describedby="helper-bell-list">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+        <path d="M6 17 V11 a6 6 0 0 1 12 0 V17 l1.5 1.5 H4.5 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M12 3 V5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <path d="M10 21 h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
+    <span class="helper-bell-list" id="helper-bell-list">
+      {% for o in updates %}
+      <span class="helper-bell-line">{{ o.name }}{% if o.owner_id != user.user_id %} ({{ o.owner_name }}){% endif %} runs an older helper ({{ o.version }}). The update is {{ o.offered.version }}.</span>
+      {% endfor %}
+      <span class="helper-bell-line"><a href="/computers">My computers</a> has the update.</span>
+    </span>
+  </span>
+  {% endif %}
+  {% if warnings %}
+  <span class="tool-warnings">
+    <button type="button" class="tool-warnings-button" aria-label="Warnings" aria-describedby="tool-warnings-list">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+        <path d="M12 3 L22 20 H2 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M12 9.5 V14.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+        <circle cx="12" cy="17.3" r="1.2" fill="currentColor"/>
+      </svg>
+    </button>
+    <span class="tool-warnings-list" id="tool-warnings-list">
+      {% for warning in warnings %}
+      {% set said %}{{ warning.words }}{% if warning.since %} <time datetime="{{ warning.since }}" data-clock>{{ warning.since }}</time>{% endif %}.{% endset %}
+      <span class="tool-warning">{% if warning.linked_for(user.role) %}<a href="{{ warning.page }}">{{ said }}</a>{% else %}{{ said }}{% endif %}
+        {%- if admin %}
+        <span class="tool-warning-actions">
+          {% if warning.retry and not copying %}{{ warning_post(warning.retry, warning.retry_word) }}{% endif %}
+          {{ warning_post('/warnings/dismiss', 'Dismiss', {'key': warning.key, 'episode': warning.episode}) }}
+        </span>
+        {%- endif %}</span>
+      {% endfor %}
+    </span>
+  </span>
+  {% endif %}
+  {% if admin %}
+  <button type="button" class="activity-button" aria-haspopup="true" aria-expanded="false" aria-controls="activity-panel"
+          aria-label="What is running">
+  {% else %}
+  <span class="activity-button">
+  {% endif %}
+    {% for task in activity.shown %}
+    <span class="activity-gauge">{{ task.percent }}
+      <span class="activity-tip" role="tooltip">
+        {% if admin %}
+        <span class="activity-tip-words">{{ task.words }}</span>
+        {% if task.numbers %}<span>{{ task.numbers }}</span>{% endif %}
+        {% if task.time_left %}<span>{{ task.time_left }} {{ task.left_words }}</span>{% endif %}
+        {% if task.stopping %}<span>{{ 'Pausing' if task.pauses else 'Stopping' }} after the current one</span>{% endif %}
+        {% else %}
+        <span class="activity-tip-words">{{ task.plain[:1] | upper }}{{ task.plain[1:] }}</span>
+        {% endif %}
+      </span>
+    </span>
+    {% endfor %}
+    {% if activity.more %}<span class="activity-more">+{{ activity.more }}</span>{% endif %}
+    {% if admin %}
+      {# A white tick, where it said *0 running*. #}
+      {% if not activity.tasks %}<span class="activity-idle" title="Nothing is running">&#10003;</span>{% endif %}
+      {% if activity.dot == 'failed' %}
+      <span class="activity-dot is-failed" title="A task failed"></span>
+      {% elif activity.dot == 'paused' %}
+      <span class="activity-dot is-paused" title="A task is paused"></span>
+      {% endif %}
+  </button>
+    {% else %}
+  </span>
+    {% endif %}
+</div>

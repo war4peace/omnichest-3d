@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Skipped in “{{ library.label }}” - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'libraries' %}
+{% include "admin/_nav.html" %}
+{#
+Everything the walk passes over in one library: the review names ten,
+and this page the rest, so that an admin can act on them. Grouped by
+what each entry is, each kind saying why it is not a pack and what to do
+(execution/import_review.py, SKIP_KINDS); a kind's entries by the folder
+they are in. Listed from the share as it is now, so an entry put right
+there is gone on the next look.
+#}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+<h2>Skipped in “{{ library.label }}”</h2>
+{% if listing.unavailable %}
+<p class="meta job-error">{{ listing.unavailable }}</p>
+{% else %}
+<p class="meta">
+  What the walk passes over in <code>{{ library.path }}</code>, listed from the share as it is now
+  ({{ '%.1f' | format(listing.seconds) }} s). None of it is a pack, so none of it is in the library: a
+  pack is a folder two levels down, in a category folder in the library's own folder.
+  {%- if reading %} Its reading {{ ago(reading[0]) }} skipped
+  {{ n(reading[1]) }}{% if reading[1] != listing.total %}; the share has changed since{% endif %}.{% endif %}
+</p>
+{% if listing.total %}
+<p class="skipped-summary">
+  <strong>{{ n(listing.total) }}</strong>:
+  {% for group in listing.groups %}{{ group.words.counted(group.count) }}{{ '; ' if not loop.last else '.' }}{% endfor %}
+  <a href="/admin/libraries/{{ library.id }}/skipped.txt">Download the list</a>
+  <span class="meta">(text, one a line: what it is, then its path).</span>
+</p>
+{% for group in listing.groups %}
+<section class="skipped-group" id="skipped-{{ group.kind }}">
+  <h3>{{ group.words.counted(group.count) }}</h3>
+  <p>{{ group.words.why }}</p>
+  {% if group.types %}
+  <p class="meta">By type:
+    {% for extension, count in group.types %}{{ n(count) }} {{ extension if extension == 'no extension' else '.' ~ extension }}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>
+  {% endif %}
+  {# A short kind is shown open; a long one by folder, each opened on a
+     click, so its folders and their counts are read at a glance. #}
+  {% for folder, entries in group.by_folder %}
+  <details class="skipped-folder"{% if group.count <= 100 %} open{% endif %}>
+    <summary><span>{{ folder or "The library's own folder" }}</span> <span class="meta">{{ n(entries | length) }}</span></summary>
+    <ul class="skipped-names">
+      {% for name, reason in entries %}<li><code>{{ name }}</code>{% if reason %} <span class="meta">({{ reason }})</span>{% endif %}</li>{% endfor %}
+    </ul>
+  </details>
+  {% endfor %}
+</section>
+{% endfor %}
+{% else %}
+<p>Nothing is skipped: everything at its top is a category folder, and everything in those a pack folder.</p>
+{% endif %}
+{% endif %}
+<p><a href="/admin/libraries?library={{ library.id }}">“{{ library.label }}” on the Libraries page</a></p>
+{% endblock %}

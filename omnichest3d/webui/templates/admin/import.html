@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Admin - Import - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'import' %}
+{% include "admin/_nav.html" %}
+<h2>Import</h2>
+
+{# Prepare and Run… are each on a tab of their own below these lines,
+   where the Actions heading was. #}
+{#
+Lives HERE, not in partials/job_status.html, deliberately: job_status is
+what htmx swaps every 3s, so a notice inside it would be wiped by the
+next poll. Out here it is rendered only by a full page load - which is
+exactly what the POST's redirect produces.
+#}
+{% if busy_notice %}
+<p class="job-busy" role="status">{{ busy_notice }}</p>
+{% endif %}
+{# The daily copies of the database and the archive programs not installed
+   are warnings in the top bar's triangle (webui/warning_watch.py), on
+   every page and for every account. #}
+{#
+Pre-check and Run wait for the library's content index: judged against a
+library only partly indexed, a download already in it would be called
+new. Said on every render, with the way forward, and the two buttons are
+not pressable into a refusal - the routes refuse as well, for a click
+from a stale page.
+#}
+{% if intake_refusal %}
+<p class="error" role="status">
+  {{ intake_refusal }} <a href="/admin/libraries">Open the Libraries page</a>.
+</p>
+{% endif %}
+
+{#
+The two tabs (webui/import_tabs.py): each a link to an address of its
+own, so a reload, the Back button and a bookmark keep it. The line
+above, while a library is being added, is the whole page's.
+#}
+<nav class="pipeline-tabs" aria-label="Import">
+  {% for name, label in (('prepare', 'Prepare'), ('run', 'Run')) %}
+  <a href="/admin/import/{{ name }}" class="pipeline-tab{% if tab == name %} is-selected{% endif %}"{% if tab == name %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+{% if tab == 'prepare' and opens_downloads %}
+{#
+The one folder the tab is about, on the admin's own computer, through its
+helper (one folder, one button, not one a row). Beside the tab's button,
+and outside its element, which the job panel draws again when a job ends.
+Drawn for an admin with a paired computer, as a pack page's Open folder
+is: a helper that is off, old, or has not found the folder answers with a
+sentence below, not with a missing button.
+#}
+<div class="prepare-actions">
+{% include "partials/pipeline_actions.html" %}
+  <form class="inline-form" method="post" action="{{ open_downloads_url }}"
+        hx-post="{{ open_downloads_url }}" hx-target="#downloads-status" hx-swap="innerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="button">Open download folder</button>
+  </form>
+</div>
+<div id="downloads-status" class="open-status-area"></div>
+{% else %}
+{% include "partials/pipeline_actions.html" %}
+{% endif %}
+
+{% include "partials/job_status.html" %}
+
+{# The thumbnails, Reconcile and Cover Backfill left this page for each
+   library's tab, where its refresh reads the library and fills its
+   covers; the print archive's scan is on the Prints page. The page holds
+   its two tabs. #}
+{% endblock %}

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% import "partials/cover_candidate.html" as tiles with context %}
+{% block title %}Cover for {{ pack.display_name }} - OmniChest 3D{% endblock %}
+{% block content %}
+{% if queue.active %}
+{# Walking a selection, one pack at a time. Skip has to be as easy as
+   choosing: the packs worth queueing are exactly the ones where none of
+   the candidates is right, and a queue that can only advance by picking
+   something is one that gets abandoned half way. #}
+<div class="cover-queue">
+  <span class="cover-queue-position">Pack {{ queue.position }} of {{ queue.total }}</span>
+  <a class="cover-queue-skip" href="{{ skip_url }}">
+    {% if queue.remaining %}Skip &rsaquo;{% else %}Finish{% endif %}
+  </a>
+  <a class="cover-queue-stop" href="{{ queue.back or '/packs' }}">Stop</a>
+</div>
+{% else %}
+<p><a href="/packs/{{ pack.id }}">&laquo; Back to {{ pack.display_name }}</a></p>
+{% endif %}
+<h2>Choose a cover</h2>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if notice %}<p class="job-busy" role="status">{{ notice }}</p>{% endif %}
+<p class="meta">
+  {{ pack.display_name }}:
+  {% if current_path %}
+  currently <strong>{{ current_video or current_path }}</strong>, chosen by
+  {% if current_source == 'admin' %}an admin{% else %}the <code>{{ current_source }}</code> rule{% endif %}.
+  {% else %}
+  no cover chosen. The card shows the picture of a model.
+  {% endif %}
+</p>
+{% if current_source == 'admin' %}
+<form method="post" action="/packs/{{ pack.id }}/cover/clear" class="pack-actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {{ tiles.queue_fields(queue) }}
+  <button type="submit">Back to the automatic pick</button>
+</form>
+{% endif %}
+{# The page lists what the last reading found, so a picture put into the
+   folder since needs the pack read again (architecture.md, "Pack
+   covers"). A <div>: the button is a form. #}
+<div class="cover-read-again meta">
+  If you have just put a picture into the folder of this pack, press Read again to list the picture.
+  <form class="inline-form" method="post" action="/packs/{{ pack.id }}/read-again">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="to" value="cover">
+    {{ tiles.queue_fields(queue) }}
+    <button type="submit" class="secondary" data-pending-label="Reading…"
+            title="Reads this pack's folder again: files put in, removed or changed since the last reading, and its cover.">Read again</button>
+  </form>
+</div>
+<hr class="plate-rule">
+{% if walked %}
+<p class="meta">The library has not read this pack's files yet, so its images were looked for in its folder.</p>
+{% endif %}
+{% if images.candidates %}
+<h3>Images in this pack</h3>
+<div class="cover-picker">{{ tiles.chunk(images) }}</div>
+{% endif %}
+{% if videos.candidates %}
+<h3>Videos in this pack</h3>
+<p class="meta">A frame of each, which becomes the pack's picture; the card plays the video when pointed at.</p>
+<div class="cover-picker">{{ tiles.chunk(videos) }}</div>
+{% endif %}
+{% if previews.candidates %}
+<h3>Model previews</h3>
+<p class="meta">Drawn from the models of this pack.</p>
+<div class="cover-picker">{{ tiles.chunk(previews) }}</div>
+{% endif %}
+{% if not images.candidates and not videos.candidates and not previews.candidates %}
+<p>This pack contains no images, and its models have no thumbnails yet. To draw
+the thumbnails, press <strong>Start thumbnails</strong> on the
+<a href="/admin/libraries{% if pack.folder_id %}?library={{ pack.folder_id }}{% endif %}">library's tab</a>.
+{%- if queue.active %} Nothing to choose here, so
+<a href="{{ skip_url }}">move on</a>.{% endif %}</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,4 @@
+{# What is known of a printer, a line each (webui/printer_view.py, facts). #}
+<dl class="printer-facts">
+  {% for label, value in facts %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}
+</dl>

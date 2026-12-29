@@ -1,0 +1,35 @@
+{% import "_macros.html" as macros %}
+{#
+A rename or a merge, above the Categories page's table: how far it is while it
+runs, then what it did. It asks for itself while it runs (polled), and its
+last answer has the page load again.
+#}
+{% set running = job and job.status == 'running' %}
+<div {{ polled('category-job', '/admin/categories/job', '1s', when=running) }}>
+{% if running %}
+<div class="cat-run is-running">
+  {{ macros.job_line(job, 'category', running=job.payload.words, items='Packs') }}
+  {{ macros.stop_button(slot, csrf_token, job.cancel_requested, job.payload.stops) }}
+</div>
+{% elif job and job.payload.result %}
+{% set result = job.payload.result %}
+<div class="cat-run" role="status">
+  {% for line in result.lines() %}
+  <p>{{ line }}</p>
+  {% endfor %}
+  {% if result.cleared %}
+  <p>Choose a new category for
+    {% if result.cleared | length > 3 %}{{ '{:,}'.format(result.cleared | length) }} downloads and pack sets
+    {%- else %}{% for waits in result.cleared %}{% if not loop.first %}{{ ' and ' if loop.last else ', ' }}{% endif %}“{{ waits }}”{% endfor %}{% endif %}
+    on the <a href="/admin/import">Import page</a>.</p>
+  {% endif %}
+</div>
+{% elif job and job.status == 'failed' %}
+<div class="cat-run" role="status">
+  <p>{{ job.payload.words }} failed.</p>
+  <pre class="job-output job-error">{{ job.error }}</pre>
+</div>
+{% elif job and job.status == 'cancelled' %}
+<div class="cat-run" role="status"><p>{{ job.summary or 'Stopped.' }}</p></div>
+{% endif %}
+</div>

@@ -1,0 +1,32 @@
+{# A step of the wizard: the naming rules. The rules can be changed only while
+   the packs are renamed: the wizard's script turns them on and off
+   (admin/library_wizard.html), so that without it nothing is out of reach. On
+   a read-only share the boxes show what was chosen and nothing can be
+   changed. #}
+<p class="setup-lead">Downloaded packs often have untidy names. The rules below tidy the names of pack folders when a
+  library is added. The rules change folder names only: files and archives inside a pack are not renamed, opened or
+  deleted. The old name of a pack can be restored from the pack's page.</p>
+{% from "partials/new_library/picture.html" import picture %}
+<figure class="setup-shot">
+  <h4>Before</h4>
+  {{ picture("names-before", "Four packs: Puzzle Cube.zip, TUG BOAT, Desk-gears (1), Dragon_Vase+Tall") }}
+  <h4>After</h4>
+  {{ picture("names-after", "The same packs: Puzzle Cube, Tug Boat, Desk gears, Dragon Vase Tall") }}
+  <figcaption>The same four packs in the pack list, before and after the rules.</figcaption>
+</figure>
+{% if read_only %}
+<p class="setup-note"><strong>This share is read-only.</strong> No pack is renamed, because the tool cannot change
+  files on a read-only share.</p>
+{% endif %}
+<div class="setup-options">
+  <div class="setup-option{% if read_only %} is-off{% endif %}">
+    {% if not read_only %}<input type="hidden" name="rename" value="off">{% endif %}
+    <input type="checkbox" id="choice-rename" name="rename" value="on" data-turns-on="naming-rules"{% if rules_on %} checked{% endif %}{% if read_only %} disabled{% endif %}>
+    <label for="choice-rename">Rename the packs of a library when it is added</label>
+    <span class="setup-does">Renames</span>
+  </div>
+</div>
+<div class="naming-rules{% if read_only %} is-off{% endif %}" id="naming-rules">
+  {% if not read_only %}<input type="hidden" name="rules" value="">{% endif %}
+  {% with field="rules", locked=read_only %}{% include "partials/naming_rules_table.html" %}{% endwith %}
+</div>

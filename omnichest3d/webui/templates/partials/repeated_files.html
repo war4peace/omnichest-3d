@@ -1,0 +1,23 @@
+{# *Repeated files* on a library's statistics page, in the place of the
+   section that said *Counting…*. What the switch chooses names the last
+   list, as it chooses which files are on it. #}
+{% from "_charts.html" import copied_files, pie, row_bars %}
+{% from "_statistics.html" import section %}
+{% call section('repeated-files', 'Repeated files', repeated.line) %}
+{% if repeated.places %}
+<p class="stats-note">A copy has exactly the same content as another file, whatever its name.</p>
+<h4>Where the copies are</h4>
+{{ pie(repeated.places) }}
+<h4>What they are</h4>
+{{ pie(repeated.kinds) }}
+{% if repeated.packs %}
+<h4>Top 10: packs with the most in other packs too</h4>
+{{ row_bars(repeated.packs, shares_of=('Of its files', 'Their space', 'Of its space')) }}
+{% endif %}
+<h4 class="by-count">Top 10: files with the most copies</h4>
+<h4 class="by-space">Top 10: files whose copies take the most space</h4>
+{{ copied_files(repeated.files) }}
+{% else %}
+<p>The library holds no copies.</p>
+{% endif %}
+{% endcall %}

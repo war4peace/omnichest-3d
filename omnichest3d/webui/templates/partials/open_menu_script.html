@@ -1,0 +1,90 @@
+{# The "Open in ..." menu dismisses itself.
+
+   One Open menu at a time: it closes on a click on one of its entries,
+   or anywhere else on the page.
+
+   Closing means asking the server for the plain row, exactly as the
+   button's own link does - the row's markup is the server's to decide,
+   and rebuilding it here would be a second place that has to know what
+   a row looks like.
+
+   With JavaScript off none of this is needed: a page renders whatever
+   one row `open=` names and nothing else, so a second menu can only
+   exist by first closing the first.
+
+   The selection bar's menu (partials/model_selection.html) is the same
+   kind of panel and follows the same rules - one menu at a time, gone
+   on a choice, a click elsewhere or Escape - but closing it has no row
+   to redraw: its slot is simply emptied. A tick or Clear is a click
+   elsewhere, which matters: the menu was drawn for the ticks it was
+   asked with. #}
+<script>
+  (function () {
+    function anchorOfOpenMenu() {
+      var panel = document.querySelector('.open-pop');
+      return panel ? panel.closest('.open-anchor') : null;
+    }
+
+    function close(anchor) {
+      if (!anchor) return;
+      if (anchor.hasAttribute('data-selection-menu')) {
+        anchor.querySelector('#selection-menu').innerHTML = '';
+        anchor.querySelector('.selection-open').classList.remove('active');
+        return;
+      }
+      var link = anchor.querySelector('a.row-open');
+      var row = anchor.closest('tr');
+      if (!link || !row) return;
+      htmx.ajax('GET', link.getAttribute('hx-get'), { target: row, swap: 'outerHTML' });
+    }
+
+    // Anywhere else on the page - including another row's button, which
+    // then opens its own menu through its own request.
+    document.addEventListener('click', function (event) {
+      var anchor = anchorOfOpenMenu();
+      if (!anchor || !event.target.closest) return;
+      if (anchor.contains(event.target)) return;
+      close(anchor);
+    });
+
+    // A choice closes the menu too, but only once its request is done:
+    // closing swaps the row, which takes the form that made the request
+    // out of the document with it. The answer lands in #open-status,
+    // which is outside the row and survives.
+    // On `document`, not `document.body`: this runs in <head>, where
+    // document.body is still null - and the listeners registered after
+    // the TypeError that caused simply never existed. htmx's events
+    // bubble, so document hears them just as well.
+    document.addEventListener('htmx:afterRequest', function (event) {
+      var source = event.detail && event.detail.elt;
+      if (source && source.closest && source.closest('.open-pop')) {
+        close(source.closest('.open-anchor'));
+      }
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') close(anchorOfOpenMenu());
+    });
+
+    // The bar's Open… is its own menu's button: pressed again while the
+    // menu is showing, it closes it rather than asking again - the same
+    // as a row's second click.
+    document.addEventListener('htmx:beforeRequest', function (event) {
+      var source = event.detail && event.detail.elt;
+      if (!source || !source.classList || !source.classList.contains('selection-open')) return;
+      var anchor = source.closest('[data-selection-menu]');
+      if (anchor && anchor.querySelector('.open-pop')) {
+        event.preventDefault();
+        close(anchor);
+      }
+    });
+
+    // Open, it says so, as a row's button does.
+    document.addEventListener('htmx:afterSwap', function (event) {
+      var target = event.detail && event.detail.target;
+      if (target && target.id === 'selection-menu' && target.querySelector('.open-pop')) {
+        target.closest('[data-selection-menu]').querySelector('.selection-open').classList.add('active');
+      }
+    });
+  })();
+</script>

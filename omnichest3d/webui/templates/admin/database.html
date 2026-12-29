@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Admin - Database - OmniChest 3D{% endblock %}
+{% block content %}
+{% import "_macros.html" as macros %}
+{% set here = 'database' %}
+{% include "admin/_nav.html" %}
+<h2>Database {% call macros.help('database-help', 'About the database', mark='i') %}The database holds your packs with their tags, marks and covers, the accounts and the run history. If it is lost or damaged, you can restore it from a backup. Keep one outside this server.{% endcall %}</h2>
+
+{% if restored %}
+<p class="{{ 'error' if restored.why else 'notice' }}" role="status">
+  {% if restored.why %}
+  The restore of {{ restored.name }} on <time datetime="{{ restored.at }}">{{ restored.at }}</time> did not happen:
+  {{ restored.why }}. The database is as it was.
+  {% else %}
+  The database was restored from {{ restored.name }} on <time datetime="{{ restored.at }}">{{ restored.at }}</time>.
+  {% endif %}
+</p>
+{% endif %}
+
+{% for title, rows in sections %}
+<section class="settings-section">
+  <h3>{{ title }}</h3>
+  {% for context in rows %}
+  {% with row=context.row, current=context.current, shown=context.shown, effect=context.effect,
+          can_be_off=context.can_be_off, is_off=context.is_off, error=context.error,
+          daily_said=context.daily_said %}
+  {% include "partials/setting.html" %}
+  {% endwith %}
+  {% endfor %}
+  {% if title == 'Daily backup' %}
+  {% include "partials/database_daily.html" %}
+  {% endif %}
+</section>
+{% endfor %}
+
+{# One row: what the backup holds, then where it goes. The choice shows
+   its own three buttons by the stylesheet alone, and is outside the
+   part that is drawn again, so it stays as picked. Export
+   (database_export.py) reads the database as it is now page by page
+   from one snapshot and sends it as it is read, so it needs no room on
+   the server. #}
+<section class="settings-section">
+  <h3>Backups</h3>
+  {# A lower number of copies kept deletes some: the list is drawn again. #}
+  <span hidden hx-get="/admin/database" hx-trigger="copies-changed from:body" hx-target="#database-copies" hx-swap="outerHTML"></span>
+  <div class="database-backups">
+    <h4 id="back-up-now">Back up now {% call macros.help("database-now-help", "About Back up now", mark="i") %}Internal saves a backup in the backup folder, and External in the external folder. Export saves the current database to your computer and needs no free space on the server. An export is larger than a backup, because it includes the search index. The pictures are the thumbnails, the covers and the pictures of the prints. If you restore a backup without them, they are made again. A backup with pictures waits for other tasks to finish.{% endcall %}</h4>
+    <div class="database-holds" role="radiogroup" aria-labelledby="back-up-now">
+      {% for choice in back_up_now %}
+      <label><input type="radio" name="backup-holds" id="backup-holds-{{ choice.holds }}" autocomplete="off"{% if loop.first %} checked{% endif %}> {{ choice.label }}</label>
+      {% endfor %}
+    </div>
+    {% include "partials/database_copies.html" %}
+  </div>
+</section>
+
+{# Folded until opened, but open while a folder is not working, so the
+   fault is never hidden. #}
+<section class="settings-section">
+  <details class="fold-section" id="locations"{% if where | selectattr('error') | first %} open{% endif %}>
+  <summary><h3>Locations {% call macros.help('database-where-help', 'About locations', mark='i') %}These folders are set with environment variables: <code>OMNICHEST_DATABASE_PATH</code>, <code>OMNICHEST_BACKUP_PATH</code> and <code>OMNICHEST_EXTERNAL_BACKUP_PATH</code>. The external folder must already exist, on another disk or share than the database.{% endcall %}</h3></summary>
+  <table class="model-list database-where">
+    <tbody>
+      {% for place in where %}
+      <tr><th scope="row">{{ place.label }}</th><td>{% if place.path %}<code>{{ place.path }}</code>{% endif %}</td><td{% if place.error %} class="error"{% endif %}>{{ place.free }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </details>
+</section>
+
+{# Import: the file goes up as the body of one request, read into the backup
+   folder as it arrives, its token in a header - a form would be read whole
+   into the temporary folder first. Checked, it opens the same Restore
+   confirmation. Its line is the Prepare tab's, drawn here and filled in by
+   the script: the browser alone knows how much has gone up. #}
+<section class="settings-section">
+  <h3>Import {% call macros.help('database-import-help', 'About Import', mark='i') %}Restores a backup from your computer: a <code>.db</code> file, or a <code>.zip</code> file if the backup has pictures. You see what will change before you confirm.{% endcall %}</h3>
+  <form id="database-import" class="database-import" data-csrf="{{ csrf_token }}">
+    <input type="file" id="database-import-file" accept=".db,.zip">
+    <button type="submit">Import a backup&hellip;</button>
+    <span id="database-import-said" class="meta" role="status"></span>
+  </form>
+  <div id="database-import-line" hidden>
+    {{ macros.progress_line('database-import', 'Uploading…', {'completed': 0, 'total': 100}, true, items='Uploaded') }}
+  </div>
+  <noscript><p class="meta">Import needs JavaScript.</p></noscript>
+</section>
+<script>
+(function () {
+  var form = document.getElementById('database-import');
+  if (!form) { return; }
+  form.addEventListener('submit', function (evt) {
+    evt.preventDefault();
+    var file = document.getElementById('database-import-file').files[0];
+    var said = document.getElementById('database-import-said');
+    var line = document.getElementById('database-import-line');
+    var state = line.querySelector('.pipeline-state');
+    var items = line.querySelector('.pipeline-items');
+    if (!file) { said.textContent = 'Choose a file to import.'; return; }
+    // A size as the rest of the page says it (appdata.size_said).
+    function size(bytes) {
+      if (bytes >= 1e12) { return (bytes / 1e12).toFixed(1) + ' TB'; }
+      if (bytes >= 1e9) { return (bytes / 1e9).toFixed(1) + ' GB'; }
+      return (bytes ? Math.max(1, Math.round(bytes / 1e6)) : 0) + ' MB';
+    }
+    function uploaded(done, total) {
+      var percent = Math.floor(done * 100 / total);
+      items.firstChild.data = 'Uploaded: ' + size(done) + '/' + size(total) + ' ';
+      items.querySelector('.items-bar').setAttribute('aria-valuenow', percent);
+      items.querySelector('.items-bar-fill').style.width = percent + '%';
+      items.querySelectorAll('.items-bar-text').forEach(function (text) { text.textContent = percent + '%'; });
+    }
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/admin/database/import');
+    xhr.setRequestHeader('X-CSRF-Token', form.getAttribute('data-csrf'));
+    // Said outright: a body labelled a form would be read as one.
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+    xhr.upload.addEventListener('progress', function (e) {
+      if (e.lengthComputable) { uploaded(e.loaded, e.total); }
+    });
+    // All of it sent: the server reads every page of it before it answers.
+    xhr.upload.addEventListener('load', function () {
+      state.textContent = 'Checking ' + file.name + '…';
+      items.hidden = true;
+    });
+    xhr.onload = function () {
+      var answer = {};
+      try { answer = JSON.parse(xhr.responseText); } catch (e) { answer = {}; }
+      if (xhr.status === 200 && answer.restore) { window.location.href = answer.restore; return; }
+      line.hidden = true;
+      said.textContent = answer.refused || ('The upload failed (' + xhr.status + ').');
+    };
+    xhr.onerror = function () { line.hidden = true; said.textContent = 'The upload failed: the server did not answer.'; };
+    said.textContent = '';
+    state.textContent = 'Uploading ' + file.name + '…';
+    uploaded(0, file.size || 1);
+    items.hidden = false;
+    line.hidden = false;
+    xhr.send(file);
+  });
+})();
+</script>
+{% endblock %}

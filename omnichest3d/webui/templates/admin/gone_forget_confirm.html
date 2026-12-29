@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Forget packs missing from the share - OmniChest 3D{% endblock %}
+{% block content %}
+{# Forget the packs gone from the share… without JavaScript; with it, the
+   same fragment opens in a pop-up over the list instead. #}
+<p><a href="/admin/libraries/{{ library.id }}/gone">&laquo; Back to the list</a></p>
+<h2>Forget {{ '{:,}'.format(listing.packs | length) }} pack{{ '' if listing.packs | length == 1 else 's' }} missing from
+  {% if category is not none %}{{ category or 'no category' }} in {% endif %}“{{ library.label }}”?</h2>
+{% include "partials/gone_forget_confirm.html" %}
+{% endblock %}

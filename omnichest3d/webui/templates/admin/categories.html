@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% from "_macros.html" import help %}
+{% block title %}Categories - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'categories' %}
+{% include "admin/_nav.html" %}
+<h2>Categories
+  {% call help('categories-help', 'About categories') %}A category is the folder a pack is in. Renaming or merging one moves its packs in every library that has it, and each pack stays in its own library.<br><br>Hiding a category hides its packs from viewers, and any pack added to it later. Admins still see them, marked <span class="badge badge-hidden">hidden</span>. The files can still be opened on the network share.{% endcall %}</h2>
+{% include "partials/category_job.html" %}
+{#
+What each category holds in each library (webui/categories.py). The
+switch, a heading and Hide / Unhide each ask for the page again and take
+this part of it, so the list stays where it was scrolled to; the ids give
+the focus back, and with nothing to settle the switch takes the next
+arrow key at once. The script below keeps what is ticked for Merge…
+through each of them.
+#}
+{% set redraw = 'hx-target="#categories" hx-select="#categories" hx-swap="outerHTML settle:0ms"' | safe %}
+<div id="categories">
+  <div class="cat-tools">
+    <div class="stats-switch" role="radiogroup" aria-label="The numbers are">
+      {% for choice in page.choices %}
+      <input type="radio" name="show" id="show-{{ choice.value }}" value="{{ choice.value }}" autocomplete="off"
+             {%- if choice.chosen %} checked{% endif %}
+             hx-get="{{ page.switch_link }}" hx-trigger="change" {{ redraw }} hx-replace-url="true"><label for="show-{{ choice.value }}">{{ choice.label }}</label>
+      {% endfor %}
+    </div>
+    <form id="category-ticks" class="cat-ticks" method="get" action="/admin/categories/merge">
+      <input type="hidden" name="show" value="{{ page.show }}">
+      <input type="hidden" name="sort" value="{{ page.sort }}">
+      <button type="submit" id="merge-categories" data-fetch-modal="Merge categories" data-needs-alone>Merge&hellip;</button>
+      <span class="meta" id="ticked-categories" role="status">Select two or more categories to merge them.</span>
+      <button type="button" class="cat-untick" id="untick-categories" hidden>Deselect all</button>
+    </form>
+    {% if busy_notice %}
+    {# Why a press was refused, in the part a press redraws and that stays
+       in view: Hide is pressed far down the list. #}
+    <p class="job-busy" role="status">{{ busy_notice }}</p>
+    {% elif page.unindexed %}
+    <span class="meta">{{ '{:,}'.format(page.unindexed) }} {{ 'pack is' if page.unindexed == 1 else 'packs are' }}
+      not indexed yet, so {{ 'its' if page.unindexed == 1 else 'their' }} files are not counted.</span>
+    {% endif %}
+  </div>
+  <table class="merge-table cat-table">
+    <thead>
+      <tr>
+        <th scope="col" class="cat-tick" aria-label="Select to merge"></th>
+        {% for heading in page.headings %}
+        <th scope="col" class="{{ 'num ' if heading.numeric }}{{ 'is-on' if heading.direction }}"
+            {%- if heading.direction %} aria-sort="{{ heading.direction }}"{% endif %}>
+          <a href="{{ heading.link }}" id="by-{{ loop.index }}" hx-get="{{ heading.link }}" {{ redraw }} hx-replace-url="true"
+             title="{{ 'Reverse this order' if heading.direction else 'Sort by this column' }}">
+            {{- heading.label }}{% if heading.direction %} {{ '↑' if heading.direction == 'ascending' else '↓' }}{% endif %}</a>
+        </th>
+        {% endfor %}
+        <th scope="col">Hidden</th>
+        <th scope="col" aria-label="Rename"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in page.rows %}
+      <tr>
+        <td class="cat-tick"><input type="checkbox" name="name" value="{{ row.name }}" form="category-ticks" data-packs="{{ row.packs }}" data-needs-alone autocomplete="off" aria-label="Select {{ row.name }}"></td>
+        <td><a href="{{ row.link }}">{{ row.name }}</a>{% if row.hidden %} <span class="badge badge-hidden">hidden</span>{% endif %}</td>
+        {% for number in row.numbers %}
+        <td class="num{{ ' cat-total' if loop.last }}">{% if number.link %}<a href="{{ number.link }}">{{ number.text }}</a>{% else %}<span class="cat-none">{{ number.text }}</span>{% endif %}</td>
+        {% endfor %}
+        <td>
+          <form method="post" action="/admin/categories/hidden" class="inline-form"
+                hx-post="/admin/categories/hidden" {{ redraw }}>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="name" value="{{ row.name }}">
+            <input type="hidden" name="hidden" value="{{ 'off' if row.hidden else 'on' }}">
+            <input type="hidden" name="show" value="{{ page.show }}">
+            <input type="hidden" name="sort" value="{{ page.sort }}">
+            <span class="cat-hidden">{{ 'Yes' if row.hidden else 'No' }}</span>
+            {# Unhide, as the action dock's: one word for undoing Hide
+               wherever it is. #}
+            <button type="submit" id="hide-{{ loop.index }}" aria-label="{{ 'Unhide' if row.hidden else 'Hide' }} {{ row.name }}">{{ 'Unhide' if row.hidden else 'Hide' }}</button>
+          </form>
+        </td>
+        <td>
+          {% if row.rename_link %}
+          <a class="button" href="{{ row.rename_link }}" data-fetch-modal="Rename “{{ row.name }}”" data-needs-alone aria-label="Rename {{ row.name }}">Rename&hellip;</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr>
+        <td class="cat-tick"></td>
+        <td>{{ '{:,}'.format(page.categories) }} {{ 'category' if page.categories == 1 else 'categories' }} and _UNSORTED</td>
+        {% for number in page.totals %}
+        <td class="num">{% if number.link %}<a href="{{ number.link }}">{{ number.text }}</a>{% else %}<span class="cat-none">{{ number.text }}</span>{% endif %}</td>
+        {% endfor %}
+        <td></td>
+        <td></td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+<script>
+  // What is ticked for Merge…, kept here while the table is drawn again in
+  // another order, and gone with the page. Two categories, or _UNSORTED
+  // alone, can be merged.
+  (function () {
+    var ticked = new Set();
+    function boxes() { return document.querySelectorAll('.cat-table input[name=name][form=category-ticks]'); }
+    function packs(count) { return count.toLocaleString('en-US') + (count === 1 ? ' pack' : ' packs'); }
+    function count() {
+      var merge = document.getElementById('merge-categories');
+      if (!merge) { return; }
+      var total = 0, names = 0, unsorted = false;
+      boxes().forEach(function (box) {
+        box.checked = ticked.has(box.value);
+        box.closest('tr').classList.toggle('is-ticked', box.checked);
+        if (!box.checked) { return; }
+        names += 1;
+        total += Number(box.getAttribute('data-packs'));
+        unsorted = unsorted || box.value.toLowerCase() === '_unsorted';
+      });
+      var enough = names > 1 || unsorted;
+      document.getElementById('ticked-categories').textContent =
+        !names ? 'Select two or more categories to merge them.'
+        : !enough ? '1 category selected. Select one more to merge them.'
+        : (names === 1 ? '1 category' : names.toLocaleString('en-US') + ' categories') + ' selected, ' + packs(total) + '.';
+      document.getElementById('untick-categories').hidden = !names;
+      // While something holds a library the button is greyed out with the
+      // reason (base.html, greyOut), which is drawn again after this.
+      if (!merge.hasAttribute('data-greyed')) { merge.disabled = !enough; }
+    }
+    document.addEventListener('change', function (evt) {
+      if (!evt.target.matches('.cat-table input[form=category-ticks]')) { return; }
+      if (evt.target.checked) { ticked.add(evt.target.value); } else { ticked.delete(evt.target.value); }
+      count();
+    });
+    document.addEventListener('click', function (evt) {
+      if (evt.target.id !== 'untick-categories') { return; }
+      ticked.clear();
+      count();
+      var first = boxes()[0];
+      if (first) { first.focus({ preventScroll: true }); }
+    });
+    // After a redraw, and after the top bar has greyed out or given back.
+    document.addEventListener('htmx:afterSettle', function () { setTimeout(count, 0); });
+    window.addEventListener('pageshow', function () { setTimeout(count, 0); });
+    count();
+  })();
+</script>
+{% endblock %}

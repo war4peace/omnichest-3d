@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% from "_macros.html" import help %}
+{% from "_charts.html" import by_month, pie, row_bars, shares %}
+{% from "_statistics.html" import section %}
+{% block title %}Statistics for “{{ library.label }}” - OmniChest 3D{% endblock %}
+{% block head %}
+{% include "partials/chart_script.html" %}
+<script>
+  // "Counting…" must not stay once there is no answer to wait for.
+  document.addEventListener('htmx:afterRequest', function (event) {
+    var section = event.detail.elt;
+    if (section.id !== 'stats-repeated-files' || event.detail.successful) { return; }
+    section.querySelectorAll('summary span, .stats-body p').forEach(function (text) {
+      text.textContent = 'Could not be counted. Reload the page to try again.';
+    });
+  });
+</script>
+{% endblock %}
+{% block content %}
+{% set here = 'libraries' %}
+{% include "admin/_nav.html" %}
+{#
+What one library holds, a section each (_statistics.html). Count / Space
+changes every chart; the tables always say both. The switch is the
+stylesheet's alone, so it reaches the section that comes later too.
+#}
+<div class="stats-head">
+  <h2>Statistics for “{{ library.label }}”
+    {% call help('library-statistics-help', 'About these figures') %}These figures come from the tool's own records. Files changed by hand on the share are counted after “Refresh library”.{% endcall %}</h2>
+  <div class="stats-switch" role="radiogroup" aria-label="The charts show">
+    <input type="radio" name="stats-by" id="stats-by-count" checked><label for="stats-by-count">Count</label>
+    <input type="radio" name="stats-by" id="stats-by-space"><label for="stats-by-space">Space</label>
+  </div>
+</div>
+{% if stats.unindexed_packs %}
+<p class="meta">{{ '{:,}'.format(stats.unindexed_packs) }} {{ 'pack is' if stats.unindexed_packs == 1 else 'packs are' }}
+  not indexed yet, so {{ 'its' if stats.unindexed_packs == 1 else 'their' }} files are missing from “Library size”, “Repeated files” and the packs’ sizes.</p>
+{% endif %}
+<div class="stats">
+  {% call section('files', 'Library size', stats.size_line) %}
+  {% if stats.files %}{{ pie(stats.files) }}{% else %}<p>The library holds no files.</p>{% endif %}
+
+  {% endcall %}
+  {% call section('growth', 'Growth', stats.growth_line) %}
+  {% if stats.growth %}
+  {% if stats.growth.chart %}{{ by_month(stats.growth.chart) }}{% endif %}
+  <p class="stats-note">Counted since <time datetime="{{ stats.growth.since }}" data-date>{{ stats.growth.since[:10] }}</time>, from
+    {%- if stats.growth.start_files %} {{ '{:,}'.format(stats.growth.start_files) }} {{ 'file' if stats.growth.start_files == 1 else 'files' }} ({{ stats.growth.start_size }})
+    {%- else %} an empty library{% endif %}.
+    {% if not stats.growth.chart %}Nothing has changed since.{% endif %}
+    {% if stats.growth.approximate %}≈ Approximate: worked out from older totals.{% endif %}</p>
+  {% else %}
+  <p>Counting starts when the library’s files have all been read once.</p>
+  {% endif %}
+  {% endcall %}
+  {% call section('types', 'Model types', stats.types_line) %}
+  {% if stats.types %}
+  {{ pie(stats.types, average=True) }}
+  {% if stats.other_types %}
+  <details class="stats-fold">
+    <summary>The {{ 'type' if stats.other_types | length == 1 else '{:,} types'.format(stats.other_types | length) }} in Others</summary>
+    <p class="stats-note">{% for type in stats.other_types %}{{ type.name }} {{ type.count }}{{ ' · ' if not loop.last }}{% endfor %}</p>
+  </details>
+  {% endif %}
+  {% else %}
+  <p>The library holds no models.</p>
+  {% endif %}
+  {% endcall %}
+  {% call section('model-sizes', 'Model sizes', stats.model_sizes_line) %}
+  {% if stats.model_sizes %}
+  {{ pie(stats.model_sizes) }}
+  <p class="stats-note">Half of the models are {{ stats.middle_model_size }} or smaller.</p>
+  {% else %}
+  <p>The library holds no models.</p>
+  {% endif %}
+  {% endcall %}
+  {% call section('packs', 'Packs', stats.packs_line) %}
+  {% if stats.pack_sizes %}
+  {{ pie(stats.pack_sizes) }}
+  <h4>Top 10: largest packs</h4>
+  {{ row_bars(stats.largest_packs) }}
+  {% elif stats.categories %}
+  <p>The packs’ sizes are known once they are indexed.</p>
+  {% else %}
+  <p>The library holds no packs.</p>
+  {% endif %}
+  {% endcall %}
+  {% call section('categories', 'Categories', stats.categories_line) %}
+  {% if stats.categories %}{{ row_bars(stats.categories) }}{% else %}<p>The library holds no packs.</p>{% endif %}
+
+  {% endcall %}
+  {% call section('details', 'Pack details', stats.details_line) %}
+  {% if stats.details %}{{ shares(stats.details) }}{% else %}<p>The library holds no packs.</p>{% endif %}
+
+  {% endcall %}
+  {% call section('repeated-files', 'Repeated files', 'Counting…', later='/admin/libraries/%d/statistics/repeated-files' % library.id) %}
+  <p>Counting…</p>
+  {% endcall %}
+</div>
+<p><a href="/admin/libraries?library={{ library.id }}">“{{ library.label }}” on the Libraries page</a></p>
+{% endblock %}

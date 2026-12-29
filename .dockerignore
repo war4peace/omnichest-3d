@@ -1,0 +1,9 @@
+# scripts/build-image.sh builds from a commit's files and the helpers it
+# builds, so none of this is in its context. It keeps a `docker build .`
+# run in a working tree from sending a venv and its caches.
+.git
+.venv
+**/__pycache__
+**/*.egg-info
+.pytest_cache
+.ruff_cache

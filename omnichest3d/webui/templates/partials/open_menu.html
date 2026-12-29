@@ -1,0 +1,108 @@
+{# The "Open in ..." menu for one model (architecture.md, "The helper
+   relay"), step 4 of the client helper's build order.
+
+   A macro taking everything it needs, because its two callers are very
+   different: a model row on a pack page, where `floating` makes it a
+   panel over the table, and the model page, where it is part of the
+   page. Floating is not decoration - in the flow it grew the last column
+   by the width of every slicer name it listed and made each row a
+   different height.
+
+   What it draws is only ever what routes_open.open_model would accept -
+   `offer.for_model` runs the same format test that route refuses on, and
+   filters on nothing else - so a button here is never a button whose
+   answer is "that slicer does not open this kind of file", and a model
+   marked resin still offers the FDM slicers. Everything else is that
+   route's job: a helper that stops between the draw and the click
+   answers in the status area, in a sentence.
+
+   THE MENU CLOSES WHEN A CHOICE IS MADE, so the answer cannot live
+   inside it: every choice posts to the page's one `#open-status` area,
+   which is pinned to the top of the list and polls itself from there
+   (partials/open_status.html). One area rather than one per model
+   because only one menu is ever open. #}
+{% macro menu(pack, model, offer, csrf_token, corrupted=False, floating=False) %}
+{# A corrupted model is offered no slicer, only Its folder: `corrupted`
+   is its badge's verdict, which routes_open.open_model refuses on in
+   the same words. Its folder is last in every model's menu, for any
+   format: no program is handed the file. #}
+{% set slicers = () if corrupted else offer.for_model(model) %}
+<div class="open-menu{% if floating %} open-pop{% endif %}" role="group"
+     aria-label="Open {{ model.relative_path }} on your computer">
+  {% if offer.ready %}
+  <span class="open-menu-head">Open on {{ offer.computer_name }}</span>
+  {% if corrupted %}
+  <span class="open-menu-head">{{ offer.CORRUPTED }}</span>
+  {% elif not slicers %}
+  <span class="open-menu-head">No slicer on {{ offer.computer_name }} opens a .{{ model.ext }} file.</span>
+  {% endif %}
+  {% for slicer in slicers %}
+  <form class="inline-form" method="post" action="/packs/{{ pack.id }}/open/{{ model.id }}"
+        hx-post="/packs/{{ pack.id }}/open/{{ model.id }}"
+        hx-target="#open-status" hx-swap="innerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="slicer" value="{{ slicer.id }}">
+    <button type="submit" class="open-choice">
+      {{- slicer.name }}{% if slicer.version %} {{ slicer.version }}{% endif -%}
+    </button>
+  </form>
+  {% endfor %}
+  {% if offer.shows_files %}
+  <form class="inline-form open-menu-folder" method="post" action="/packs/{{ pack.id }}/show/{{ model.id }}"
+        hx-post="/packs/{{ pack.id }}/show/{{ model.id }}"
+        hx-target="#open-status" hx-swap="innerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="open-choice"
+            title="Show this file in its folder on {{ offer.computer_name }}">Its folder</button>
+  </form>
+  {% else %}
+  <span class="open-menu-head open-menu-folder">{{ offer.cannot_show_files }}</span>
+  {% endif %}
+  {% else %}
+  {# Not a missing button but a sentence: the helper may simply not be
+     running, and that is worth reading. The link is only for the cases
+     settled there - which computer this browser is - and not for a
+     helper pointed at another library, which is settled in its own tray. #}
+  {% if corrupted %}<span class="open-menu-head">{{ offer.CORRUPTED }}</span>{% endif %}
+  <span class="open-menu-head">{{ offer.summary }}</span>
+  {% if not offer.computer_name %}
+  <a href="/computers#this-browser">My computers</a>
+  {% endif %}
+  {% endif %}
+</div>
+{% endmacro %}
+
+{# The same menu for the models ticked on a pack page
+   (partials/model_selection.html), from routes_open.open_selection_menu.
+
+   Every choice opens ALL of them, in one launch, so `slicers` is only
+   what opens every one of the files, and when that is nothing the menu
+   is the sentence saying why (routes_open._selection_problem) - never a
+   button whose answer is a refusal. The forms carry the ids the server
+   found in this pack, not the ones the page sent: a stale tick is left
+   out here, and `data-selection-stale` tells the page to drop it too. #}
+{% macro selection_menu(pack, selected, slicers, offer, problem, computers_link, csrf_token, floating=False) %}
+{% set count = selected.models|length %}
+<div class="open-menu{% if floating %} open-pop{% endif %}" role="group"
+     aria-label="Open the selected models on your computer"
+     {%- if selected.stale %} data-selection-stale="{{ selected.stale|join(' ') }}"{% endif %}>
+  {% if problem %}
+  <span class="open-menu-head">{{ problem }}</span>
+  {% if computers_link %}<a href="/computers#this-browser">My computers</a>{% endif %}
+  {% else %}
+  <span class="open-menu-head">Open {% if count == 1 %}{{ selected.models[0].relative_path.rsplit('/', 1)[-1] }}{% else %}{{ count }} models{% endif %} on {{ offer.computer_name }}</span>
+  {% for slicer in slicers %}
+  <form class="inline-form" method="post" action="/packs/{{ pack.id }}/open-selected"
+        hx-post="/packs/{{ pack.id }}/open-selected"
+        hx-target="#open-status" hx-swap="innerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% for model in selected.models %}<input type="hidden" name="ids" value="{{ model.id }}">{% endfor %}
+    <input type="hidden" name="slicer" value="{{ slicer.id }}">
+    <button type="submit" class="open-choice">
+      {{- slicer.name }}{% if slicer.version %} {{ slicer.version }}{% endif -%}
+    </button>
+  </form>
+  {% endfor %}
+  {% endif %}
+</div>
+{% endmacro %}

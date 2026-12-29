@@ -1,0 +1,19 @@
+{# The naming rules, a check box for each with a name before and after: in
+   Settings and on the wizard's page. `field` is the boxes' name, and
+   `locked` has them keep what they hold. #}
+{% import "_macros.html" as macros %}
+<table class="naming-rules-table">
+  <thead><tr><th scope="col" colspan="2">Rule</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+  <tbody>
+  {% for rule in naming_rules %}
+  {% set id = "naming-rule-" ~ rule.value %}
+  <tr>
+    <td><span class="naming-rule"><input type="checkbox" id="{{ id }}" name="{{ field }}" value="{{ rule.value }}"{% if rule.checked %} checked{% endif %}{% if locked %} disabled{% endif %}>
+      <label for="{{ id }}">{{ rule.label }}</label></span></td>
+    <td>{% call macros.help(id ~ "-help", "About " ~ rule.label, mark="i") %}{{ rule.shown.help }}{% endcall %}</td>
+    <td><code>{{ rule.shown.before }}</code></td>
+    <td><code>{{ rule.shown.after }}</code></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>

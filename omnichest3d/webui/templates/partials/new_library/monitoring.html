@@ -1,0 +1,40 @@
+{# A step of the wizard: monitoring, in a Docker install. Whether each of
+   `folders` can be monitored is said before monitoring is offered;
+   `can_monitor` is whether any can. #}
+<p class="setup-lead">Packs can be added, moved or deleted outside this tool, for example from Windows Explorer. With
+  monitoring, the tool notices such a change and updates the library about a minute later. A moved pack keeps its
+  tags, marks and pictures. Monitoring never changes your files.</p>
+{% from "partials/new_library/picture.html" import picture %}
+<figure class="setup-shot">
+  {{ picture("monitored", "The library /libraries/Models, with the words Monitored and when the last change was read") }}
+  {{ picture("monitoring-log", "Two lines of the log: Dragon Vase is a new pack, and Tug Boat was read again") }}
+  <figcaption>A monitored library, and what the tool noticed.</figcaption>
+</figure>
+{% if folders %}
+<h4>Can {{ 'this folder' if not for_new_libraries else 'your folders' }} be monitored?</h4>
+<table class="setup-folders">
+  {% for folder in folders %}
+  <tr>
+    <td><code>{{ folder.path }}</code></td>
+    {% if folder.refused %}
+    <td class="setup-bad">✕ {{ folder.refused }}</td>
+    {% elif folder.elsewhere %}
+    <td class="setup-bad">✕ Cannot be monitored: this folder is on another machine, which cannot report changes</td>
+    {% else %}
+    <td class="setup-ok">✓ Can be monitored</td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+<div class="setup-options">
+  <div class="setup-option{% if not can_monitor %} is-off{% endif %}">
+    {% if can_monitor %}<input type="hidden" name="monitored" value="off">{% endif %}
+    <input type="checkbox" id="choice-monitored" name="monitored" value="on"{% if not can_monitor %} disabled{% elif chosen.monitored %} checked{% endif %}>
+    <label for="choice-monitored">{{ 'Monitor new libraries for changes' if for_new_libraries else 'Monitor this library for changes' }}</label>
+    <p>{% if for_new_libraries and not can_monitor %}Monitoring is not possible for any of your folders.
+      {% elif for_new_libraries and folders | selectattr('elsewhere') | list %}Applies only to folders that can be monitored.
+      {% elif for_new_libraries and not folders %}Applies only to folders on this machine: another machine cannot report changes.
+      {% endif %}To update a library that is not monitored, press <i>Refresh library</i> on the Libraries page.</p>
+  </div>
+</div>

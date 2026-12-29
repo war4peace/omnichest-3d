@@ -1,0 +1,118 @@
+{#
+The parts every clean-up step draws, imported with the step's context
+(cleanup_frame.step_frame): `library`, `csrf_token`, `step`
+(webui/cleanup.StepState), `step_id`, `own_job` - the import slot's job when
+it is this step's look or action - `running`, `auto_look`, `polling`,
+`look_refusal`, `back` (where its forms return), `body_url` and, in Clean up
+this library, `wizard_bar`.
+
+A step's look starts by itself when it has none, or one an earlier step's
+action has made old: a POST the page sends once it has loaded, never its
+GET, so a browser fetching the page ahead of a click starts nothing. Not
+while the import's slot or the library is taken - the step polls and starts
+it when they are free - and not when its own look or action has just failed
+or been stopped. The Extensions step's waits for its button.
+#}
+
+{% import "_check_dates.html" as dates_of %}
+{% import "_macros.html" as macros %}
+
+{# Where the form returns to: the step's place in the wizard, or the
+   library's tab for a look started from its row (cleanup.back_of). #}
+{% macro back_field() %}<input type="hidden" name="back" value="{{ back }}">{% endmacro %}
+
+{# The step's element: asked for again every 3 seconds while its own job
+   runs, or while its look waits for the slot (webui/polling.py); in the
+   wizard, the bar under it, drawn inside so that it changes with the
+   step. #}
+{% macro frame() %}
+<div {{ polled(step_id, body_url, when=polling) }} class="cleanup-step">
+{{ caller() }}
+{% if wizard_bar %}{{ bar() }}{% endif %}
+</div>
+{% endmacro %}
+
+{# The look's line - when it was made - with its button, and the form
+   that starts it by itself; or, while the step's own job runs or its look
+   waits for the slot, that (`progress`). `url` is its POST. #}
+{% macro look(url, title, looking, acting) %}
+<section class="cleanup-look">
+  {% if not running %}
+  <div class="cleanup-look-line">
+    <span>{{ dates_of.dates(step) }}.
+      {%- if step.looked_at and caller is defined %} {{ caller() }}{% endif %}</span>
+    {% if not look_refusal %}
+    <form method="post" action="{{ url }}" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {{ back_field() }}
+      <button type="submit" class="secondary" title="{{ title }}">{{ 'Refresh' if step.looked_at else 'Check' }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+  {{ progress(looking, acting) }}
+  {% if auto_look %}{{ auto(url) }}{% endif %}
+</section>
+{% endmacro %}
+
+{# While its own job runs, the Prepare tab's line (_macros.html's
+   job_line): `looking` or `acting`, how far it has got, and what it has
+   found or done so far; while its look waits for the slot, what for. #}
+{% macro progress(looking, acting) %}
+{% if running %}
+{{ macros.job_line(own_job, step_id, running=looking if step.state == 'looking' else acting) }}
+{% elif step.look_due and look_refusal and polling %}
+<p class="meta" role="status">The check starts once this is done: {{ look_refusal }}</p>
+{% endif %}
+{% endmacro %}
+
+{# Why the action cannot be pressed now - the library busy, not there or
+   read-only - unless the look's line already says what it waits for. #}
+{% macro refusal_line() %}
+{% if refusal and not (step.look_due and look_refusal and polling) %}
+<p class="meta job-error" role="status">{{ refusal }}</p>
+{% endif %}
+{% endmacro %}
+
+{# The look started by the page, once it has loaded. #}
+{% macro auto(url) %}
+<form method="post" action="{{ url }}" class="cleanup-auto-look"
+      hx-post="{{ url }}" hx-trigger="load" hx-target="#{{ step_id }}" hx-select="#{{ step_id }}" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {{ back_field() }}
+</form>
+{% endmacro %}
+
+{# Its own look or action, ended: the lines it ends on, or why it
+   failed. `look` and `act` name them: *The check*, *The removal*. #}
+{% macro result(look='The check', act='It') %}
+{% if own_job is not none and own_job.status != 'running' %}
+<section class="cleanup-result{% if own_job.status == 'failed' %} is-failed{% endif %}" role="status">
+  {% if own_job.status == 'failed' %}
+  <p>{{ look if own_job.action == step.step.look else act }} failed: {{ own_job.error }}</p>
+  {% else %}
+  {% for line in (own_job.summary or '').splitlines() if line.strip() %}<p>{{ line }}</p>{% endfor %}
+  {% endif %}
+</section>
+{% endif %}
+{% endmacro %}
+
+{# The wizard's bar: Back to the step before; Skip this step while the step
+   has something to do or has not been looked at; Next once it is done or
+   skipped. While its own job runs, Back only: Stop is in the progress
+   control. #}
+{% macro bar() %}
+<nav class="cleanup-bar" aria-label="The steps">
+  {% if wizard_bar.back %}<a class="button secondary" href="{{ wizard_bar.back }}">Back</a>{% endif %}
+  <span class="cleanup-bar-end">
+    {% if wizard_bar.skip %}
+    <form method="post" action="/admin/libraries/{{ library.id }}/cleanup/skip" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="step" value="{{ step.step.key }}">
+      <button type="submit" class="secondary" title="Goes on to the next step. This one is passed over until it is checked again.">Skip this step</button>
+    </form>
+    {% endif %}
+    {% if wizard_bar.next %}<a class="button" href="{{ wizard_bar.next }}">Next</a>{% endif %}
+  </span>
+</nav>
+{% endmacro %}

@@ -1,0 +1,30 @@
+{#
+The default library: where a new pack goes when its category does not say
+which library. Chosen from the writable libraries that are there; saves on
+change, and answers with this line alone.
+#}
+{% import "_macros.html" as macros %}
+<div class="setting library-default" id="library-default">
+  {% if default or choices %}
+  <form class="setting-form" method="post" action="/admin/settings/libraries/default"
+        hx-post="/admin/settings/libraries/default" hx-trigger="change, submit"
+        hx-target="#library-default" hx-swap="outerHTML" hx-sync="this:replace">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="library-default-select" class="setting-label">Default library:</label>
+    <select id="library-default-select" name="folder_id">
+      {% if default and default.id not in choices | map(attribute="id") %}
+      <option value="{{ default.id }}" selected>{{ default.label }} (cannot take new packs)</option>
+      {% endif %}
+      {% for library in choices %}
+      <option value="{{ library.id }}"{% if default and library.id == default.id %} selected{% endif %}>{{ library.label }}</option>
+      {% endfor %}
+    </select>
+    {% call macros.help("library-default-help", "About Default library", mark="i") %}New packs go here, unless exactly one library already has the pack's category. Only an available, writable library can be selected.{% endcall %}
+    <noscript><button type="submit">Save</button></noscript>
+  </form>
+  {% if default_error %}<p class="name-cell-error" role="alert">{{ default_error }}</p>{% endif %}
+  {% if default_refusal %}<p class="name-cell-error" role="alert">{{ default_refusal }} Prepare and Run wait until you choose another.</p>{% endif %}
+  {% else %}
+  <p class="meta">No library yet: <a href="/admin/libraries/add">add one</a>.</p>
+  {% endif %}
+</div>

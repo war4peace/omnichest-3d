@@ -1,0 +1,23 @@
+{#
+How a library's watching for changes stands: a small pair of binoculars, green
+while it is watched, blue while a look goes through it, grey with a line through
+it when it is not watched as expected, orange with one when it should be. Its
+words are behind it, as a (?)'s are. It asks for itself again while a look goes
+on. Beside the open library's path, and in its Library settings, a pop-up over
+that path, where `at` keeps its ids apart.
+#}
+{% set mark = "library-" ~ library.id ~ ("-settings" if at else "") ~ "-watching" %}
+{% if watched %}
+<span class="watch watch-{{ watched.key }}" {{ polled(mark, "/admin/libraries/" ~ library.id ~ "/watching" ~ ("?at=settings" if at else ""), when=watched.key == "busy") }}>
+  <button type="button" class="watch-mark" aria-label="Monitoring for changes" aria-describedby="{{ mark }}-words">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="6.4" cy="15.8" r="4.3"/><circle cx="17.6" cy="15.8" r="4.3"/>
+      <path d="M2.7 13.2 L5.6 5.6 A1.7 1.7 0 0 1 7.2 4.5 H8.4 A1.7 1.7 0 0 1 10.1 6.2 V13.2"/>
+      <path d="M21.3 13.2 L18.4 5.6 A1.7 1.7 0 0 0 16.8 4.5 H15.6 A1.7 1.7 0 0 0 13.9 6.2 V13.2"/>
+      <path d="M10.1 9 H13.9 M10.7 15 Q12 14 13.3 15"/>
+      {% if watched.crossed_out %}<path class="watch-cut" d="M3.5 20.5 L20.5 3.5"/><path d="M3.5 20.5 L20.5 3.5"/>{% endif %}
+    </svg>
+  </button>
+  <span class="watch-words" id="{{ mark }}-words" role="tooltip">{{ watched.words }}</span>
+</span>
+{% endif %}

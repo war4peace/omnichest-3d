@@ -1,0 +1,225 @@
+{# A model's colours and what the Filament Manager has for them
+   (webui/colour_matches.py): the pack page's colours pop-up, and the
+   model's page under its 3D view. One form, which asks for itself again
+   whenever a box in it changes and is put in its own place; with
+   JavaScript off, Show does the same through the model's page.
+
+   Spoolman's line first, then the Plate box, each group of colours
+   printed together with its Material box, and a row a colour: the
+   colour, what the file says of it, the same or close filaments or N/A,
+   and the pick box, whose lines start with each filament's colour and
+   carry the warning triangle when not recommended, with the pick's
+   reasons beside it.
+
+   Then the colour templates: Save as template, "As designed", and each
+   template with its swatches, its name or its picks' names, its warning
+   triangle, Printed with its date, Use and Delete…; one a saved print
+   added says so, with a link to the print. Their buttons are forms of
+   their own, posting with the CSRF token, and each carries the boxes as
+   this drawing has them (`state`), which every change draws again; Use
+   and Delete… are links to the pop-up drawn otherwise. #}
+{% import "_macros.html" as macros %}
+{% set name = model.relative_path.rsplit('/', 1)[-1] %}
+{#  One line of a pick box: the filament's colours, for the square the
+    script draws first, and its words, which a box without the script
+    shows. A line that is not recommended starts with the triangle. #}
+{% macro pick_option(match, offer) -%}
+<option value="{{ offer.filament.id }}"{% if match.pick and match.pick.filament.id == offer.filament.id %} selected{% endif %}
+        data-colours="{% for colour in offer.filament.colours %}{{ colour.rgb }}:{{ colour.opacity }}{% if not loop.last %} {% endif %}{% endfor %}"
+        data-name="{{ offer.filament.name }}" data-material="{{ offer.filament.material }}"
+        data-difference="{{ '%.1f' | format(offer.difference) if offer.difference is not none else '' }}"
+        {%- if not offer.recommended %} data-warn{% endif %}{% if not offer.filament.in_stock %} data-empty{% endif %}>
+  {%- if not offer.recommended %}⚠ {% endif %}{{ offer.filament.name }} &middot; {{ offer.filament.material or 'No material' }}
+  {%- if offer.difference is not none %} &middot; {{ '%.1f' | format(offer.difference) }}{% endif %}
+  {%- if not offer.filament.in_stock %} &middot; empty{% endif -%}
+</option>
+{%- endmacro %}
+{#  The boxes as this drawing has them, for a template's form. #}
+{% macro state_fields(state) -%}
+{%- for key, value in state %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor -%}
+{%- endmacro %}
+{#  A link that draws the pop-up again: its own address without
+    JavaScript, which reaches the model's page. #}
+{% macro redraw(url, words, label='') -%}
+<a href="{{ url }}" hx-get="{{ url }}" hx-target="#colour-matches" hx-swap="outerHTML"{% if label %} aria-label="{{ label }}"{% endif %}>{{ words }}</a>
+{%- endmacro %}
+<div class="colour-matches" id="colour-matches" data-modal-live>
+<span hidden data-modal-title>Colors of {{ name }}</span>
+<form id="colour-matches-form" method="get" action="{{ colours_url }}"
+      hx-get="{{ colours_url }}" hx-trigger="change" hx-target="#colour-matches" hx-swap="outerHTML" hx-sync="this:replace">
+  {% if matched_read %}<input type="hidden" name="read" value="{{ matched_read }}">{% endif %}
+
+  {% if not matched_address %}
+  <p class="spoolman-note">No Spoolman is connected, so nothing is matched with these colors.
+    {% if user.role == 'admin' %}<a href="/admin/settings#setting-spoolman">Connect one on Admin &rarr; Settings.</a>{% else %}An admin connects one.{% endif %}</p>
+  {% elif matched_said %}
+  <p class="spoolman-note" role="status">
+    {%- if matched_said == 'down' %}Spoolman stopped answering at <time datetime="{{ matched_stopped }}" data-clock>{{ matched_stopped }}</time>.{% else %}{{ matched_problem }}{% endif %}
+    {%- if matched_read %} The matches are from what it held at <time datetime="{{ matched_read }}" data-clock>{{ matched_read }}</time>.
+    {%- else %} The tool has not read it since it started, so nothing is matched with these colors.{% endif %}</p>
+  {% endif %}
+
+  {% if matches.plates %}
+  <p class="colour-plates">
+    <label for="colour-matches-plate">Plate</label>
+    <select name="plate" id="colour-matches-plate">
+      <option value="">All plates</option>
+      {% for number in matches.plates %}<option value="{{ number }}"{% if number == matches.plate %} selected{% endif %}>Plate {{ number }}</option>{% endfor %}
+    </select>
+  </p>
+  {% endif %}
+
+  {% for group in matches.groups %}
+  <p class="colour-group">
+    <span class="colour-group-swatches">{% for match in matches.matches if match.slot in group.slots %}{{ macros.colour_swatch(match.colour) }}{% endfor %}</span>
+    These colors meet on one object, so they are printed together and stay in one material.
+    {% if matches.matched %}
+    <label for="colour-matches-material-{{ group.number }}">Material</label>
+    <select name="material_{{ group.number }}" id="colour-matches-material-{{ group.number }}">
+      {% for choice in group.choices %}<option value="{{ choice.value }}"{% if choice.value == group.material %} selected{% endif %}>{{ choice.label }}</option>{% endfor %}
+    </select>
+    {% endif %}
+  </p>
+  {% endfor %}
+  {% for group in matches.every_group %}
+  <input type="hidden" name="was_{{ group.number }}" value="{{ group.material }}">
+  {% if group not in matches.groups %}<input type="hidden" name="material_{{ group.number }}" value="{{ group.material }}">{% endif %}
+  {% endfor %}
+  {% if matches.apart and matches.matched %}
+  <p class="colour-group">{% if matches.groups %}The other colors are printed apart, so each is matched in any material.{% else %}Each color is printed apart, so each is matched in any material.{% endif %}</p>
+  {% endif %}
+
+  {# In a scroll box, so the warning's text is fixed to the window, which
+     the pop-up's own scroll box would clip (base.html, placeHelp). #}
+  <div class="table-scroll">
+  <table class="colour-matches-table">
+    <thead>
+      <tr>
+        <th>Color</th>
+        <th>In the file</th>
+        {% if matches.matched %}<th>In your Filament Manager</th><th>Your pick</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for match in matches.matches %}
+      <tr>
+        <td class="colour-matches-colour">{{ macros.colour_swatch(match.colour) }} <span class="colours-code">{{ match.codes | join(' ') }}</span></td>
+        <td>
+          <span class="colour-matches-filament">{{ match.colour.filament or match.colour.material or 'A filament' }}</span>
+          <span class="meta">{{ match.colour.material }}{% if match.plates and matches.plates %}{% if match.colour.material %} &middot; {% endif %}{{ 'Plate' if match.plates | length == 1 else 'Plates' }} {{ match.plates | join(', ') }}{% endif %}</span>
+        </td>
+        {% if matches.matched %}
+        <td class="colour-matches-offered">
+          {% if match.kind == 'split' %}
+          <span class="meta">A filament of several colors, so nothing is recommended for it.</span>
+          {% elif match.kind == 'none' %}
+          <span class="colour-matches-na">N/A</span>
+          {% else %}
+          <span class="colour-matches-kind">{{ 'The same color' if match.kind == 'same' else 'Close' }}</span>
+          <ul class="colour-matches-offers">
+            {% for offer in match.offered %}
+            <li>{{ macros.filament_square(offer.filament) }}
+              <span><span class="colour-matches-name">{{ offer.filament.name }}</span>
+                <span class="meta">{{ offer.filament.material }} &middot; {{ '%.1f' | format(offer.difference) }} &middot; {{ offer.filament.spools }}</span></span></li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+        </td>
+        <td class="colour-matches-pick">
+          <span class="colour-pick-line">
+            <select name="pick_{{ match.slot }}" id="colour-matches-pick-{{ match.slot }}" class="colour-pick" data-colour-pick
+                    aria-label="Your pick for {{ match.codes | join(' ') }}">
+              <option value="">No pick</option>
+              {% if match.offered %}<optgroup label="Recommended">{% for offer in match.offered %}{{ pick_option(match, offer) }}{% endfor %}</optgroup>{% endif %}
+              {% set others = match.options[match.offered | length:] %}
+              {% if others %}<optgroup label="Other filaments">{% for offer in others %}{{ pick_option(match, offer) }}{% endfor %}</optgroup>{% endif %}
+            </select>
+            {% if match.reasons %}
+            <span class="pick-warning">{% call macros.help('colour-matches-why-' ~ match.slot, 'Why this pick is not recommended', mark='⚠') %}{{ match.reasons | join(' ') }}{% endcall %}</span>
+            {% endif %}
+          </span>
+          {% if match.pick %}<span class="meta colour-pick-spools">{{ match.pick.filament.spools }}</span>{% endif %}
+        </td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% for match in matches.every if match not in matches.matches and matches.matched %}
+  <input type="hidden" name="pick_{{ match.slot }}" value="{{ match.pick.filament.id if match.pick else '' }}">
+  {% endfor %}
+  <noscript><button type="submit">Show</button></noscript>
+</form>
+
+{% if matches.matched or templates %}
+<section class="colour-templates" aria-labelledby="colour-templates-title">
+  <h4 id="colour-templates-title">Color templates</h4>
+  {% if matches.matched %}
+  <form class="colour-template-save" method="post" action="{{ templates_url }}"
+        hx-post="{{ templates_url }}" hx-target="#colour-matches" hx-swap="outerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {{ state_fields(matches_state) }}
+    <label for="colour-template-name">Name</label>
+    <input type="text" id="colour-template-name" name="name" maxlength="200" placeholder="Optional" autocomplete="off">
+    <button type="submit">Save as template</button>
+  </form>
+  {% endif %}
+  {% if refused %}<p class="name-cell-error" role="alert">{{ refused }}</p>{% endif %}
+  {# In a scroll box, as the table is, so a warning's text is fixed to the
+     window (base.html, placeHelp). #}
+  <div class="table-scroll">
+  <ul class="colour-template-list">
+    <li class="colour-template">
+      <span class="colour-template-swatches">{% for match in matches.every %}{{ macros.colour_swatch(match.colour) }}{% endfor %}</span>
+      <span class="colour-template-name">As designed <span class="meta">The file's own colors</span></span>
+      <span class="colour-template-warning"></span>
+      <span class="colour-template-printed"></span>
+      <span class="colour-template-actions">{% if matches.matched %}{{ redraw(state_url(use='file'), 'Use', "Use the file's own colors") }}{% endif %}</span>
+    </li>
+    {% for template in templates %}
+    <li class="colour-template" id="colour-template-{{ template.id }}">
+      <span class="colour-template-swatches">
+        {%- for filament in template.picks %}{% if filament %}{{ macros.filament_square(filament) }}{% else %}<span class="filament-swatch is-square is-none" title="No pick"></span>{% endif %}{% endfor -%}
+      </span>
+      <span class="colour-template-name">{{ template.label }}
+        {%- if template.from_print_saved %} <span class="meta">From a print
+          {%- if template.from_print_job %} <a href="/prints/{{ template.from_print_job }}">saved <time datetime="{{ template.from_print_saved }}" data-date>{{ template.from_print_saved[:10] }}</time></a>
+          {%- else %} saved <time datetime="{{ template.from_print_saved }}" data-date>{{ template.from_print_saved[:10] }}</time>{% endif %}</span>{% endif %}
+        {%- if template.earlier %} <span class="meta">Made for an earlier version of this file</span>{% endif %}</span>
+      <span class="colour-template-warning">
+        {%- if template.reasons %}<span class="pick-warning">{% call macros.help('colour-template-why-' ~ template.id, 'Why this template has a warning', mark='⚠') %}{{ template.reasons | join(' ') }}{% endcall %}</span>{% endif -%}
+      </span>
+      <form class="colour-template-printed" method="post" action="{{ templates_url }}/{{ template.id }}/printed"
+            hx-post="{{ templates_url }}/{{ template.id }}/printed" hx-trigger="change" hx-target="#colour-matches" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {{ state_fields(matches_state) }}
+        <input type="hidden" name="printed" value="off">
+        <label><input type="checkbox" name="printed" value="on"{% if template.printed_at %} checked{% endif %}> Printed</label>
+        {%- if template.printed_at %} <time datetime="{{ template.printed_at }}" data-date>{{ template.printed_at[:10] }}</time>{% endif %}
+        <noscript><button type="submit">Save</button></noscript>
+      </form>
+      <span class="colour-template-actions">
+        {%- if matches.matched %}{{ redraw(state_url(use=template.id), 'Use', 'Use ' ~ template.label) }}{% endif %}
+        {%- if template.deletable and asking != template.id %}
+        {{ redraw(state_url(ask=template.id), 'Delete&hellip;' | safe, 'Delete ' ~ template.label) }}
+        {%- endif -%}
+      </span>
+      {% if template.deletable and asking == template.id %}
+      {# Its row asks first, the row itself showing what goes. #}
+      <form class="colour-template-delete" method="post" action="{{ templates_url }}/{{ template.id }}/delete"
+            hx-post="{{ templates_url }}/{{ template.id }}/delete" hx-target="#colour-matches" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {{ state_fields(matches_state) }}
+        <span>Delete this template?</span>
+        <button type="submit" class="danger">Delete</button>
+        {{ redraw(state_url(), 'Keep it') }}
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  </div>
+</section>
+{% endif %}
+</div>

@@ -1,0 +1,109 @@
+{#
+What Rename… and Merge… say of the name in their box, and the button that
+does it (webui/category_popup.py): why it cannot have the name, whose
+packs join whose, what moves, and what is left to do. Asked again as the
+name is typed. `seen` is the stamp of what it warned about, for the name
+in `seen_for`.
+#}
+{% macro packs(count) %}{{ '{:,}'.format(count) }} {{ 'pack' if count == 1 else 'packs' }}{% endmacro %}
+{% set plan = popup.plan %}
+<div id="category-says">
+  <input type="hidden" name="seen" value="{{ popup.seen }}">
+  <input type="hidden" name="seen_for" value="{{ popup.typed }}">
+  <input type="hidden" name="folders" value="{{ popup.folders_offered }}">
+  {% if changed %}
+  <p class="cat-warn">Something changed since this opened. Look again, then press {{ 'Merge' if popup.merges else 'Rename' }}.</p>
+  {% endif %}
+  {% if plan and plan.joins is not none %}
+  <p class="cat-warn"><strong>“{{ plan.target }}” already exists.</strong>
+    {%- if plan.packs and plan.joins %} {{ 'This pack' if plan.packs == 1 else 'These ' ~ packs(plan.packs) }} will join its {{ packs(plan.joins) }}.{% endif %}</p>
+  {% endif %}
+  {% if popup.merges %}
+  <div class="cat-merged-room">
+  <table class="merge-table cat-merged">
+    <thead><tr><th scope="col">Category</th><th scope="col" class="num">Packs</th><th scope="col">Keep its name as a tag</th></tr></thead>
+    <tbody>
+      {% for row in popup.rows %}
+      <tr>
+        <td>{{ row.name }}</td>
+        <td class="num">{{ '{:,}'.format(row.packs) }}</td>
+        <td>
+          {%- if row.stays %}<span class="meta">Its packs stay where they are</span>
+          {%- elif row.tag %}<input type="hidden" name="offered" value="{{ row.name }}"><label><input type="checkbox" name="tag" value="{{ row.name }}"{% if row.ticked %} checked{% endif %}> {{ row.tag }}</label>
+          {%- elif not row.unsorted %}<span class="meta">Too long for a tag</span>
+          {%- endif -%}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% for name in popup.unticked %}
+  <input type="hidden" name="offered" value="{{ name }}">
+  {% endfor %}
+  {% endif %}
+  <div id="category-moves" class="cat-says" role="status">
+    {% if popup.refused %}
+    <p class="error">{{ popup.refused }}</p>
+    {% else %}
+    {% if popup.moves %}<p>{{ popup.moves }}</p>{% endif %}
+    {% if hidden_says %}<p>{{ hidden_says }}</p>{% endif %}
+    {% endif %}
+  </div>
+  {% set what = plan if popup.merges else popup.found %}
+  {% if what %}
+  {% for sentence in what.stays %}
+  <p class="cat-warn">{{ sentence }}</p>
+  {% endfor %}
+  {% if plan and plan.stuck %}
+  <h4>{{ packs(plan.stuck | length) }} cannot be moved now</h4>
+  <p class="meta">{{ 'It stays where it is.' if plan.stuck | length == 1 else 'They stay where they are.' }}</p>
+  <ul class="cat-list">
+    {% for one in plan.stuck[:500] %}
+    <li>{{ one.name }} <span class="meta">in “{{ one.category }}” of “{{ one.library }}”: {{ one.why }}</span></li>
+    {% endfor %}
+    {% if plan.stuck | length > 500 %}<li class="meta">And {{ '{:,}'.format(plan.stuck | length - 500) }} more.</li>{% endif %}
+  </ul>
+  {% endif %}
+  {% if plan and plan.longer %}
+  {% set longer = plan.longer %}
+  <h4>{{ '1 pack gets' if longer | length == 1 else packs(longer | length) ~ ' get' }} a longer name</h4>
+  <p class="meta">Another pack there already has {{ 'its' if longer | length == 1 else 'their' }} name.</p>
+  <ul class="cat-list">
+    {% for move in longer[:500] %}
+    <li>{{ move.pack.name }} → <strong>{{ move.longer }}</strong></li>
+    {% endfor %}
+    {% if longer | length > 500 %}<li class="meta">And {{ '{:,}'.format(longer | length - 500) }} more.</li>{% endif %}
+  </ul>
+  {% endif %}
+  {% if popup.folders %}
+  {% set one = popup.folders | length == 1 %}
+  <h4>Not in the library yet</h4>
+  <p class="meta">{{ 'This folder moves' if one else 'These folders move' }} too.
+    {%- if popup.boxes %} Checked, {{ 'it becomes a pack' if one else 'they become packs' }}. Unchecked, {{ 'it waits' if one else 'they wait' }} for the next Refresh library.
+    {%- else %} Refresh library on the Libraries page adds them.{% endif %}</p>
+  <ul class="cat-list">
+    {% for row in popup.folders[:500] %}
+    {% set where %}<span class="meta">in {% if plan %}“{{ row.folder.category }}” of {% endif %}“{{ row.folder.library }}”</span>{% endset %}
+    <li>{% if popup.boxes %}<label><input type="checkbox" name="add" value="{{ row.value }}"{% if row.ticked %} checked{% endif %}> {{ row.folder.name }}</label>{% else %}{{ row.folder.name }}{% endif %} {{ where }}</li>
+    {% endfor %}
+    {% if popup.folders | length > 500 %}<li class="meta">And {{ '{:,}'.format(popup.folders | length - 500) }} more.</li>{% endif %}
+  </ul>
+  {% endif %}
+  {% if what.waiting %}
+  <h4>On the Import page</h4>
+  <p class="meta">{{ 'This loses its' if what.waiting | length == 1 else 'These lose their' }} category. Choose a new one there before you press Run.</p>
+  <ul class="cat-list">
+    {% for waits in what.waiting %}
+    <li>{{ waits }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% endif %}
+  <p class="confirm-actions">
+    <button type="submit" data-needs-alone
+            {%- if not popup.can_go %} disabled title="{{ 'None of the packs can be moved now.' if popup.merges else 'No library with it can be changed now.' }}"{% endif %}>
+      {%- if not popup.merges %}Rename{% elif plan and plan.packs %}Merge {{ packs(plan.packs) }}{% else %}Merge{% endif %}</button>
+    <a href="{{ back }}" data-modal-dismiss>Cancel</a>
+  </p>
+</div>

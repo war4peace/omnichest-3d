@@ -1,0 +1,92 @@
+{#
+The step for redundant path length: the folders in a library's packs that
+hold one subfolder and beside it only pictures or nothing, what moving each
+subfolder up does, and the button that does it. The list is the preview: the
+button compacts what it shows and nothing else - the run refuses a list that
+is not this one (routes_cleanup._act_route). It is the last look's, kept,
+since working it out takes seconds in a large library. Drawn open under the
+button: the folders whose subfolder repeats their name first, then the
+others, then the pictures with a name the folder already holds and what
+happens to each. The folders left as they are, one line; the log says why for
+each.
+#}
+{% import "_cleanup.html" as c with context %}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{% macro plural(count, one, many) %}{{ n(count) }} {{ one if count == 1 else many }}{% endmacro %}
+{% macro path(pack, inside) %}{{ ([library.label, pack] + ([inside] if inside else [])) | join('/') }}{% endmacro %}
+{% macro moves_table(rows) %}
+<table class="report-table compaction-table">
+  <thead><tr><th>Current pack path</th><th>Pack path after compacting</th><th class="num">Models</th><th class="num">Size</th></tr></thead>
+  <tbody>
+    {% for s in rows %}
+    <tr>
+      <td><a href="/packs/{{ s.move.pack_id }}"><code>{{ path(s.move.pack, s.now) }}</code></a></td>
+      <td><code>{{ path(s.move.pack, s.after) }}</code></td>
+      <td class="num">{{ n(s.move.models) }}</td>
+      <td class="num">{{ '' if s.move.size_bytes is none else size(s.move.size_bytes) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+{% call c.frame() %}
+{% call c.look("/admin/libraries/" ~ library.id ~ "/compaction/look",
+               "Lists the folders to compact.", "Checking for folders to compact…", "Compacting…") -%}
+  {%- if sizes_unknown %}Refresh to see the sizes.{% endif %}
+{%- endcall %}
+
+{{ c.result('The look', 'Compacting') }}
+
+{% if not running %}
+{{ c.refusal_line() }}
+{% if listing and listing.to_move %}
+<section class="cleanup-action">
+  <p>{{ compaction_line }}.</p>
+  {% if not refusal %}
+  <form method="post" action="/admin/libraries/{{ library.id }}/compaction" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {{ c.back_field() }}
+    <input type="hidden" name="fingerprint" value="{{ listing.fingerprint }}">
+    <button type="submit" title="Moves up what is listed below, and nothing else. Every model keeps its thumbnail, marks and printed state.">Compact them</button>
+  </form>
+  {% endif %}
+</section>
+{% elif listing %}
+<p class="cleanup-action">No folder in this library's packs holds one subfolder with only pictures or nothing beside it.</p>
+{% endif %}
+{% if listing and listing.kept %}
+<p class="meta">{{ plural(listing.kept | length, 'folder', 'folders') }} {{ 'is' if listing.kept | length == 1 else 'are' }} left as {{ 'it is' if listing.kept | length == 1 else 'they are' }}. The log says why.</p>
+{% endif %}
+
+{% if repeating %}
+<section class="cleanup-list" id="compaction-repeating">
+  <h3>Subfolders that repeat their folder's name ({{ n(repeating | length) }})</h3>
+  <p class="meta">Or that sit beside a picture, <code>photo_…jpg</code>: an archive extraction process which added an extra path depth level.</p>
+  {{ moves_table(repeating) }}
+</section>
+{% endif %}
+{% if others %}
+<section class="cleanup-list" id="compaction-others">
+  <h3>The other folders ({{ n(others | length) }})</h3>
+  <p class="meta">One folder, alone or beside pictures, without a repeated name.</p>
+  {{ moves_table(others) }}
+</section>
+{% endif %}
+{% if listing and listing.clashes %}
+<section class="cleanup-list" id="compaction-clashes">
+  <h3>Pictures with a name the folder already holds ({{ n(listing.clashes | length) }})</h3>
+  <table class="report-table compaction-table">
+    <thead><tr><th>Current pack path</th><th>What happens</th></tr></thead>
+    <tbody>
+      {% for m, clash in listing.clashes %}
+      <tr>
+        <td><a href="/packs/{{ m.pack_id }}"><code>{{ path(m.pack, clash.present or (m.now ~ '/' ~ clash.name)) }}</code></a></td>
+        <td>{{ clash.describe() }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endif %}
+{% endcall %}

@@ -1,0 +1,339 @@
+{% extends "base.html" %}
+{% block title %}My computers - OmniChest 3D{% endblock %}
+{% block head %}{% include "partials/copy_path_script.html" %}{% include "partials/helper_tabs_script.html" %}{% endblock %}
+{% block content %}
+{#
+Pairing a client computer, and the ones already paired (architecture.md,
+"Client computers and API keys"), with whether each one's helper is running
+and what it reported, and which computer this browser's models open on
+(architecture.md, "The helper relay"). Every account's page; an admin's
+also lists every other account's computers, without Identify - an admin
+may manage those, not signal their desktops.
+
+No key is ever shown here: the helper collects its own, once.
+#}
+{% import "_macros.html" as macros %}
+{% import "partials/slicer_tested.html" as ticks with context %}
+{% macro computer_rows(computers, show_owner) %}
+<div class="table-scroll">
+<table class="model-list computer-list">
+  <thead>
+    <tr>
+      {% if show_owner %}<th>Owner</th>{% endif %}
+      <th>Name</th>
+      <th>Paired</th>
+      <th>Helper</th>
+      <th>Slicers</th>
+      <th title="Checked once a model has been opened in this slicer through the helper and it worked. There is one check mark per slicer on each platform, for every computer on it: a slicer tested on Windows is not tested on Linux. A tray shows the slicers not checked as not yet tested.">Tested</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for c in computers %}
+    {% set link = links.get(c.id) %}
+    {% set online = link and link.online %}
+    <tr>
+      {% if show_owner %}<td>{{ c.owner_name }}</td>{% endif %}
+      <td>{% with typed=none, field_error=none %}{% include "partials/computer_name_field.html" %}{% endwith %}</td>
+      <td><time datetime="{{ c.paired_at }}" data-date>{{ c.paired_at[:10] }}</time></td>
+      <td>
+        {# A revoked entry is not "not running" - its key stopped working
+           when the account was disabled, and no amount of waiting will
+           bring it back (ruling 5). The entry is kept so the name and the
+           history survive; pairing again is what revives it. #}
+        {% if c.revoked_at %}
+        <span class="error">Needs pairing again</span>
+        <br><span class="meta">its key stopped working
+          <time datetime="{{ c.revoked_at }}">{{ c.revoked_at[:10] }}</time></span>
+        {% elif online %}
+        <span class="computer-online">Running</span>
+        {% if link.address %}<span class="meta">at {{ link.address }}</span>{% endif %}
+        {% if link.state.version %}<br><span class="meta">version {{ link.state.version }}{% if link.state.platform_name != 'windows' %}, {{ platform_labels[link.state.platform_name] }}{% endif %}</span>{% endif %}
+        {# Which libraries its helper has a folder for. With one library,
+           only a missing folder is worth a line, as it always was. #}
+        {# An admin's computer finds the download folder too, for the Import
+           page's button. One not found is no error: a computer can do
+           without. #}
+        {% set tells_downloads = c.owner_role == 'admin' and link.state.opens_downloads %}
+        {# And every account's finds the print folders, for a print's Open
+           folder. #}
+        {% set told_prints = print_roots if link.state.shows_prints else [] %}
+        {% if libraries|length > 1 %}
+        <ul class="computer-libraries">
+          {% for library in libraries %}
+          <li>{{ library.label }}:
+            {% if link.state.has_library(library.path|string) %}<span class="meta">folder set</span>
+            {% else %}<span class="error">no folder set</span>{% endif %}</li>
+          {% endfor %}
+          {% if tells_downloads %}
+          <li>Download folder:
+            <span class="meta">{{ 'folder set' if link.state.has_downloads(downloads_root) else 'not found' }}</span></li>
+          {% endif %}
+          {% for root in told_prints %}
+          <li>Print folder{% if told_prints|length > 1 %} {{ root.name }}{% endif %}:
+            <span class="meta">{{ 'folder set' if link.state.has_prints(root|string) else 'not found' }}</span></li>
+          {% endfor %}
+        </ul>
+        {% elif libraries and not link.state.has_library(libraries[0].path|string) %}<br><span class="error">No folder set for this library</span>{% endif %}
+        {% if tells_downloads and libraries|length <= 1 and not link.state.has_downloads(downloads_root) %}<br><span class="meta">Download folder not found</span>{% endif %}
+        {% if libraries|length <= 1 %}{% for root in told_prints if not link.state.has_prints(root|string) %}<br><span class="meta">Print folder{% if told_prints|length > 1 %} {{ root.name }}{% endif %} not found</span>{% endfor %}{% endif %}
+        {# Against the build for ITS platform, when that one is newer. #}
+        {% set build = updates.get(c.id) %}
+        {% if build %}{% if libraries|length <= 1 %}<br>{% endif %}<span class="meta">update available ({{ build.version }})</span>{% endif %}
+        {% else %}
+        <span class="meta">Not running</span>
+        {% if c.last_seen_at %}
+        <br><span class="meta">last seen <time datetime="{{ c.last_seen_at }}">{{ c.last_seen_at[:16]|replace('T', ' ') }}</time>{% if c.last_seen_ip %} at {{ c.last_seen_ip }}{% endif %}</span>
+        {% else %}
+        <br><span class="meta">never connected</span>
+        {% endif %}
+        {# What its helper was when it last ran. #}
+        {% if c.helper_version %}<br><span class="meta">version {{ c.helper_version }}{% if c.helper_platform|lower in ('linux', 'darwin') %}, {{ platform_labels[c.helper_platform|lower] }}{% endif %}</span>{% endif %}
+        {% set build = updates.get(c.id) %}
+        {% if build %}<br><span class="meta">update available ({{ build.version }})</span>{% endif %}
+        {% endif %}
+      </td>
+      <td>
+        {% if online and link.state.slicers %}
+        <ul class="computer-slicers">
+          {% for s in link.state.slicers %}
+          <li>{{ s.name }}{% if s.version %} {{ s.version }}{% endif %}
+            {% for t in s.technologies %}{{ macros.tech_badge(t) }}{% endfor %}</li>
+          {% endfor %}
+        </ul>
+        {% elif online %}
+        <span class="meta">none found</span>
+        {% endif %}
+      </td>
+      <td>
+        {# One line a slicer, beside its line in Slicers. #}
+        {% if online and link.state.slicers %}
+        <ul class="computer-tested">
+          {% for s in link.state.slicers %}<li>{{ ticks.tick(c.id, s, tested[link.state.platform_name], link.state.platform_name) }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+      </td>
+      <td class="computer-actions">
+        {% if online and c.user_id == user.user_id %}
+        <form method="post" action="/computers/{{ c.id }}/identify" class="inline-form"
+              hx-post="/computers/{{ c.id }}/identify" hx-target="#computer-{{ c.id }}-identify" hx-swap="innerHTML">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit">Identify</button>
+        </form>
+        {% endif %}
+        <form method="post" action="/computers/{{ c.id }}/revoke" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="danger">Revoke</button>
+        </form>
+        <div id="computer-{{ c.id }}-identify"></div>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}
+
+{# Each explanation on this page is behind a (?) beside what it
+   explains. #}
+<h2>My computers {% call macros.help('computers-help', 'About my computers') %}
+  Computers paired with your account. A paired computer runs the OmniChest 3D
+  helper. The helper opens models from the network share in your own slicer,
+  so you do not have to download them yourself. The helper is optional:
+  without it, use <em>Download</em>.
+{% endcall %}</h2>
+
+<h3>Get the helper</h3>
+<section class="helper-download">
+  {#
+  One download a platform, a tab each in the box, this browser's own
+  platform's open. The hash is shown because the program is unsigned and
+  fetched over plain HTTP, and the steps tell the reader to run it anyway:
+  in full and selectable, since a truncated hash cannot be compared, and one
+  that cannot be copied will not be.
+  #}
+  {% macro helper_for(h) %}
+  <p>
+    <a class="button" href="{{ downloads[h.platform] }}">Download the helper for {{ h.label }}</a>
+    <span class="meta">version {{ h.version }}, {{ '%.1f'|format(h.size_mb) }} MB</span>
+    {%- call macros.help('helper-about-' ~ h.platform, 'About the helper for ' ~ h.label) %}
+    {% if h.platform == 'linux' %}
+    It sits in the top bar or panel, starts at login, and is removed from its own
+    menu, <em>Remove from this computer</em>, which also unpairs this computer.
+    It is tested on Ubuntu's GNOME and KDE Plasma desktops.
+    {% elif h.platform == 'darwin' %}
+    It needs a Mac with Apple's own chip and macOS 13 or later, and is tested on
+    macOS 27. <em>About This Mac</em>, in the Apple menu, says
+    <em>Chip: Apple M&hellip;</em> on such a Mac; one that says <em>Intel</em>
+    cannot run it. It installs itself in the Applications folder of your home
+    folder, sits in the menu bar, opens the library's shares again when you log
+    in, and is removed from its own menu, <em>Remove from this computer</em>,
+    which also unpairs this computer. It is not signed by Apple, so macOS warns
+    about it the first time it starts.
+    {% else %}
+    Your browser may warn about downloading a program, and Windows may show
+    "Windows protected your PC" the first time you run it - choose
+    <em>More info</em>, then <em>Run anyway</em>. The helper is not signed.
+    It lives in the notification area, starts with Windows, and can be removed
+    from Settings &rsaquo; Apps, which also unpairs this computer.
+    {% endif %}
+    {% endcall %}
+  </p>
+  {% if h.sha256 or h.notices %}
+  <p class="helper-hash">
+    {% if h.sha256 %}
+    <span class="meta">SHA-256</span>
+    <code class="hash" id="helper-sha256-{{ h.platform }}">{{ h.sha256 }}</code>
+    <button type="button" class="button" data-copy-path="{{ h.sha256 }}">Copy</button>
+    {%- call macros.help('helper-check-' ~ h.platform, 'How to check it') %}
+    {% if h.platform == 'linux' %}
+    Check it in a terminal with <code>sha256sum {{ h.file_name }}</code>.
+    {% elif h.platform == 'darwin' %}
+    The Terminal command below checks it by itself. Safari unpacks the zip and
+    moves it to the Trash; a zip kept as downloaded is checked in Terminal with
+    <code>shasum -a 256 {{ h.file_name }}</code>.
+    {% else %}
+    Check it in PowerShell with <code>Get-FileHash .\{{ h.file_name }}</code>.
+    {% endif %}
+    {% endcall %}
+    {% endif %}
+    {#- The licences of the code compiled into it. #}
+    {% if h.notices %}<a class="helper-notices" href="{{ notices[h.platform] }}">Licenses</a>{% endif %}
+  </p>
+  {% endif %}
+  {% if h.platform == 'darwin' %}
+  {#
+  The same zip fetched by curl, which marks nothing as downloaded, so
+  macOS's warnings of steps 1 and 2 never come up; checked against the
+  hash before it is unpacked and started. The route asks for no login.
+  Terminal has a warning of its own, Paste Blocked, for a person who has
+  not opened it in 30 days.
+  #}
+  {% set mac_command = "d=$(mktemp -d) && curl -fsSL -o \"$d/h.zip\" '" ~ server_address ~ downloads[h.platform] ~ "' && echo '" ~ h.sha256 ~ "  '\"$d/h.zip\" | shasum -a 256 -c && ditto -x -k \"$d/h.zip\" \"$d\" && open \"$d/OmniChest 3D Helper.app\"" %}
+  <p class="helper-terminal">
+    Or, in place of steps 1 and 2, paste this line into Terminal, in Applications &rsaquo;
+    Utilities. It downloads the same zip, checks it against the hash above, and starts it.
+    If Terminal blocks the paste as possible malware, press <em>Paste Anyway</em>.
+    <code class="hash" id="helper-terminal-command">{{ mac_command }}</code>
+    <button type="button" class="button" data-copy-path="{{ mac_command }}">Copy</button>
+  </p>
+  {% endif %}
+  <ol class="helper-steps">
+    {% if h.platform == 'darwin' %}
+    <li>Open <em>OmniChest 3D Helper</em> in your Downloads folder: Safari unpacks the zip
+      there by itself, after asking once whether to allow downloads from this server.
+      macOS says it was <em>Not Opened</em>: press <em>Done</em>, not Return, which would move
+      it to the Trash.</li>
+    <li>In System Settings &rsaquo; Privacy &amp; Security, at the bottom, press <em>Open Anyway</em>.
+      In the warning that follows press <em>Open Anyway</em> again, not Return, and give an
+      administrator's name and password. macOS asks this once.</li>
+    <li>Let it install itself, and when macOS asks whether it may find devices on local
+      networks, press <em>Allow</em>: your server is one. When macOS asks about its
+      notifications, at the top right of the screen, point at the question and choose
+      <em>Options</em> &rsaquo; <em>Allow</em>.</li>
+    {% elif h.platform == 'linux' %}
+    <li>Mark the file you just downloaded as a program: in Files, <em>Properties</em> &rsaquo;
+      <em>Executable as Program</em>, or <code>chmod +x {{ h.file_name }}</code> in a terminal.
+      Then run it, and let it install itself. It needs no administrator rights.</li>
+    {% else %}
+    <li>Run the file you just downloaded, and let it install itself. It needs no administrator rights.</li>
+    {% endif %}
+    <li>When it asks for the server's address, type
+      <code class="server-address">{{ server_address }}</code>
+      <button type="button" class="button" data-copy-path="{{ server_address }}">Copy</button>
+    </li>
+    <li>It then shows a code. Type that code below, and confirm.</li>
+    <li>It finds the folder for each library on your computer, and asks you to confirm each one.
+      {%- set by_itself = (['the download folder'] if user.role == 'admin' else [])
+                        + (['the print folder' ~ ('s' if print_roots|length > 1 else '')] if print_roots else []) %}
+      {%- if by_itself %} It finds {{ by_itself|join(' and ') }} too, without asking.{% endif %}</li>
+  </ol>
+  {% endmacro %}
+  {% if helpers|length > 1 %}
+  {#
+  The tabs, by the pattern for them (role tab, Left and Right between
+  them): each open with no reload, the rest unseen, script in
+  partials/helper_tabs_script.html. Windows, Linux and Mac stay in that
+  order on every computer; which is open is what moves.
+  #}
+  <div class="helper-tabs" role="tablist" aria-label="The helper for">
+    {% for h in helpers %}
+    {% set open = h.platform == helper_open %}
+    <button type="button" role="tab" class="helper-tab{% if open %} is-selected{% endif %}"
+            id="helper-tab-{{ h.platform }}" aria-controls="helper-panel-{{ h.platform }}"
+            aria-selected="{{ 'true' if open else 'false' }}"{% if not open %} tabindex="-1"{% endif %}>{{ h.label }}</button>
+    {% endfor %}
+  </div>
+  {#
+  The panels one on another, so the box is as tall as the tallest, the
+  Mac's, whichever is open: what is below it stays put as the tabs
+  change.
+  #}
+  <div class="helper-panels">
+  {% for h in helpers %}
+  <div class="helper-panel{% if h.platform == helper_open %} is-open{% endif %}" role="tabpanel"
+       id="helper-panel-{{ h.platform }}" aria-labelledby="helper-tab-{{ h.platform }}">
+    {{ helper_for(h) }}
+  </div>
+  {% endfor %}
+  </div>
+  {% elif helpers %}
+  {{ helper_for(helpers[0]) }}
+  {% else %}
+  <p class="meta">
+    This server has no helper built yet, so there is nothing to download.
+    (It is built with <code>scripts/build-helper.sh</code>.) Pairing below
+    still works for anything that speaks the helper's API.
+  </p>
+  {% endif %}
+</section>
+
+{% if notice %}<p class="job-busy" role="status">{{ notice }}</p>{% endif %}
+
+<h3>Pair a computer {% call macros.help('pair-help', 'How pairing works') %}
+  Start pairing in the helper, then type the code it shows. Codes last ten
+  minutes. You will see what is asking before anything is paired.
+{% endcall %}</h3>
+<form method="post" action="/computers/pair" class="pair-code">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label>Code shown by the helper
+    <input type="text" name="user_code" value="{{ typed_code }}" required maxlength="16" placeholder="BCDF-GHJK"
+           autocomplete="off" autocapitalize="characters" spellcheck="false">
+  </label>
+  <button type="submit">Continue</button>
+</form>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+{% if waiting %}
+<h3>Waiting to collect their key</h3>
+<ul class="pair-waiting">
+  {% for w in waiting %}
+  <li>
+    <strong>{{ w.computer_name }}</strong>
+    {% if w.replace_computer_id %}<span class="meta">- will take over {{ w.replace_owner }}'s {{ w.replace_name }}</span>{% endif %}
+    <span class="meta">- approved; the request expires at <time datetime="{{ w.expires_at }}">{{ w.expires_at[:16]|replace('T', ' ') }}</time></span>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<hr class="plate-rule">
+<h3 id="this-browser">This browser</h3>
+{% include "partials/this_browser.html" %}
+
+<h3>Paired with your account</h3>
+{% if own %}
+{{ computer_rows(own, false) }}
+{% else %}
+<p class="meta">No computers paired yet.</p>
+{% endif %}
+
+{% if user.role == 'admin' %}
+<h3>Other accounts' computers</h3>
+{% if others %}
+{{ computer_rows(others, true) }}
+{% else %}
+<p class="meta">No other account has a computer paired.</p>
+{% endif %}
+{% endif %}
+{% endblock %}

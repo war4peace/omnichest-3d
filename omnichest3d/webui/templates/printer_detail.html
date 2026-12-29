@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% import "_macros.html" as macros %}
+{% block title %}{{ p.name }} - Printers - OmniChest 3D{% endblock %}
+{% block content %}
+{#
+One printer: what it is doing, what is known of it, and everything it
+printed. An admin also has Edit…, Retire… or Use again…, and Delete… while
+it has no recorded print. A retired one's prints are ticked, and deleted
+or assigned to another printer.
+
+While it is edited its boxes are in the facts' place: they say the same,
+and each saves itself and redraws nothing but itself, so the facts beside
+them would go stale. The live panel asks again by itself when the address,
+the key or Live status is saved.
+#}
+{% set admin = user.role == 'admin' %}
+<h2><a href="/printers">Printers</a> / <span id="printer-title">{{ p.name }}</span>{% if retired %} <span class="meta">retired</span>{% endif %}</h2>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if prints_deleted or prints_assigned or prints_stayed %}
+<p class="job-busy" role="status">
+  {%- if prints_deleted %}{{ '{:,}'.format(prints_deleted) }} print{{ ' is' if prints_deleted == 1 else 's are' }} deleted.{% endif %}
+  {%- if assigned_to and prints_assigned %}{{ '{:,}'.format(prints_assigned) }} print{{ ' is' if prints_assigned == 1 else 's are' }} assigned to <a href="/printers/{{ assigned_to.id }}">{{ assigned_to.name }}</a>.{% endif %}
+  {%- if assigned_to and prints_stayed %} {{ '{:,}'.format(prints_stayed) }} stay{{ 's' if prints_stayed == 1 }} here: {{ assigned_to.name }} has {{ 'it' if prints_stayed == 1 else 'them' }} already.{% endif %}
+  {%- if not total_runs %} {{ p.name }} has no prints left, so it can be deleted.{% endif -%}
+</p>
+{% endif %}
+<article class="printer-sheet">
+  <div class="printer-sheet-parts">
+    <div hx-get="/printers/{{ p.id }}/status?prints={{ prints_mark }}" hx-trigger="printer-changed from:body" hx-target="#printer-live" hx-swap="outerHTML">
+    {% if why_not %}
+      <div class="printer-status" id="printer-live">
+        <p class="meta">{{ why_not if admin or retired else 'No live status.' }}</p>
+      </div>
+    {% else %}
+      <div class="printer-status" id="printer-live"
+           hx-get="/printers/{{ p.id }}/status?prints={{ prints_mark }}" hx-trigger="load" hx-target="this" hx-swap="outerHTML">
+        <p class="meta">Asking {{ p.name }}…</p>
+        <noscript>
+          <p><a href="/printers/{{ p.id }}/status">See what {{ p.name }} is doing now</a></p>
+        </noscript>
+      </div>
+    {% endif %}
+    </div>
+    {% if not edit %}{% include "partials/printer_facts.html" %}{% endif %}
+  </div>
+  {% if edit %}
+  {% include "partials/printer_suggestions.html" %}
+  <fieldset class="printer-form">
+    {# Each box as it is kept: `typed` and `field_error` are a save's. #}
+    {% set typed, field_error = none, none %}
+    {% for field in ('name', 'type', 'area', 'rack', 'brand', 'model', 'purpose') %}
+    {% include "partials/printer_field.html" %}
+    {% endfor %}
+    <div class="printer-size">
+      {% for field in ('volume-x', 'volume-y', 'volume-z') %}
+      {% include "partials/printer_field.html" %}
+      {% endfor %}
+    </div>
+    {% for field in ('moonraker-url', 'moonraker-key', 'monitoring') %}
+    {% include "partials/printer_field.html" %}
+    {% endfor %}
+  </fieldset>
+  <div class="printer-actions">
+    <a class="button" href="/printers/{{ p.id }}">Done</a>
+    <span class="meta">Each change is saved as you make it.</span>
+  </div>
+  {% elif admin %}
+  {% if key_left_out(p) and not retired %}
+  <p class="error">A backup of the database holds no key. Type this printer's key again, in <strong>Edit…</strong>.</p>
+  {% endif %}
+  <div class="printer-actions">
+    {% if retired %}
+    <a class="button secondary" href="/printers/{{ p.id }}/use-again" data-fetch-modal="Use {{ p.name }} again?">Use again…</a>
+    {% else %}
+    <a class="button secondary" href="/printers/{{ p.id }}?edit=1">Edit…</a>
+    <a class="button secondary" href="/printers/{{ p.id }}/retire" data-fetch-modal="Retire {{ p.name }}?">Retire…</a>
+    {% endif %}
+    {% if not total_runs %}
+    <a class="button danger" href="/printers/{{ p.id }}/delete" data-fetch-modal="Delete {{ p.name }}?">Delete…</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</article>
+
+{# Drawn again once the printer has other prints than these: its panel's
+    poll, above, names them by their mark and says so (`printer-prints`). #}
+<div hx-get="/printers/{{ p.id }}/prints{% if outcome %}?outcome={{ outcome|urlencode }}{% endif %}"
+     hx-trigger="printer-prints from:body" hx-target="#printer-prints" hx-swap="outerHTML"
+     hx-vals='js:{shown: document.querySelectorAll("#printer-prints tbody tr:not(.scroll-more-row)").length}'></div>
+{% include "partials/printer_prints.html" %}
+{% if ticks and total_runs %}
+<script>
+{# The two buttons say how many prints they are about: the ticked ones, or
+   all of them. A retired printer is not asked for, so nothing here is
+   drawn again under the ticks. #}
+(function () {
+  var form = document.getElementById('prints-ticked');
+  function ticked() { return document.querySelectorAll('#printer-prints input[name="run"]:checked'); }
+  function draw() {
+    var n = ticked().length;
+    var which = !n ? form.getAttribute('data-all') : n + (n === 1 ? ' print' : ' prints');
+    form.querySelectorAll('button').forEach(function (button) {
+      button.textContent = button.getAttribute('data-says').replace('{}', which);
+    });
+    form.querySelector('.printer-untick').hidden = !n;
+  }
+  document.getElementById('printer-prints').addEventListener('change', function (evt) {
+    if (evt.target.name === 'run') { draw(); }
+  });
+  form.querySelector('.printer-untick').addEventListener('click', function (evt) {
+    evt.preventDefault();
+    ticked().forEach(function (box) { box.checked = false; });
+    draw();
+  });
+  // A page the browser puts back from memory keeps its ticks.
+  window.addEventListener('pageshow', draw);
+}());
+</script>
+{% endif %}
+{% endblock %}

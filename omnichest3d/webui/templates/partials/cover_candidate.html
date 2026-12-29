@@ -1,0 +1,89 @@
+{# The cover picker's tiles, shared by the page and the chunks the
+   sentinel at the end of each grid swaps in, so a tile drawn by either
+   is the same tile. Imported `with context`: the pack, the walk, the
+   CSRF token and the current cover come from it. #}
+{% macro queue_fields(queue) %}
+{%- if queue.active %}
+<input type="hidden" name="queue" value="{{ queue.remaining|join(',') }}">
+<input type="hidden" name="qtotal" value="{{ queue.total }}">
+<input type="hidden" name="back" value="{{ queue.back }}">
+{%- endif %}
+{%- endmacro %}
+{% macro choice(is_current) %}
+{% if is_current and current_source == 'admin' %}
+<span class="cover-candidate-current">Current cover</span>
+{% elif is_current %}
+<button type="submit">Keep this one</button>
+{% else %}
+<button type="submit">Use this</button>
+{% endif %}
+{% endmacro %}
+{% macro image_tile(image) %}
+<form method="post" action="/packs/{{ pack.id }}/cover"
+      class="cover-candidate{% if image == current_path %} is-current{% endif %}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="relative_path" value="{{ image }}">
+  {{ queue_fields(queue) }}
+  {# Rendered per request and never stored, so a big pack costs a page
+     of small JPEGs rather than a page of 42 MB originals.
+
+     data-preview is the same hover panel the cards and the pack page
+     use, and it matters most here: this is the page where somebody is
+     deciding BETWEEN images, and a 256 px square is not enough to
+     decide on. `&amp;` is how an ampersand is written in an attribute;
+     the browser hands the script the decoded URL. #}
+  <img src="/packs/{{ pack.id }}/cover/candidate?path={{ image|urlencode }}" alt="" loading="lazy"
+       data-preview="/packs/{{ pack.id }}/cover/candidate?path={{ image|urlencode }}&amp;size=full">
+  <span class="cover-candidate-path" title="{{ image }}">{{ image }}</span>
+  {{ choice(image == current_path) }}
+</form>
+{% endmacro %}
+{% macro video_tile(video) %}
+<form method="post" action="/packs/{{ pack.id }}/cover"
+      class="cover-candidate{% if video == current_video %} is-current{% endif %}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="video_path" value="{{ video }}">
+  {{ queue_fields(queue) }}
+  {# A frame of the video, the one its cover's picture would be. The
+     hover plays the video itself where a browser can, as a video
+     cover's card does, and shows the frame larger where it cannot. #}
+  <span class="cover-candidate-frame">
+    <img src="/packs/{{ pack.id }}/cover/candidate?path={{ video|urlencode }}" alt="" loading="lazy"
+         data-preview="/packs/{{ pack.id }}/cover/candidate?path={{ video|urlencode }}&amp;size=full"
+         {%- if video.rsplit('.', 1)[-1].lower() in playable_videos %}
+         data-preview-video="/packs/{{ pack.id }}/cover/candidate/video?path={{ video|urlencode }}"{% endif %}>
+    <span class="pack-thumb-video" aria-label="A video" title="A video"></span>
+  </span>
+  <span class="cover-candidate-path" title="{{ video }}">{{ video }}</span>
+  {{ choice(video == current_video) }}
+</form>
+{% endmacro %}
+{% macro preview_tile(preview) %}
+<form method="post" action="/packs/{{ pack.id }}/cover"
+      class="cover-candidate{% if preview.preview_stem == current_preview %} is-current{% endif %}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="model_id" value="{{ preview.model_id }}">
+  {{ queue_fields(queue) }}
+  {# Named by its model: which suffix the render on disk has is not
+     recorded, so the tile is the thumbnail already stored for it, and
+     the full-size file is read only for the hover - the pack page's own
+     preview route - or once it is picked. #}
+  <img src="{{ versioned('/thumbnails/' ~ preview.model_id, preview.drawn_at) }}" alt="" loading="lazy"
+       data-preview="{{ versioned('/packs/' ~ pack.id ~ '/preview/' ~ preview.model_id, preview.drawn_at) }}">
+  <span class="cover-candidate-path" title="{{ preview.model_path }}">{{ preview.model_path }}</span>
+  {{ choice(preview.preview_stem == current_preview) }}
+</form>
+{% endmacro %}
+{% macro chunk(grid) %}
+{% for candidate in grid.candidates %}
+{% if grid.group == "previews" %}{{ preview_tile(candidate) }}{% elif grid.group == "videos" %}{{ video_tile(candidate) }}{% else %}{{ image_tile(candidate) }}{% endif %}
+{% endfor %}
+{% if grid.next_url %}
+{# The sentinel IS the no-JS pager, as at the end of the pack grid: htmx
+   fires it when it scrolls into view and swaps it for the next chunk of
+   tiles plus a new sentinel, all landing inside the grid because this is
+   a direct child of it. With no JS it stays a link to the next page. #}
+<a class="scroll-more" href="{{ grid.next_page_url }}"
+   hx-get="{{ grid.next_url }}" hx-trigger="revealed" hx-swap="outerHTML">Show more</a>
+{% endif %}
+{% endmacro %}

@@ -1,0 +1,88 @@
+{#
+The step for names Windows cannot open: the folders and files in a library's
+packs whose names a Windows computer cannot open, each with the name it would
+get, and the button that renames them. The list is the preview: the button
+renames what it shows and nothing else
+(cleanup_steps.windows_names.act_in_request), drawn open under it. It is the
+last look's, kept, since reading every path took three seconds at a library
+of 1.2 million files on every open. The renames are made in the request -
+seconds at one library's 45 names - so the button draws the step again with
+what it did.
+#}
+{% import "_cleanup.html" as c with context %}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{% macro plural(count, one, many) %}{{ n(count) }} {{ one if count == 1 else many }}{% endmacro %}
+{% call c.frame() %}
+{{ c.look("/admin/libraries/" ~ library.id ~ "/windows-names/look",
+          "Lists the names a Windows computer cannot open.", "Checking the names…", "Checking the names…") }}
+
+{{ c.result('The check', 'The check') }}
+
+{% if result %}
+<section class="cleanup-result windows-names-result" role="status">
+  <p><strong>{{ result.summary() }}</strong></p>
+  {% if result.kept %}
+  <ul class="windows-names-kept">
+    {% for r in result.kept %}
+    <li><code>{{ r.folder if r.is_pack else r.pack ~ '/' ~ r.old }}</code>: {{ r.kept }}.</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if result.left_behind %}
+  {# A share that keeps one path on more than one disk shows the next
+     copy once the first is renamed. #}
+  <p class="meta">The share keeps some names on more than one disk, and showed another copy under the old name once the first was renamed.</p>
+  <ul class="windows-names-left-behind">
+    {% for left in result.left_behind %}
+    <li><code>{{ left.rename.pack }}/{{ left.rename.old }}</code>:
+      {% if left.removed == ('.',) %}a second copy, the same as the renamed file, was deleted.
+      {%- elif left.removed %}{{ plural(left.removed | length, 'file', 'files') }} the same as in the renamed folder {{ 'was' if left.removed | length == 1 else 'were' }} deleted.{% endif %}
+      {% if left.kept == ('.',) %}A different file is still there under the old name, and was kept.
+      {%- elif left.kept %}{{ plural(left.kept | length, 'file', 'files') }} not the same as in the renamed folder {{ 'was' if left.kept | length == 1 else 'were' }} kept: {{ left.kept | join(', ') }}.{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if not running %}
+{{ c.refusal_line() }}
+{% if listing and listing.to_rename %}
+<section class="cleanup-action">
+  <p>{{ windows_line }}, with {{ plural(listing.models, 'model', 'models') }} at or below them.</p>
+  {% if not refusal %}
+  <form method="post" action="/admin/libraries/{{ library.id }}/windows-names" class="inline-form"
+        hx-post="/admin/libraries/{{ library.id }}/windows-names" hx-target="#{{ step_id }}" hx-swap="outerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {{ c.back_field() }}
+    <input type="hidden" name="shown" value="{{ shown }}">
+    <button type="submit" title="Renames what is listed below, and nothing else. A space or a dot comes off a name's end, ? becomes _ and : becomes -, and any other character Windows cannot hold becomes _. Every model keeps its thumbnail, marks and printed state.">Rename {{ 'it' if listing.to_rename | length == 1 else 'them' }}</button>
+  </form>
+  {% endif %}
+</section>
+{% elif listing %}
+<p class="cleanup-action">Every name in this library's packs can be opened on a Windows computer.</p>
+{% endif %}
+
+{% if listing and listing.renames %}
+<section class="cleanup-list" id="windows-names-list">
+  <h3>Names a Windows computer cannot open ({{ n(listing.renames | length) }})</h3>
+  <table class="windows-names-table">
+    <thead><tr><th>Pack</th><th>Now</th><th>Will be</th><th class="num">Models</th></tr></thead>
+    <tbody>
+      {% for pack, renames in listing.by_pack %}
+      {% for r in renames %}
+      <tr{% if r.kept %} class="windows-names-kept-row"{% endif %}>
+        <td><a href="/packs/{{ r.pack_id }}">{{ pack }}</a></td>
+        <td>{% if r.is_pack %}<code>{{ r.folder }}/</code> <span class="meta">the pack's own folder</span>{% else %}<code>{{ r.old }}{% if r.is_folder %}/{% endif %}</code>{% endif %}</td>
+        <td>{% if r.kept %}<span class="meta">kept: {{ r.kept }}</span>{% elif r.is_pack %}<code>{{ r.new_name }}/</code>{% else %}<code>{{ r.after }}{% if r.is_folder %}/{% endif %}</code>{% endif %}</td>
+        <td class="num">{{ n(r.models) }}</td>
+      </tr>
+      {% endfor %}
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endif %}
+{% endcall %}

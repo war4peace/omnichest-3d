@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Admin - Add a library with the wizard - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'libraries' %}
+{% include "admin/_nav.html" %}
+{#
+*With the wizard…*: what adding this library does, a step at a time.
+Every choice is in the address (webui/new_library_pages.py): the form
+carries those of the other steps, and each of its buttons names the step
+to go to, so Back keeps what was changed here too. Enter presses a form's
+first button, which is a Next nobody sees.
+#}
+{% set last = at + 1 == steps | length %}
+{% set asked_here = {'covers': ['thumbnails'], 'names': ['rename', 'rules'], 'cleanup': ['cleanup', 'modelless'],
+                     'monitoring': ['monitored']}.get(step.key, []) %}
+{% set locked = (read_only and step.key in ('names', 'cleanup')) or (step.key == 'monitoring' and not can_monitor) %}
+<h2>Add a library with the wizard</h2>
+{% if busy_notice %}
+<p class="job-busy" role="status">{{ busy_notice }}</p>
+{% endif %}
+{% macro kept() %}
+  <input type="hidden" name="path" value="{{ path }}">
+  {% for name, value in carried.items() if locked or name not in asked_here %}
+  <input type="hidden" name="{{ name }}" value="{{ value }}">
+  {% endfor %}
+{% endmacro %}
+{% if last %}
+{# The folder's box and Add library are forms of their own. #}
+<form method="get" action="{{ address }}" id="library-wizard" hidden>{{ kept() }}</form>
+<div class="setup">
+{% else %}
+<form method="get" action="{{ address }}" id="library-wizard" class="setup">
+  <button type="submit" name="step" value="{{ steps[at + 1].key }}" tabindex="-1" hidden>Next</button>
+  {{ kept() }}
+{% endif %}
+  {% with reached=at, goes="step" %}{% include "partials/new_library/steps.html" %}{% endwith %}
+  <section class="setup-card">
+    <h3>{{ step.title }}</h3>
+    {% if last %}
+    {% include "partials/new_library/library.html" %}
+    {% else %}
+    {% if at == 0 %}
+    <p class="meta">The choices start as set in Settings. Changes made in this wizard apply to this library only.</p>
+    {% endif %}
+    {% include "partials/new_library/" ~ step.key ~ ".html" %}
+    {% endif %}
+    <div class="setup-foot">
+      {% if at %}
+      <button type="submit" class="secondary" form="library-wizard" name="step" value="{{ steps[at - 1].key }}">Back</button>
+      {% else %}
+      <a class="button secondary" href="/admin/libraries/add?{{ {'path': path} | urlencode }}">Cancel</a>
+      {% endif %}
+      {% if last %}
+      <form method="post" action="/admin/libraries/add/all" class="inline-form setup-next">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {{ kept() }}
+        <button type="submit"{% if not (found and found.can_add) %} disabled{% endif %}>Add library</button>
+      </form>
+      {% else %}
+      <button type="submit" class="setup-next" form="library-wizard" name="step" value="{{ steps[at + 1].key }}">Next</button>
+      {% endif %}
+    </div>
+  </section>
+{% if last %}
+</div>
+{% else %}
+</form>
+{% include "partials/new_library/script.html" %}
+{% endif %}
+{% endblock %}

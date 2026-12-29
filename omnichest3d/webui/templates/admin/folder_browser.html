@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Choose a folder - OmniChest 3D{% endblock %}
+{% block content %}
+{# Browse… without JavaScript; with it, the same fragment opens in a
+   pop-up over the page instead. #}
+<p><a href="{{ back }}">&laquo; Back</a></p>
+<h2>Choose a folder</h2>
+{% include "partials/folder_browser.html" %}
+{% endblock %}

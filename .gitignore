@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+server.log
+server.log.*
+server.stderr.log
+rerender.log
+
+# A library's database kept for measurements, and its writable copies.
+library-reference/
+library-dev/
+
+# The built Windows helper and its resource objects: build artifacts of
+# helper/, served by the WebUI (scripts/build-helper.sh).
+omnichest3d/webui/helper/
+
+# The FBX reader, built from the vendored ufbx source (scripts/build-ufbx.sh).
+omnichest3d/rendering/ufbx/*.so
+omnichest3d/rendering/ufbx/*.so.tmp
+helper/*.syso

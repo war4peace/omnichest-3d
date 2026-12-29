@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% import "_macros.html" as macros %}
+{% block title %}Tags - OmniChest 3D{% endblock %}
+{% block content %}
+{# The admin menu links here, so an admin arriving from it keeps it. A
+   viewer has this page too, and gets no menu of pages they cannot open. #}
+{% set here = 'tags' %}
+{% if is_admin %}{% include "admin/_nav.html" %}{% endif %}
+{# The page's explanation behind a (?) beside its title. #}
+<h2>Tags {% call macros.help('tags-help', 'About tags') %}
+  A tag belongs to the pack, not to the folder it sits in. A pack can carry
+  as many as you like, and adding one moves nothing.
+  {% if is_admin and tags | selectattr('unowned') | first %}
+  A tag marked <strong>unowned</strong> outlived the account that made it; give it an
+  owner and a viewer can look after it again.
+  {% endif %}
+  {% if is_admin %}
+  Renaming, merging and deleting here change the tag for <strong>everybody</strong>.
+  {% else %}
+  You can rename a tag you made, as long as nobody else has used it yet.
+  {% endif %}
+{% endcall %}</h2>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<datalist id="tag-names">
+  {% for tag in tags %}<option value="{{ tag.name }}"></option>{% endfor %}
+</datalist>
+
+{% if not tags %}
+<p>Nothing is tagged yet. Open a pack and add the first one.</p>
+{% else %}
+<div class="table-scroll">
+  <table class="report-table">
+    <thead>
+      <tr><th>Tag</th><th>Packs</th><th>Added by</th><th>Rename</th>{% if is_admin %}<th>Merge into</th><th></th>{% endif %}</tr>
+    </thead>
+    <tbody>
+      {% for tag in tags %}
+      <tr>
+        <td><a href="/packs?q=tag:&quot;{{ tag.name }}&quot;">{{ tag.name }}</a></td>
+        <td>{{ tag.pack_count }}</td>
+        <td class="meta">
+          {% if not tag.unowned %}
+          {{ tag.author }}
+          {% elif is_admin %}
+          {# The one state a deleted account leaves behind. The tag works
+             exactly as before; what it has lost is anybody who may
+             rename it without being an admin. #}
+          <form class="tag-adopt" method="post" action="/tags/{{ tag.id }}/adopt">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <select name="owner" aria-label="Give {{ tag.name }} to">
+              {% for account in accounts %}
+              <option value="{{ account.id }}"{% if account.id == user.user_id %} selected{% endif %}>
+                {{ account.display_name }}{% if account.id == user.user_id %} (you){% endif %}
+              </option>
+              {% endfor %}
+            </select>
+            <button type="submit">Adopt</button>
+          </form>
+          {% else %}
+          unowned
+          {% endif %}
+        </td>
+        <td>
+          {% if tag.may_rename %}
+          <form class="tag-rename" method="post" action="/tags/{{ tag.id }}/rename">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="text" name="name" value="{{ tag.name }}" maxlength="64"
+                   aria-label="Rename {{ tag.name }}">
+            <button type="submit">Rename</button>
+          </form>
+          {% else %}
+          {# Why, not just a disabled button: a control that greys out
+             without saying so reads as broken. #}
+          <span class="meta">
+            {% if tag.mine %}others have used it{% else %}somebody else made it{% endif %}, so ask an admin
+          </span>
+          {% endif %}
+        </td>
+        {% if is_admin %}
+        <td>
+          {# A <select> per row would be every tag listed once per tag -
+             500 tags is 250,000 <option>s, which is how this WebUI once
+             rendered a 76 MB page. One datalist, shared by every row,
+             and the name is resolved server-side. #}
+          <form class="tag-merge" method="post" action="/tags/{{ tag.id }}/merge">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="text" name="into" list="tag-names" maxlength="64"
+                   placeholder="into which tag?" aria-label="Merge {{ tag.name }} into">
+            <button type="submit">Merge</button>
+          </form>
+        </td>
+        <td class="tag-delete"><a class="button danger" href="/tags/{{ tag.id }}/delete/confirm">Delete</a></td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{# The list of everything this reader has hidden, and the way back from
+   all of it at once. The pack page's ghost chip restores one pack; this
+   restores a word the reader hid across the library, which is what
+   somebody who changed their mind actually wants. Nobody else sees this
+   section's contents - a suppression is per reader. #}
+{% if hidden_tags %}
+<hr class="plate-rule">
+<h3>Tags you have hidden</h3>
+<p class="meta">
+  These are still on the packs for everybody else: hiding one only ever
+  changed what <em>you</em> see, in the list and in your searches.
+</p>
+<ul class="hidden-tag-list">
+  {% for tag in hidden_tags %}
+  <li>
+    <strong>{{ tag.name }}</strong>
+    <span class="meta">on {{ tag.packs }} pack{{ 's' if tag.packs != 1 }}</span>
+    <form method="post" action="/tags/{{ tag.id }}/restore">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit">Show again</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

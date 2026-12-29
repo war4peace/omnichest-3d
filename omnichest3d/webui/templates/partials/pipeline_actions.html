@@ -1,0 +1,63 @@
+{% import "_macros.html" as macros %}
+{#
+The Import page's button, one on each tab: Prepare on the Prepare tab,
+Run… on the Run tab. Drawn with the page, and drawn again out of band
+(`oob`) by the job panel's last redraw, the one that says the action has
+ended (partials/job_status.html), which enables it again. Only that one:
+an answer carrying anything out of band is swapped whole (base.html),
+and every redraw while a job runs replaces only what changed, so a
+selection in the panel survives it.
+#}
+{#
+Pre-check's tooltip says no action has run this session, where a line in
+the panel below said it; Run…'s says when the last run was, in the
+reader's own time and date format (base.html writes it), where a line
+gave the run's name and status. A run still going is the current one:
+the pointer under runs/ is never cleared, so the status decides the
+word.
+#}
+{#
+Run… waits for a Prepare that finished, so that a run starts only after
+Prepare's list has been there to read: until then it is greyed, and its
+tooltip says so before the last run's time (webui/import_tabs.prepared).
+Not while a library is being added or refreshed, which greys Prepare
+too, and the page's line says why.
+#}
+{% set first = '' if prepared or intake_refusal else 'Press Prepare first. ' %}
+{% if run_meta %}
+{% set run_label = first ~ ('Current run: ' if run_meta.status == 'in_progress' else 'Last run: ') %}
+{% set run_title %} title="{{ run_label }}{{ run_meta.started_at[:10] }} {{ run_meta.started_at[11:16] }} UTC" data-title-time="{{ run_meta.started_at }}" data-title-label="{{ run_label }}"{% endset %}
+{% else %}
+{% set run_title %} title="{{ first }}No run yet."{% endset %}
+{% endif %}
+{#
+While a pipeline action runs - Prepare, a run or the server's tidy-up of
+a run a restart cut off, the three share one slot - the button on either
+tab is greyed and says why, so a second press cannot be taken for a
+second job; the server refused one anyway, but only after the press.
+#}
+{% set running = job and job.status == 'running' %}
+{% if running %}
+{% set wait %} title="Wait for {{ {'precheck': 'Prepare', 'tidy': 'the tidy-up'}.get(job.action, 'the ' ~ job.action) }} to finish."{% endset %}
+{% endif %}
+<div class="admin-actions" id="pipeline-actions"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if tab == 'prepare' %}
+  <form method="post" action="/admin/import/precheck" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit"{% if intake_refusal or running %} disabled{% endif %}{% if running %}{{ wait }}{% elif not job %} title="No import has been run yet this session."{% endif %}>Prepare</button>
+  </form>
+  {% call macros.help('prepare-help', 'About Prepare') %}Scans the download folder and prepares its downloads for importing.{% endcall %}
+  {% elif running %}
+  <span class="button" aria-disabled="true"{{ wait }}>Run&hellip;</span>
+  {% elif intake_refusal or not prepared %}
+  <span class="button" aria-disabled="true"{{ run_title }}>Run&hellip;</span>
+  {% else %}
+  {# Its question opens in a pop-up here. #}
+  <a class="button" href="/admin/import/run/confirm" data-fetch-modal="Run the import?"{{ run_title }}>Run&hellip;</a>
+  {% endif %}
+  {% if tab != 'prepare' %}
+  {#- The (?) the page's Actions heading had, beside Run… since the tabs
+      took the heading's place. #}
+  {% call macros.help('run-help', 'About Run…') %}Imports the downloads that Prepare listed, and deletes each download once its pack is in the library. A run cannot be undone.{% endcall %}
+  {% endif %}
+</div>

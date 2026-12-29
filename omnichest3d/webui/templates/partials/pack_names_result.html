@@ -1,0 +1,27 @@
+{#
+What a renaming of a library's packs did
+(execution/rename_packs.RenameResult), drawn above the Pack names card and
+in the wizard's step 4 once it is done, for as long as the import's slot
+holds the job: the line, then each pack it could not rename with the
+sentence why, linked to its page.
+#}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+<div class="pack-names-result">
+  <p>
+    {%- if names_result.stopped %}
+    <strong>Stopped after {{ n(names_result.renamed) }} of {{ n(names_result.total) }} packs.</strong>
+    The packs renamed keep their new names; Rename renames the rest.
+    {%- else %}
+    <strong>Renamed {{ n(names_result.renamed) }} pack{{ '' if names_result.renamed == 1 else 's' }}.</strong>
+    {%- endif %}
+    {%- if names_result.renamed %} This operation can be undone, per-pack, from the pack's page.{% endif %}
+  </p>
+  {% if names_result.failed %}
+  <p>{{ n(names_result.failed | length) }} could not be renamed:</p>
+  <ul class="pack-names-failed">
+    {% for pack_id, name, why in names_result.failed %}
+    <li><a href="/packs/{{ pack_id }}">{{ name }}</a>: {{ why }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>

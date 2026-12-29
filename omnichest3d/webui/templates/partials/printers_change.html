@@ -1,0 +1,34 @@
+{#
+Change… for the ticked printers: which they are, and a box for each thing
+several can share. An empty one shows what they say now, and changes
+nothing. The form answers inside the pop-up (data-modal-form).
+#}
+{% if cannot %}
+<p class="error">{{ cannot }}</p>
+<p class="confirm-actions"><a href="{{ back }}" data-modal-dismiss>Close</a></p>
+{% else %}
+{% include "partials/printers_ticked.html" %}
+{% include "partials/printer_suggestions.html" %}
+<form method="post" action="/printers/change" class="printer-change" data-modal-form autocomplete="off">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="printers" value="{{ ids }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  <p>A box left empty changes nothing.</p>
+  <div class="printer-form">
+    {% for column, label, now in boxes %}
+    <div class="printer-field"><label>{{ label }}<input type="text" name="{{ column }}" value="{{ typed[column] }}" placeholder="{{ now }}" list="printer-{{ column }}s"{% if loop.first %} autofocus{% endif %}></label></div>
+    {% endfor %}
+    <div class="printer-field"><label>Live status
+      <select name="monitoring">
+        <option value="">No change</option>
+        <option value="on"{% if typed.monitoring == 'on' %} selected{% endif %}>On</option>
+        <option value="off"{% if typed.monitoring == 'off' %} selected{% endif %}>Off</option>
+      </select></label></div>
+  </div>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <div class="confirm-actions">
+    <button type="submit">{{ title }}</button>
+    <a href="{{ back }}" data-modal-dismiss>Cancel</a>
+  </div>
+</form>
+{% endif %}

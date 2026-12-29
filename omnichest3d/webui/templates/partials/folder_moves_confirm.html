@@ -1,0 +1,107 @@
+{#
+Move to category...'s second view: what will happen, worked out before anything
+moves - the folders that move, the ones that stay and why, and whether this pack is
+then removed, with its marks given to every moved pack. A copy - every file already
+in the pack holding its name in the category - is deleted, and shown beside that
+pack first, as every delete shows what goes. A folder that stays because that pack
+lacks some of its files names them, and any pack there holding them all. Move is a
+plain POST: the page it lands on is the answer. Back answers inside the pop-up
+again (data-modal-form).
+#}
+{% set n = plan.moves | length %}
+{% set c = plan.copies | length %}
+{% set k = plan.kept | length %}
+<span hidden data-modal-title>
+{%- if n -%}Move {{ n }} folder{{ '' if n == 1 else 's' }} to {{ plan.category }}?
+{%- elif c -%}Delete {{ c }} folder{{ '' if c == 1 else 's' }} already in {{ plan.category }}?
+{%- else -%}Nothing can move to {{ plan.category }}{%- endif -%}
+</span>
+{% if n %}
+<p>{{ n }} folder{{ ' moves' if n == 1 else 's move' }} to {{ plan.category }}{% if plan.category_is_new %}, a new category{% endif %}:</p>
+<ul class="folder-move-list">
+  {% for move in plan.moves %}
+  <li>{{ move.folder }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if c %}
+<p>{{ c }} folder{{ ' is' if c == 1 else 's are' }} deleted: every file in {{ 'it' if c == 1 else 'them' }} is already in {{ plan.category }}.</p>
+<div class="folder-copies">
+  {% for copy in plan.copies %}
+  {% set here, there = pictures[copy.folder] %}
+  <div class="folder-copy">
+    <figure>
+      {% if here %}<img src="{{ here }}" alt="{{ copy.folder }}">{% else %}<div class="pack-thumb-placeholder">No picture</div>{% endif %}
+      <figcaption><strong>{{ copy.folder }}</strong> <span class="why">(deleted)</span></figcaption>
+    </figure>
+    <figure>
+      {% if there %}<img src="{{ there }}" alt="{{ copy.holder_name }}">{% else %}<div class="pack-thumb-placeholder">No picture</div>{% endif %}
+      <figcaption><a href="/packs/{{ copy.holder_id }}">{{ copy.holder_name }}</a> in {{ plan.category }} <span class="why">(stays)</span></figcaption>
+    </figure>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% if k %}
+<p>{{ k }} stay{{ 's' if k == 1 else '' }} in this pack:</p>
+<ul class="folder-move-list">
+  {% for kept in plan.kept %}
+  <li>{{ kept.folder }}: <span class="why">{{ kept.why }}{{ ':' if kept.lacking }}</span>
+    {%- if kept.lacking %}
+    <ul class="folder-lacking">
+      {% for file in kept.lacking[:10] %}
+      <li><code>{{ file.path }}</code> <span class="why">{{ file.size }}</span></li>
+      {% endfor %}
+      {% if kept.lacking | length > 10 %}
+      <li class="why">and {{ '{:,}'.format(kept.lacking | length - 10) }} more</li>
+      {% endif %}
+    </ul>
+    {% endif %}
+    {%- if kept.held_by %}
+    <p class="folder-held-by">Every file in it is in
+      {%- for pack_id, name in kept.held_by[:3] %} <a href="/packs/{{ pack_id }}">&ldquo;{{ name }}&rdquo;</a>{{ ',' if not loop.last }}{% endfor %}
+      {%- if kept.held_by | length > 3 %} and {{ kept.held_by | length - 3 }} more{% endif %} in {{ plan.category }}.</p>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if n or c %}
+{% if n and plan.hidden %}
+<p>&ldquo;{{ plan.pack_name }}&rdquo; is hidden, so {{ 'the moved pack is' if n == 1 else 'the moved packs are' }} hidden too.</p>
+{% endif %}
+{% if n and plan.tags %}
+<p>{% if plan.keep_tags %}They keep this pack&rsquo;s tags: {{ plan.tags | join(', ') }}.{% else %}They have no tags.{% endif %}</p>
+{% endif %}
+{% if plan.host_removed %}
+<p>Nothing is left in &ldquo;{{ plan.pack_name }}&rdquo;, so it is removed.{% if plan.marks %} Its {{ plan.marks }} mark{{ '' if plan.marks == 1 else 's' }} go{{ 'es' if plan.marks == 1 else '' }} to every moved pack.{% endif %}{% if plan.links %} Its {{ plan.links }} linked print{{ '' if plan.links == 1 else 's' }} {% if plan.links_to %}go{{ 'es' if plan.links == 1 else '' }} to &ldquo;{{ plan.links_to }}&rdquo;.{% else %}lose{{ 's its' if plan.links == 1 else ' their' }} link, since a print can name only one pack.{% endif %}{% endif %}</p>
+{% elif plan.files_left %}
+<p>&ldquo;{{ plan.pack_name }}&rdquo; keeps {{ plan.files_left }} file{{ '' if plan.files_left == 1 else 's' }}, so it stays.</p>
+{% endif %}
+{% endif %}
+<div class="folder-move-actions">
+  {% if n or c %}
+  <form method="post" action="/packs/{{ pack.id }}/move-folders">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% for name in folders %}
+    <input type="hidden" name="ids" value="{{ name }}">
+    {% endfor %}
+    <input type="hidden" name="category" value="{{ plan.category }}">
+    <input type="hidden" name="tags" value="{{ tags_choice }}">
+    <button type="submit"{% if c %} class="danger"{% endif %} data-pending-label="Moving&hellip;">
+      {%- if n and c -%}Move {{ n }}, delete {{ c }}
+      {%- elif n -%}Move {{ n }} folder{{ '' if n == 1 else 's' }}
+      {%- else -%}Delete {{ c }} folder{{ '' if c == 1 else 's' }}{%- endif -%}
+    </button>
+  </form>
+  {% endif %}
+  <form method="get" action="/packs/{{ pack.id }}/move-folders" data-modal-form>
+    {% for name in folders %}
+    <input type="hidden" name="ids" value="{{ name }}">
+    {% endfor %}
+    <input type="hidden" name="category" value="{{ plan.category }}">
+    <input type="hidden" name="tags" value="{{ tags_choice }}">
+    <button type="submit" class="secondary">Back</button>
+  </form>
+  <a href="/packs/{{ pack.id }}" data-modal-dismiss>Cancel</a>
+</div>

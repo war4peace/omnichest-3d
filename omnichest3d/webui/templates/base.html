@@ -1,0 +1,1999 @@
+<!doctype html>
+{# The theme is written here, by the server, so a page is drawn in the
+   account's theme from its first line, never light and then dark. A page
+   with no account follows the computer. #}
+{% set page_theme = theme_of(user) if user else 'system' %}
+{# How its dates are written: the script below reads it, as the
+   stylesheet reads the theme. #}
+{% set page_dates = date_format_of(user) if user else 'browser' %}
+<html lang="en" data-theme="{{ page_theme }}" data-date-format="{{ page_dates }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}OmniChest 3D{% endblock %}</title>
+  {# Named by their content, so a changed file is a new address at the
+     next page (webui/static_assets.py). #}
+  <link rel="stylesheet" href="{{ static_url('style.css') }}">
+  <script src="{{ static_url('htmx.min.js') }}"></script>
+  {# The helpers' cube, which Unraid's Docker page shows too. #}
+  <link rel="icon" type="image/png" href="{{ static_url('icon.png') }}">
+  <script>
+    // Server renders <time datetime="..."> in UTC ISO-8601 (it doesn't
+    // know the visitor's timezone/locale); this rewrites the visible text
+    // to the browser's own local time/date/locale. Degrades gracefully
+    // with JS off - the raw ISO text is still there. Runs on initial load
+    // AND after every htmx swap (e.g. the pipeline dashboard's own
+    // polling can bring a <time> into the DOM without a full page
+    // navigation, which a DOMContentLoaded-only listener would miss).
+    // `data-date` asks for the date half only, which is what a list of
+    // hundreds of rows wants: on /prints the moment a plate was sliced is
+    // noise, and the server renders the same trimmed value so a browser
+    // with no JS sees a date rather than a full ISO timestamp.
+    // `data-moment` is a moment to come, said as "October 17th, 03:45
+    // local time" (the thumbnail backfill's estimated completion), with
+    // the year only when it is not this one. Spelled out here rather than
+    // by toLocaleString, which has no ordinals and would mix the
+    // browser's month names into an English sentence. `data-clock` is a
+    // moment earlier today said as its time alone, 14:02, and one on
+    // another day as `<time>` writes any moment: the top bar's warnings
+    // end with one.
+    var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+                  'August', 'September', 'October', 'November', 'December'];
+    function ordinal(n) {
+      var suffixes = ['th', 'st', 'nd', 'rd'], rest = n % 100;
+      return n + (suffixes[(rest - 20) % 10] || suffixes[rest] || suffixes[0]);
+    }
+    function twoDigits(n) { return (n < 10 ? '0' : '') + n; }
+    // The account's date format (webui/date_formats.py): a pattern by its name,
+    // or the browser's own when it chose none. A time goes with a pattern in
+    // 24-hour form.
+    var DATE_PATTERNS = {
+      'dd.mm.yyyy': function (d) { return twoDigits(d.getDate()) + '.' + twoDigits(d.getMonth() + 1) + '.' + d.getFullYear(); },
+      'dd/mm/yyyy': function (d) { return twoDigits(d.getDate()) + '/' + twoDigits(d.getMonth() + 1) + '/' + d.getFullYear(); },
+      'yyyy-mm-dd': function (d) { return d.getFullYear() + '-' + twoDigits(d.getMonth() + 1) + '-' + twoDigits(d.getDate()); }
+    };
+    function datePattern() { return DATE_PATTERNS[document.documentElement.getAttribute('data-date-format')]; }
+    function dateText(d) { var pattern = datePattern(); return pattern ? pattern(d) : d.toLocaleDateString(); }
+    function dateTimeText(d) {
+      var pattern = datePattern();
+      return pattern ? pattern(d) + ' ' + twoDigits(d.getHours()) + ':' + twoDigits(d.getMinutes()) : d.toLocaleString();
+    }
+    function clockText(d) {
+      if (d.toDateString() !== new Date().toDateString()) { return dateTimeText(d); }
+      return datePattern() ? twoDigits(d.getHours()) + ':' + twoDigits(d.getMinutes())
+        : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    // When a print ends, as short as a card holds: the hour today, the day
+    // with it within the week, and the date after that.
+    function etaText(d) {
+      var today = new Date();
+      if (d.toDateString() === today.toDateString()) { return clockText(d); }
+      if (d - today > 6 * 86400000) { return dateText(d); }
+      var hour = datePattern() ? twoDigits(d.getHours()) + ':' + twoDigits(d.getMinutes())
+        : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return d.toLocaleDateString([], { weekday: 'short' }) + ' ' + hour;
+    }
+    function moment(d) {
+      var year = d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear();
+      return MONTHS[d.getMonth()] + ' ' + ordinal(d.getDate()) + year + ', ' +
+             twoDigits(d.getHours()) + ':' + twoDigits(d.getMinutes()) + ' local time';
+    }
+    function localizeTimes(root) {
+      var scope = root || document;
+      var times = Array.prototype.slice.call(scope.querySelectorAll('time[datetime]'));
+      // A <time> handed in on its own, as the panel's redraw replaces
+      // one.
+      if (scope.matches && scope.matches('time[datetime]')) { times.unshift(scope); }
+      times.forEach(function (el) {
+        var d = new Date(el.getAttribute('datetime'));
+        if (!isNaN(d.getTime()) && el.hasAttribute('data-ago')) {
+          // A time ago keeps the server's words (webui/times_ago.py):
+          // pointing at them shows the date and time, and both moments
+          // of *Checked and run*.
+          var also = el.hasAttribute('data-also') ? new Date(el.getAttribute('data-also')) : null;
+          el.title = (el.getAttribute('data-title-label') || '') + dateTimeText(d) +
+            (also && !isNaN(also.getTime()) ? (el.getAttribute('data-also-label') || '') + dateTimeText(also) : '');
+        } else if (!isNaN(d.getTime())) {
+          el.textContent = el.hasAttribute('data-moment') ? moment(d)
+            : el.hasAttribute('data-date') ? dateText(d)
+            : el.hasAttribute('data-eta') ? etaText(d)
+            : el.hasAttribute('data-clock') ? clockText(d) : dateTimeText(d);
+        }
+        el.style.visibility = 'visible';
+      });
+      // A moment in a tooltip, written the same way: `data-title-time`
+      // the moment, `data-title-label` the words before it, as the Import
+      // page's Run… says when the last run was. Without JavaScript the
+      // server's title stays, in UTC, and says so.
+      scope.querySelectorAll('[data-title-time]').forEach(function (el) {
+        var d = new Date(el.getAttribute('data-title-time'));
+        if (!isNaN(d.getTime())) { el.title = (el.getAttribute('data-title-label') || '') + dateTimeText(d); }
+      });
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+      // Each polled element's copy as the server drew it, before its
+      // dates are written.
+      remember(document);
+      drawn(document);
+      // The menu's own choice says what the browser writes.
+      document.querySelectorAll('.date-example').forEach(function (el) {
+        el.textContent = ' (' + new Date(2026, 8, 24).toLocaleDateString() + ')';
+      });
+    });
+    // What a swap draws, an element a redraw replaces, and the page when
+    // it loads, are drawn the same way: their dates written, and a job's
+    // log scrolled to its end - drawn anew, it would show the oldest of
+    // the 500 lines kept and never the one being written. A log that gains
+    // lines is not drawn anew but grows in place (grownLog), and follows
+    // its end only if it was there.
+    function drawn(root) {
+      localizeTimes(root);
+      var logs = Array.prototype.slice.call(root.querySelectorAll('.pipeline-log'));
+      if (root.matches && root.matches('.pipeline-log')) { logs.unshift(root); }
+      logs.forEach(function (log) { log.scrollTop = log.scrollHeight; });
+    }
+    // At the swap, before the browser paints, and not only once htmx has
+    // settled, ~20 ms later: a <time> drawn again would stay hidden for the
+    // paint between, and the progress control's panel would blink at every
+    // redraw, its line wrapping without its date. A polled element drawn by
+    // an answer that was not its own loses its copy first, out of band too.
+    // An element drawn out of band has its dates written as well: the Import
+    // page's buttons, drawn again when an action ends, carry Run…'s last run
+    // in their tooltip.
+    document.addEventListener('htmx:afterSwap', function (evt) { forget(evt.target); drawn(evt.target); });
+    document.addEventListener('htmx:oobAfterSwap', function (evt) { forget(evt.target); localizeTimes(evt.target); });
+    document.addEventListener('htmx:afterSettle', function (evt) { localizeTimes(evt.target); });
+
+    // The (i) and Notes on a job's line on the Import page, and what they
+    // show, are inside the line's <summary>: a click on them, or on the
+    // Summary they show, does not fold the log open or shut. A link in
+    // the Summary is followed: it takes the click itself, so the log
+    // stays as it was (the Thumbnails stage's count of models with no
+    // thumbnail).
+    document.addEventListener('click', function (evt) {
+      var t = evt.target;
+      if (t.closest && t.closest('.pipeline-lines > summary .help, .fold-section > summary .help') && !t.closest('a[href]')) { evt.preventDefault(); }
+    });
+
+    // A <details> with an id stays open when htmx draws the part holding
+    // it again: the Junk page's body comes back whole from every switch,
+    // and the section opened to make the switch must not fold shut under
+    // it. htmx swaps between the two events. One with data-fold-follows is
+    // open or folded as the server draws it: the naming rules in Settings,
+    // by the check box above them.
+    var openDetails = [], KEPT_OPEN = 'details[id][open]:not([data-fold-follows])';
+    document.addEventListener('htmx:beforeSwap', function (evt) {
+      var target = evt.detail.target;
+      openDetails = [];
+      if (!target) { return; }
+      if (target.matches(KEPT_OPEN)) { openDetails.push(target.id); }
+      target.querySelectorAll(KEPT_OPEN).forEach(function (el) { openDetails.push(el.id); });
+    });
+    function reopen() {
+      openDetails.forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el && el.tagName === 'DETAILS') { el.open = true; }
+      });
+      openDetails = [];
+    }
+    document.addEventListener('htmx:afterSwap', reopen);
+    // Only what changed was drawn, which can be the <details> itself.
+    document.addEventListener('omnichest:redrawn', reopen);
+
+    // Tag boxes: type a tag, Enter, type the next. Every form that changes
+    // one block of tags names the element holding its chips in
+    // `data-tag-target`, and posts through here instead of through htmx
+    // attributes, for two things measured in a browser:
+    //   - the box must never be swapped. A swap puts an empty copy in its
+    //     place, so the first letter typed after Enter goes into the copy
+    //     being thrown away: at 30 ms a key, "Knight" arrives as "night".
+    //     Only the chips are replaced, so the cursor never leaves the box;
+    //   - each post carries what the form held WHEN it was submitted, and
+    //     they go in order. htmx's own queue reads a queued form when the
+    //     request finally leaves, by which time the next tag is half typed
+    //     into it. So the values are read here, the box is emptied at once,
+    //     and the posts for one block are chained - the chips come back in
+    //     the order they were typed, and a later answer is never replaced
+    //     by an earlier one's older list.
+    // Leaving the box saves what is in it too, through the same send: the
+    // box is never swapped, so the focus simply stays wherever the click
+    // put it. Enter raises `change` as well as `submit`; whichever arrives
+    // first sends and empties the box, and the second finds it empty and
+    // does nothing
+    // - one Enter is one tag, never two posts.
+    // With JavaScript off none of this runs, and each is a plain form.
+    var tagQueues = {};
+    function sendTagForm(form) {
+      var target = form.getAttribute('data-tag-target');
+      var values = {};
+      new FormData(form).forEach(function (value, key) { values[key] = value; });
+      var box = form.querySelector('input[type="text"]');
+      if (box) {
+        if (!box.value.trim()) { return; }
+        box.value = '';
+      }
+      var selector = '#' + target;
+      tagQueues[target] = (tagQueues[target] || Promise.resolve()).then(function () {
+        return htmx.ajax('POST', form.getAttribute('action'),
+                         {target: selector, select: selector, swap: 'outerHTML', values: values});
+      }).catch(function () {});
+    }
+    document.addEventListener('submit', function (evt) {
+      var form = evt.target;
+      if (!form || !form.getAttribute || !form.getAttribute('data-tag-target')) { return; }
+      evt.preventDefault();
+      sendTagForm(form);
+    });
+    document.addEventListener('change', function (evt) {
+      var box = evt.target;
+      var form = box && box.type === 'text' ? box.form : null;
+      if (!form || !form.getAttribute('data-tag-target')) { return; }
+      sendTagForm(form);
+    });
+
+    // Hover preview. One floating panel reused by every small thumbnail
+    // on the page - showing the large image, or, for a pack whose cover
+    // came from a video, the video itself, muted and looping with no
+    // controls. The media is fetched only once a pointer has RESTED on
+    // one for HOVER_DELAY_MS - that dwell is the whole throttle. Any
+    // element carrying data-preview joins in, which is what let the pack
+    // page's 40 px model rows and the cover picker's candidates gain it
+    // for an attribute each. The covers on a library of 1.2 million files
+    // run to a 6.7 MB tail with 17% over 1 MB, so a page that put 24 of
+    // them in the DOM would pull tens of MB nobody asked to see. Fetched
+    // images are cached by the browser for a week (webui/http_cache.py),
+    // so a second hover costs nothing.
+    //
+    // Delegated rather than bound per thumbnail, so cards appended by
+    // endless scrolling - and any page that grows a new one - need no
+    // re-binding at all. Mouse pointers only: the WebUI targets a desktop
+    // browser for now, and a touch device gets no preview rather than one
+    // that fights the tap that opens the pack. The tap-to-preview
+    // equivalent is recorded there for when touch is in scope.
+    var HOVER_DELAY_MS = 1000;
+    var hoverTimer = null;
+    // The thumbnail a pending dwell (hoverTimer) is waiting on.
+    var hoverFrame = null;
+    var hoverPanel = null;
+    var panelVideo = null;
+    var panelNote = null;
+    // The thumbnail the panel is showing for, so a failed load can read
+    // what it should say from the element that asked.
+    var panelFrame = null;
+
+    // A pre-check lives only in the server's memory, so a restart loses
+    // it while the page drawn from it stays open (an unattended update
+    // did exactly that). The report says which pre-check it is; this
+    // asks the server whether it still holds it, and if not reveals the
+    // line saying so. Asked when the tab comes back into view, when a
+    // picture on it will not load, and every 30 seconds - one small
+    // answer, never a scan.
+    function checkPrecheck() {
+      var report = document.querySelector('[data-precheck]');
+      if (!report || report.hasAttribute('data-precheck-gone')) { return; }
+      var url = report.getAttribute('data-precheck-url') + '?id=' +
+        encodeURIComponent(report.getAttribute('data-precheck'));
+      fetch(url, {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (answer) {
+          if (!answer || answer.held !== false) { return; }
+          report.setAttribute('data-precheck-gone', '');
+          var line = report.querySelector('.precheck-gone');
+          if (line) { line.hidden = false; }
+        })
+        // A session that has expired answers with the login page, which
+        // is not JSON: say nothing rather than something wrong.
+        .catch(function () {});
+    }
+    setInterval(checkPrecheck, 30000);
+
+    // The reason a picture would not load, as the server words it
+    // (`detail` on its refusal), shown in the panel if it is still the
+    // panel for that picture by the time the answer arrives.
+    function explainMissing(frame, url) {
+      if (!url) { return; }
+      fetch(url, {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+        .then(function (r) { return r.ok ? null : r.json(); })
+        .then(function (body) {
+          if (!body || typeof body.detail !== 'string') { return; }
+          if (panelFrame !== frame || panelNote.hidden) { return; }
+          panelNote.textContent = body.detail;
+        })
+        .catch(function () {});
+    }
+
+    // A row's own thumbnail that will not load is marked as such rather
+    // than left as an empty grey square: the cell keeps its hover, and
+    // the panel says why. Error events do not bubble, so this listens in
+    // the capture phase.
+    document.addEventListener('error', function (evt) {
+      var img = evt.target;
+      if (!img || img.tagName !== 'IMG' || !img.closest) { return; }
+      var frame = img.closest('[data-preview-missing]');
+      if (frame && frame.contains(img)) { frame.classList.add('thumb-failed'); }
+    }, true);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') { checkPrecheck(); }
+    });
+
+    function hidePreview() {
+      if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+      hoverFrame = null;
+      if (hoverPanel) { hoverPanel.hidden = true; }
+      // Paused as well as hidden: a hidden <video> keeps decoding and
+      // keeps pulling bytes, which on a grid you are sweeping across
+      // would leave a trail of clips playing to nobody.
+      if (panelVideo) { panelVideo.pause(); }
+    }
+
+    function showPreview(frame) {
+      if (!hoverPanel) {
+        hoverPanel = document.createElement('div');
+        hoverPanel.className = 'hover-preview';
+        hoverPanel.hidden = true;
+        var panelImage = document.createElement('img');
+        panelVideo = document.createElement('video');
+        // No `controls`, deliberately. The real sidecars run 8-15
+        // seconds and loop, so a scrub bar would be furniture over a
+        // clip that ends before you reach it - and the panel then
+        // behaves identically whether it is showing a picture or a
+        // video: it appears, it shows the thing, it goes away with the
+        // pointer.
+        //
+        // `muted` is not decoration and cannot be dropped: no browser
+        // autoplays audio without a user gesture, and with no controls
+        // there is no gesture to make. These clips carry an audio track
+        // that will never be heard, which is the right trade for a
+        // turntable.
+        //
+        // preload="none" so the bytes are only fetched once a pointer
+        // has actually rested - the same throttle the image gets, and
+        // these are 1-5 MB where a cover is 65-280 kB.
+        panelVideo.muted = true;
+        panelVideo.loop = true;
+        panelVideo.autoplay = true;
+        panelVideo.playsInline = true;
+        panelVideo.preload = 'none';
+        panelVideo.hidden = true;
+        // Not every small thumbnail has a large version behind it: a
+        // library whose _img_ previews were never generated answers the
+        // preview route with a 404. An empty framed box floating beside
+        // the cursor is worse than no panel, so a failed load takes the
+        // panel away - and drops the src, or the src check below would
+        // skip the retry and show that empty box on the next hover. Both
+        // elements, for the same reason: a video that will not decode
+        // must not frame a black rectangle. ...unless the thumbnail says
+        // what to say instead: a pre-check picture the server could not
+        // send blinked a frame and vanished, which read as a broken page.
+        // Those say so in the panel, and have the page ask whether the
+        // pre-check behind it is gone.
+        //
+        // What it says is the SERVER's reason, asked of the same URL: an
+        // <img> that fails is told nothing, and "press Pre-check" is the
+        // right advice for a pre-check the server lost and the wrong one
+        // for a file that is there but cannot be drawn - such as a `.jpg`
+        // that is an MP4. The thumbnail's own text shows until the reason
+        // arrives.
+        panelImage.addEventListener('error', function () {
+          var failedUrl = panelImage.getAttribute('src');
+          panelImage.removeAttribute('src');
+          var frame = panelFrame;
+          var missing = frame && frame.getAttribute('data-preview-missing');
+          if (missing && !hoverPanel.hidden) {
+            panelImage.hidden = true;
+            panelNote.textContent = missing;
+            panelNote.hidden = false;
+            explainMissing(frame, failedUrl);
+            checkPrecheck();
+            return;
+          }
+          hidePreview();
+        });
+        panelVideo.addEventListener('error', function () {
+          panelVideo.removeAttribute('src');
+          hidePreview();
+        });
+        panelNote = document.createElement('p');
+        panelNote.className = 'hover-preview-note';
+        panelNote.hidden = true;
+        hoverPanel.appendChild(panelImage);
+        hoverPanel.appendChild(panelVideo);
+        hoverPanel.appendChild(panelNote);
+        document.body.appendChild(hoverPanel);
+      }
+      panelFrame = frame;
+      panelNote.hidden = true;
+      var image = hoverPanel.firstChild;
+      var url = frame.getAttribute('data-preview');
+      var videoUrl = frame.getAttribute('data-preview-video');
+      // One of the two is shown, never both. A thumbnail that declares a
+      // video is a pack whose cover IS that video; the poster it renders
+      // to is what the card already shows, so the panel would be
+      // repeating it.
+      image.hidden = !!videoUrl;
+      panelVideo.hidden = !videoUrl;
+      if (videoUrl) {
+        if (panelVideo.getAttribute('src') !== videoUrl) { panelVideo.setAttribute('src', videoUrl); }
+        // Play explicitly rather than trusting autoplay: the element is
+        // reused, so the second time round it is a paused video with a
+        // src already set and no load event to trigger anything.
+        var started = panelVideo.play();
+        if (started && started.catch) { started.catch(function () {}); }
+      } else if (image.getAttribute('src') !== url) {
+        image.setAttribute('src', url);
+      }
+      placePreview(frame);
+      hoverPanel.hidden = false;
+    }
+
+    // Anchored to the thumbnail and flipped when it would run off the
+    // right edge, then clamped so a tall image never starts above the
+    // viewport. position: fixed, so these are viewport coordinates.
+    function placePreview(frame) {
+      var box = frame.getBoundingClientRect();
+      var width = Math.min(520, window.innerWidth - 24);
+      var left = box.right + 12;
+      if (left + width > window.innerWidth - 12) { left = Math.max(12, box.left - width - 12); }
+      hoverPanel.style.width = width + 'px';
+      hoverPanel.style.left = left + 'px';
+      hoverPanel.style.top = Math.max(12, Math.min(box.top, window.innerHeight - width - 12)) + 'px';
+    }
+
+    document.addEventListener('pointerover', function (evt) {
+      if (evt.pointerType !== 'mouse') { return; }
+      var frame = evt.target.closest ? evt.target.closest('[data-preview]') : null;
+      if (!frame) { return; }
+      hidePreview();
+      hoverFrame = frame;
+      hoverTimer = setTimeout(function () {
+        hoverTimer = null;
+        hoverFrame = null;
+        if (frame.isConnected) { showPreview(frame); }
+      }, HOVER_DELAY_MS);
+    });
+    document.addEventListener('pointerout', function (evt) {
+      if (evt.target.closest && evt.target.closest('[data-preview]')) { hidePreview(); }
+    });
+    // A swap can remove the very thumbnail being hovered, and scrolling
+    // moves the anchor the panel was positioned against - which a long
+    // model list makes routine rather than rare.
+    //
+    // Only a swap of what holds the thumbnail, though: the top bar asks
+    // for itself every 3 seconds on every page while a job runs, and
+    // closing on every swap anywhere took the picture away a moment
+    // after it opened, for as long as the Models backfill ran. Asked of
+    // the shown thumbnail and of the one a dwell waits on; a swap with
+    // no target to ask closes, as every swap did.
+    function swapTakes(evt, el) {
+      if (!el) { return false; }
+      var target = evt.detail && evt.detail.target;
+      return !target || target.contains(el);
+    }
+    function hideIfSwapped(evt) {
+      var shown = hoverPanel && !hoverPanel.hidden ? panelFrame : null;
+      if (swapTakes(evt, shown) || swapTakes(evt, hoverFrame)) { hidePreview(); }
+    }
+    document.addEventListener('htmx:beforeSwap', hideIfSwapped);
+    document.addEventListener('htmx:oobBeforeSwap', hideIfSwapped);
+    // A swap elsewhere can still move the thumbnail (a line added above
+    // it), so the panel follows it; one whose thumbnail went regardless
+    // closes.
+    document.addEventListener('htmx:afterSettle', function () {
+      if (!hoverPanel || hoverPanel.hidden || !panelFrame) { return; }
+      if (panelFrame.isConnected) { placePreview(panelFrame); } else { hidePreview(); }
+    });
+    window.addEventListener('scroll', hidePreview, { passive: true });
+
+    // The pre-check's Notes column: a marker that shows its own text
+    // (report/render.py's _notes_cell). It shows as the Cover column's
+    // picture does: the pointer rests on the cell, and the note is there
+    // until it leaves. Two things differ, because a note is read rather
+    // than glanced at:
+    //
+    //   * it keeps pointer events, where .hover-preview switches them
+    //     off, so the text in it can be selected and copied. The panel
+    //     is inside its cell, so a pointer on it has not left the cell,
+    //     and one on its way there has NOTE_LEAVE_MS to cross the gap;
+    //   * a press on the marker or inside the panel keeps it open until
+    //     it is dismissed, by the marker again, a click elsewhere or
+    //     Escape. The marker is a real <button>, so a note is reached
+    //     without a pointer too; the cover panel degrades to nothing on
+    //     a touch device and that is fine - the thumbnail is already on
+    //     the row; a note has no such fallback.
+    //
+    // The element shown is the one already sitting beside the button, so
+    // nothing is cloned, nothing is fetched, and a report the server has
+    // since replaced cannot leave a note unopenable.
+    var openNote = null;
+    var NOTE_LEAVE_MS = 300;
+    // The cell a pointer rests on, its note not shown yet; and the note
+    // it has left, not closed yet.
+    var noteDwell = null;
+    var noteLeaving = null;
+
+    function placeNote(body, button) {
+      var box = button.getBoundingClientRect();
+      // Wide enough for the 147-character worst case measured on the
+      // real download folder, and never wider than the window.
+      var width = Math.min(420, window.innerWidth - 24);
+      var left = box.right + 8;
+      if (left + width > window.innerWidth - 12) { left = Math.max(12, box.left - width - 8); }
+      body.style.width = width + 'px';
+      body.style.left = left + 'px';
+      // Below the marker by default, flipped above when that would run
+      // off the bottom - measured after the width is set, since the
+      // width is what decides how many lines the text takes.
+      var top = box.bottom + 6;
+      if (top + body.offsetHeight > window.innerHeight - 12) {
+        top = Math.max(12, box.top - body.offsetHeight - 6);
+      }
+      body.style.top = top + 'px';
+    }
+
+    function closeNote(focusBack) {
+      clearTimeout(noteLeaving);
+      if (!openNote) { return; }
+      var button = openNote.button;
+      openNote.body.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+      openNote = null;
+      if (focusBack) { button.focus(); }
+    }
+
+    function showNote(button, kept) {
+      clearTimeout(noteDwell);
+      closeNote(false);
+      var body = button.nextElementSibling;
+      if (!body || !body.classList.contains('note-body')) { return; }
+      body.hidden = false;
+      button.setAttribute('aria-expanded', 'true');
+      openNote = { button: button, body: body, kept: kept };
+      placeNote(body, button);
+    }
+
+    // The marker of the Notes cell the pointer has just come into or
+    // gone out of; null for a move inside the cell, its panel included.
+    function noteCrossed(evt) {
+      if (evt.pointerType !== 'mouse' || !evt.target.closest) { return null; }
+      var cell = evt.target.closest('.notes-col');
+      if (!cell || cell.contains(evt.relatedTarget)) { return null; }
+      return cell.querySelector('.note-link');
+    }
+    document.addEventListener('pointerover', function (evt) {
+      var button = noteCrossed(evt);
+      if (!button) { return; }
+      clearTimeout(noteDwell);
+      if (openNote && openNote.button === button) { clearTimeout(noteLeaving); return; }
+      noteDwell = setTimeout(function () {
+        if (button.isConnected) { showNote(button, false); }
+      }, HOVER_DELAY_MS);
+    });
+    document.addEventListener('pointerout', function (evt) {
+      var button = noteCrossed(evt);
+      if (!button) { return; }
+      clearTimeout(noteDwell);
+      if (!openNote || openNote.button !== button || openNote.kept) { return; }
+      clearTimeout(noteLeaving);
+      noteLeaving = setTimeout(function () { closeNote(false); }, NOTE_LEAVE_MS);
+    });
+    // A press in the panel is somebody selecting its text, which a
+    // pointer dragged out of it must not take away - nor its release out
+    // there, which the browser calls a click on what holds them both.
+    var notePressed = false;
+    document.addEventListener('pointerdown', function (evt) {
+      notePressed = !!openNote && openNote.body.contains(evt.target);
+      if (notePressed) { openNote.kept = true; }
+    });
+
+    document.addEventListener('click', function (evt) {
+      var button = evt.target.closest ? evt.target.closest('.note-link') : null;
+      var selecting = notePressed;
+      notePressed = false;
+      if (!button) {
+        // A click anywhere else dismisses - except one pressed inside the
+        // open panel, where it is somebody selecting the text.
+        if (openNote && !selecting) { closeNote(false); }
+        return;
+      }
+      // A click keeps a note the pointer has shown; a second closes it.
+      if (openNote && openNote.button === button && openNote.kept) { closeNote(false); return; }
+      showNote(button, true);
+    });
+
+    document.addEventListener('keydown', function (evt) {
+      // Not when a modal is up: Escape belongs to whatever is on top,
+      // and omnichestOpenModal's own handler is the one that should see it.
+      if (evt.key === 'Escape' && openNote && !document.querySelector('.modal')) {
+        // The focus goes back to a marker that was pressed; one only
+        // pointed at leaves it where it is, perhaps in a name box.
+        closeNote(openNote.kept);
+      }
+    });
+
+    // The panel is position: fixed against an anchor that moves, and the
+    // report table scrolls horizontally inside .table-scroll as well as
+    // with the page - so it is re-placed rather than dismissed. Closing
+    // instead, which is what the hover panel does, would take away
+    // something a reader is reading; a scroll that takes its cell from
+    // under the pointer closes it as any leaving does.
+    function replaceNote() {
+      if (openNote) { placeNote(openNote.body, openNote.button); }
+    }
+    window.addEventListener('scroll', replaceNote, { passive: true, capture: true });
+    window.addEventListener('resize', replaceNote);
+    // A swap can remove the very row the panel is anchored to - a swap of
+    // that row or what holds it, not of the top bar's 3-second refresh,
+    // which closed a note while it was read.
+    function closeNoteIfSwapped(evt) {
+      if (openNote && swapTakes(evt, openNote.button)) { closeNote(false); }
+    }
+    document.addEventListener('htmx:beforeSwap', closeNoteIfSwapped);
+    document.addEventListener('htmx:oobBeforeSwap', closeNoteIfSwapped);
+    document.addEventListener('htmx:afterSettle', function () {
+      if (!openNote) { return; }
+      if (openNote.button.isConnected) { replaceNote(); } else { closeNote(false); }
+    });
+
+    // A (?) in a table's scroll box: the Packs and Pack sets headings',
+    // and an Unrecognized item's in its row. Shown by the stylesheet, as
+    // every (?) is, but fixed to the window, since the box clips what is
+    // placed absolutely inside it - so placed here, under its mark, or
+    // over it when the window has no room below. The Pack sets heading's
+    // usually has none, being on the page's last section. Placed again
+    // when the page or the box scrolls under an open one.
+    function placeHelp(help) {
+      var mark = help.querySelector('.help-mark');
+      var text = help.querySelector('.help-text');
+      if (!mark || !text || !text.offsetHeight) { return; }
+      var box = mark.getBoundingClientRect();
+      var left = Math.max(12, Math.min(box.left, window.innerWidth - 12 - text.offsetWidth));
+      var top = box.bottom + 6;
+      var above = top + text.offsetHeight > window.innerHeight - 12 && box.top - text.offsetHeight - 6 >= 12;
+      if (above) { top = box.top - text.offsetHeight - 6; }
+      help.classList.toggle('is-above', above);
+      text.style.left = left + 'px';
+      text.style.top = top + 'px';
+    }
+    function placeHelpAt(evt) {
+      var help = evt.target.closest ? evt.target.closest('.table-scroll .help') : null;
+      if (help) { placeHelp(help); }
+    }
+    document.addEventListener('mouseover', placeHelpAt);
+    document.addEventListener('focusin', placeHelpAt);
+    window.addEventListener('scroll', function () {
+      document.querySelectorAll('.table-scroll .help').forEach(placeHelp);
+    }, { passive: true, capture: true });
+
+    // The progress control's panel: an admin's, opened and closed by the
+    // bar's button, closed by a click outside it or Escape, as the theme
+    // menu is. Drawn when it opens and every 3 seconds while it stays open;
+    // the bar's own poll swaps the bar, never the panel, and the bar is told
+    // again that the panel is open.
+    var activityTimer = null;
+    // A refused press's sentence, at the panel's top. The server gives
+    // it once, in the answer to the press, and the redraws every 3
+    // seconds do not carry it: it is kept here and put back into each,
+    // until the next press answers or the panel closes. The markup, as
+    // the server drew it, or null.
+    var panelSaid = null;
+
+    function activityPanel() { return document.getElementById('activity-panel'); }
+
+    function drawActivityPanel() {
+      var panel = activityPanel();
+      if (panel && !panel.hidden) {
+        htmx.ajax('GET', '/activity/panel', { target: '#activity-panel', swap: 'innerHTML' });
+      }
+    }
+
+    // A redraw replaces only what changed: every element that polls, which
+    // webui/polling.py marks data-redraw="changed", and the progress
+    // control's panel. Each answer is compared with the element's copy as
+    // the server drew it (the page's own has its dates rewritten), element
+    // by element, and only an element whose own markup changed - its
+    // attributes, its text, how many elements it holds - is replaced, so
+    // text selected anywhere else stays selected: swapped whole, the panel
+    // threw a selection away at every 3-second redraw, the same text or
+    // not. An answer with more or fewer sections is swapped whole, and so
+    // is one whose element's own markup changed - the poll ending, say -
+    // as htmx must see the new attributes.
+    function answerOf(html) {
+      var template = document.createElement('template');
+      template.innerHTML = html;
+      return template.content;
+    }
+
+    // htmx's own classes, on an element while it asks or is swapped in,
+    // are not the server's, and are left out of every comparison: the
+    // element asking carries htmx-request until its answer is in.
+    var HTMX_CLASSES = [htmx.config.requestClass, htmx.config.addedClass,
+                        htmx.config.settlingClass, htmx.config.swappingClass];
+
+    function ownMarkup(el) {
+      var copy = el.cloneNode(true);
+      Array.prototype.slice.call(copy.children).forEach(function (child) {
+        child.replaceWith(document.createElement(child.tagName));
+      });
+      HTMX_CLASSES.forEach(function (name) { copy.classList.remove(name); });
+      if (copy.getAttribute('class') === '') { copy.removeAttribute('class'); }
+      return copy.outerHTML;
+    }
+
+    function childrenOf(el) { return Array.prototype.slice.call(el.children); }
+
+    // A job's log whose lines changed: its text is changed in place, never
+    // the element, so text selected in it stays selected, and it follows
+    // its end only when it was at its end. The server keeps a job's last
+    // 500 lines, so lines leave the top as others come at the bottom: the
+    // old lines still there are found at the start of the answer's, those
+    // before them are taken off, and what follows them is put after them -
+    // the line being written replaced, the new ones added. A reader
+    // scrolled up keeps the same lines in view. False, changing nothing,
+    // for anything else.
+    function grownLog(shown, before, after) {
+      if (!shown.matches('.pipeline-log') || !after.matches('.pipeline-log')) { return false; }
+      if (shown.children.length || after.children.length) { return false; }
+      if (before.cloneNode(false).outerHTML !== after.cloneNode(false).outerHTML) { return false; }
+      var text = after.textContent;
+      var atEnd = shown.scrollTop + shown.clientHeight >= shown.scrollHeight - 2;
+      var node = shown.firstChild;
+      if (!node || node.nodeType !== Node.TEXT_NODE || shown.childNodes.length !== 1) {
+        shown.textContent = text;
+        if (atEnd) { shown.scrollTop = shown.scrollHeight; }
+        return true;
+      }
+      // Each split ends with what follows the last line end: the line
+      // being written, or nothing. The line end is written without a
+      // backslash, which no page holds (test_folder_compaction).
+      var end = String.fromCharCode(10);
+      var old = node.data.split(end), now = text.split(end);
+      var oldDone = old.length - 1, nowDone = now.length - 1;
+      var from = 0;
+      for (; from < oldDone; from++) {
+        var kept = oldDone - from;
+        if (kept > nowDone) { continue; }
+        var same = 0;
+        while (same < kept && old[from + same] === now[same]) { same++; }
+        if (same === kept) { break; }
+      }
+      var dropped = 0, keptLength = 0, k;
+      for (k = 0; k < from; k++) { dropped += old[k].length + 1; }
+      for (k = from; k < oldDone; k++) { keptLength += old[k].length + 1; }
+      var top = shown.scrollTop, shift = 0;
+      if (dropped) {
+        var height = shown.scrollHeight;
+        node.deleteData(0, dropped);
+        shift = height - shown.scrollHeight;
+      }
+      var rest = now.slice(oldDone - from).join(end);
+      if (node.data.slice(keptLength) !== rest) { node.replaceData(keptLength, node.length - keptLength, rest); }
+      if (atEnd) { shown.scrollTop = shown.scrollHeight; }
+      else { shown.scrollTop = Math.max(0, top - shift); }
+      return true;
+    }
+
+    // `shown` is on the page; `before` and `after` are the same place in
+    // its copy and in the answer. False, with nothing changed, when the
+    // three do not hold as many elements.
+    function redrawChanged(shown, before, after) {
+      var here = childrenOf(shown), last = childrenOf(before), next = childrenOf(after);
+      if (here.length !== next.length || last.length !== next.length) { return false; }
+      next.forEach(function (el, i) {
+        if (last[i].outerHTML === el.outerHTML) { return; }
+        if (last[i].tagName === el.tagName && here[i].tagName === el.tagName &&
+            ownMarkup(last[i]) === ownMarkup(el) && redrawChanged(here[i], last[i], el)) { return; }
+        if (grownLog(here[i], last[i], el)) { return; }
+        var fresh = el.cloneNode(true);
+        here[i].replaceWith(fresh);
+        htmx.process(fresh);
+        drawn(fresh);
+      });
+      return true;
+    }
+
+    // Each marked element's copy as the server drew it, by id, for as long
+    // as it polls: taken from the page when it loads, before its dates are
+    // written, and from every answer to the element itself, redrawn or
+    // swapped whole, for it and every marked element in it - so it is
+    // always a copy of what the page shows. Kept as the last answer of the
+    // element's own request, it was missing for the first answer, which
+    // then never changed the element's own attributes (a poll that ended
+    // at once went on), and it went stale when what held the element was
+    // drawn again, which hid the element's next answer where the two
+    // agreed: drawn any other way - inside what holds it, out of band - an
+    // element loses its copy, and its next answer is compared with the
+    // page. Never from the page after a swap: htmx keeps the old element's
+    // class and style on the new one until it settles, ~20 ms later. One
+    // that does not poll keeps none either: a finished job's panel can
+    // hold a whole pre-check, and a copy of 2,000 rows took 84 ms at every
+    // load of the page.
+    var served = {};
+    // The ids the answer being swapped gave copies to.
+    var answered = [];
+
+    function markedIn(root) {
+      var marked = Array.prototype.slice.call(root.querySelectorAll('[data-redraw="changed"][id]'));
+      if (root.matches && root.matches('[data-redraw="changed"][id]')) { marked.unshift(root); }
+      return marked;
+    }
+
+    function remember(root) {
+      answered = [];
+      markedIn(root).forEach(function (el) {
+        if (el.hasAttribute('hx-trigger')) { served[el.id] = el.cloneNode(true); answered.push(el.id); }
+        else { delete served[el.id]; }
+      });
+    }
+
+    function forget(root) {
+      markedIn(root).forEach(function (el) {
+        if (answered.indexOf(el.id) < 0) { delete served[el.id]; }
+      });
+    }
+
+    document.addEventListener('htmx:beforeSwap', function (evt) {
+      var target = evt.detail.target;
+      answered = [];
+      if (!target || !target.id || !evt.detail.shouldSwap) { return; }
+      var inner = target === activityPanel();
+      if (!inner && target.getAttribute('data-redraw') !== 'changed') { return; }
+      var answer = answerOf(evt.detail.serverResponse);
+      if (inner) {
+        var said = answer.querySelector('.activity-busy');
+        var verb = evt.detail.requestConfig && evt.detail.requestConfig.verb;
+        if (verb && verb !== 'get') {
+          panelSaid = said ? said.outerHTML : null;
+        } else if (panelSaid && !said) {
+          evt.detail.serverResponse = panelSaid + evt.detail.serverResponse;
+          answer = answerOf(evt.detail.serverResponse);
+        }
+      }
+      // The answer's element is the one with the element's id: a whole
+      // page, as a step's own look gets after its redirect, holds it among
+      // the rest. An element without a copy is compared with the page.
+      var root = inner ? answer : answer.getElementById(target.id);
+      // htmx places parts out of band in its own swap, so an answer that
+      // carries any is swapped whole.
+      if (answer.querySelector('[hx-swap-oob]')) {
+        if (root && !inner) { remember(root); }
+        return;
+      }
+      var copy = served[target.id] || target;
+      var same = !!root && (inner || ownMarkup(copy) === ownMarkup(root));
+      if (same && redrawChanged(target, copy, root)) {
+        evt.detail.shouldSwap = false;
+        if (!inner) { remember(root); }
+        // htmx settles nothing it did not swap; what follows a swap and
+        // must follow a redraw too listens for this.
+        target.dispatchEvent(new CustomEvent('omnichest:redrawn', { bubbles: true }));
+      } else if (root && !inner) {
+        remember(root);
+      }
+      if (inner) { served[target.id] = root; }
+    });
+
+    // What cannot be pressed while a category is renamed or joined with
+    // another, and the buttons that do those two while anything reads or
+    // changes a library: greyed out, the reason
+    // under the pointer (webui/greyed.py). The top bar carries the reason
+    // and what it greys out, so this follows each of its redraws, and
+    // whatever else is drawn while it carries them. A control the server
+    // drew greyed, or one nothing is ticked for, keeps its own reason;
+    // the box being typed in is left alone, and the server refuses it.
+    function ungrey(el) {
+      var title = el.getAttribute('data-greyed');
+      if (title) { el.title = title; } else { el.removeAttribute('title'); }
+      el.removeAttribute('data-greyed');
+      if (el.tagName === 'A') { el.removeAttribute('aria-disabled'); } else { el.disabled = false; }
+    }
+    function greyOut() {
+      var bar = document.getElementById('activity');
+      var why = new Map();
+      function because(reason, list) {
+        if (reason) { document.querySelectorAll(list).forEach(function (el) { why.set(el, reason); }); }
+      }
+      if (bar) {
+        because(bar.getAttribute('data-held'), bar.getAttribute('data-held-for'));
+        because(bar.getAttribute('data-in-use'), '[data-needs-alone]');
+      }
+      document.querySelectorAll('[data-greyed]').forEach(function (el) { if (!why.has(el)) { ungrey(el); } });
+      why.forEach(function (reason, el) {
+        if (!el.hasAttribute('data-greyed')) {
+          if (el.disabled || el.getAttribute('aria-disabled') === 'true') { return; }
+          if (el === document.activeElement && el.tagName === 'INPUT') { return; }
+          el.setAttribute('data-greyed', el.getAttribute('title') || '');
+          if (el.tagName === 'A') { el.setAttribute('aria-disabled', 'true'); } else { el.disabled = true; }
+        }
+        el.title = reason;
+      });
+    }
+    window.addEventListener('click', function (evt) {
+      var link = evt.target.closest ? evt.target.closest('a[data-greyed]') : null;
+      if (link) { evt.preventDefault(); evt.stopImmediatePropagation(); }
+    }, true);
+    document.addEventListener('DOMContentLoaded', greyOut);
+    document.addEventListener('htmx:afterSettle', greyOut);
+    document.addEventListener('omnichest:redrawn', greyOut);
+
+    function markActivityButton() {
+      var panel = activityPanel();
+      var button = document.querySelector('button.activity-button');
+      if (panel && button) { button.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true'); }
+    }
+
+    function openActivity(open, focusBack) {
+      var panel = activityPanel();
+      if (!panel) { return; }
+      panel.hidden = !open;
+      panelSaid = null;
+      markActivityButton();
+      clearInterval(activityTimer);
+      activityTimer = null;
+      if (open) {
+        drawActivityPanel();
+        activityTimer = setInterval(drawActivityPanel, 3000);
+      } else if (focusBack) {
+        var button = document.querySelector('button.activity-button');
+        if (button) { button.focus(); }
+      }
+    }
+
+    document.addEventListener('click', function (evt) {
+      var panel = activityPanel();
+      if (!panel) { return; }
+      if (evt.target.closest && evt.target.closest('button.activity-button')) {
+        openActivity(panel.hidden, false);
+        return;
+      }
+      if (!panel.hidden && !(evt.target.closest && evt.target.closest('#activity-panel'))) { openActivity(false, false); }
+    });
+
+    document.addEventListener('keydown', function (evt) {
+      var panel = activityPanel();
+      if (evt.key === 'Escape' && panel && !panel.hidden && !document.querySelector('.modal')) { openActivity(false, true); }
+    });
+
+    // After a redraw too: the bar's button drawn again by one, a task starting
+    // while the panel is open, says the panel is closed until it is told
+    // otherwise.
+    document.addEventListener('htmx:afterSettle', markActivityButton);
+    document.addEventListener('omnichest:redrawn', markActivityButton);
+
+    // The top bar's theme menu: the ◐ button opens the three as a list,
+    // the one in use ticked. A choice is saved at once, and only once
+    // the server has kept it does the page change - a save that fails
+    // leaves the page as it was. The bar is never swapped by htmx, so
+    // the menu is the same element for the life of the page.
+    function themeMenu() { return document.querySelector('.theme-menu'); }
+
+    function closeThemeMenu(focusBack) {
+      var menu = themeMenu();
+      if (!menu || menu.hidden) { return; }
+      menu.hidden = true;
+      var button = document.querySelector('.theme-button');
+      button.setAttribute('aria-expanded', 'false');
+      if (focusBack) { button.focus(); }
+    }
+
+    document.addEventListener('click', function (evt) {
+      var menu = themeMenu();
+      if (!menu) { return; }
+      var button = evt.target.closest ? evt.target.closest('.theme-button') : null;
+      if (button) {
+        var opening = menu.hidden;
+        menu.hidden = !opening;
+        button.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        if (opening) {
+          var chosen = menu.querySelector('[aria-checked="true"]') || menu.querySelector('.theme-choice');
+          chosen.focus();
+        }
+        return;
+      }
+      if (!menu.hidden && !(evt.target.closest && evt.target.closest('.theme-menu'))) { closeThemeMenu(false); }
+    });
+
+    document.addEventListener('keydown', function (evt) {
+      if (evt.key === 'Escape' && !document.querySelector('.modal')) { closeThemeMenu(true); }
+    });
+
+    // The top bar's menu is a <details>, which opens and closes by
+    // itself; this closes it as the theme menu closes, on a click
+    // outside it - the theme's button among them, so one of the two is
+    // open at a time - and on Escape, focus going back to its button.
+    function siteMenu() { return document.querySelector('.site-menu'); }
+
+    document.addEventListener('click', function (evt) {
+      var menu = siteMenu();
+      if (menu && menu.open && !(evt.target.closest && evt.target.closest('.site-menu'))) { menu.open = false; }
+    });
+
+    document.addEventListener('keydown', function (evt) {
+      var menu = siteMenu();
+      if (evt.key !== 'Escape' || !menu || !menu.open || document.querySelector('.modal')) { return; }
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    });
+
+    document.addEventListener('submit', function (evt) {
+      var form = evt.target;
+      if (!form.classList || !form.classList.contains('theme-menu')) { return; }
+      evt.preventDefault();
+      var choice = evt.submitter;
+      if (!choice) { return; }
+      var data = new FormData(form, choice);
+      // A date format posts to its own address.
+      var dates = choice.name === 'date_format';
+      var address = choice.getAttribute('formaction') || form.action;
+      fetch(address, { method: 'POST', body: data, credentials: 'same-origin' }).then(function (response) {
+        if (!response.ok) { return; }
+        form.querySelectorAll(dates ? '.date-choice' : '.theme-choice').forEach(function (other) {
+          other.setAttribute('aria-checked', other === choice ? 'true' : 'false');
+        });
+        if (dates) {
+          document.documentElement.setAttribute('data-date-format', choice.value);
+          localizeTimes(document);
+        } else {
+          document.documentElement.setAttribute('data-theme', choice.value);
+          document.querySelector('.theme-button').title = 'Theme: ' + choice.textContent.trim();
+        }
+        closeThemeMenu(true);
+      }).catch(function () {});
+    });
+
+    // One floating modal, shared by the large-thumbnail preview here and
+    // the 3D preview in viewer.js (openModal calls this): both open over
+    // the list a reader is scanning rather than a page they must back out
+    // of. One at a time; the close button, the backdrop and Escape all
+    // dismiss it, and focus returns to whatever opened it. `build(body)`
+    // fills the body and may return a cleanup run on close; `closeLabel`
+    // is what a screen reader calls the close button.
+    window.omnichestOpenModal = function (options) {
+      if (document.querySelector('.modal')) { return null; }  // one at a time
+      var opener = document.activeElement;
+      var overlay = document.createElement('div');
+      overlay.className = 'modal';
+      var backdrop = document.createElement('div');
+      backdrop.className = 'modal-backdrop';
+      var panel = document.createElement('div');
+      panel.className = 'modal-panel';
+      panel.setAttribute('role', 'dialog');
+      panel.setAttribute('aria-modal', 'true');
+      panel.setAttribute('aria-label', options.title || 'Preview');
+      var head = document.createElement('div');
+      head.className = 'modal-head';
+      var title = document.createElement('span');
+      title.className = 'modal-title';
+      title.textContent = options.title || '';
+      var close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'modal-close';
+      close.setAttribute('aria-label', options.closeLabel || 'Close preview');
+      close.innerHTML = '&times;';
+      head.appendChild(title);
+      head.appendChild(close);
+      var body = document.createElement('div');
+      body.className = 'modal-body';
+      panel.appendChild(head);
+      panel.appendChild(body);
+      overlay.appendChild(backdrop);
+      overlay.appendChild(panel);
+      document.body.appendChild(overlay);
+
+      var cleanup = typeof options.build === 'function' ? options.build(body) : null;
+      var closed = false;
+      function dismiss() {
+        if (closed) { return; }
+        closed = true;
+        document.removeEventListener('keydown', onKey);
+        if (typeof cleanup === 'function') { try { cleanup(); } catch (e) { /* nothing to do */ } }
+        overlay.remove();
+        if (opener && typeof opener.focus === 'function') { opener.focus(); }
+      }
+      function onKey(evt) { if (evt.key === 'Escape') { dismiss(); } }
+      close.addEventListener('click', dismiss);
+      backdrop.addEventListener('click', dismiss);
+      document.addEventListener('keydown', onKey);
+      close.focus();
+      return { close: dismiss, body: body, title: title, panel: panel };
+    };
+
+    // A thumbnail marked data-image-modal opens its large picture in that
+    // modal instead of navigating to it (model rows, webui/templates/
+    // partials/model_row.html; the pack page's cover and its Maximize
+    // cover). The <a> keeps its href, so with JavaScript off the picture
+    // still opens on its own page.
+    //
+    // data-image-maximize makes the picture as large as the window holds,
+    // scaling a small one up - "Maximize" should never show less than the
+    // page already did, and the pack page stretches its picture to fill
+    // its column. Without it, a picture is shown at its own size, capped
+    // to the window.
+    document.addEventListener('click', function (evt) {
+      var link = evt.target.closest ? evt.target.closest('[data-image-modal]') : null;
+      if (!link) { return; }
+      evt.preventDefault();
+      var src = link.getAttribute('data-image-modal');
+      var small = link.querySelector('img');
+      var fallback = link.getAttribute('data-image-fallback') || (small ? small.src : null);
+      var maximize = link.hasAttribute('data-image-maximize');
+      window.omnichestOpenModal({
+        title: link.getAttribute('data-image-title') || '',
+        build: function (body) {
+          var image = document.createElement('img');
+          image.className = maximize ? 'modal-image is-maximized' : 'modal-image';
+          image.alt = link.getAttribute('data-image-title') || '';
+          // A model can have a small thumbnail but no full-size preview
+          // (its _img_ was never written), and a cover's original can have
+          // gone from disk since; fall back to the small copy rather than
+          // an empty box.
+          image.addEventListener('error', function () {
+            if (fallback && image.getAttribute('src') !== fallback) { image.src = fallback; }
+          });
+          image.src = src;
+          body.appendChild(image);
+          if (!maximize) { return null; }
+          function fit() {
+            if (!image.naturalWidth || !image.naturalHeight) { return; }
+            // The room the panel leaves: 94% of the window (its cap in
+            // style.css) less its padding and the title bar. Measured from
+            // those, never from the panel, whose height by now includes
+            // the picture itself - a 2000 px cover was sized to 1472 px
+            // in a 1000 px window that way.
+            var panel = body.parentElement;
+            var style = window.getComputedStyle(panel);
+            var head = panel.querySelector('.modal-head');
+            var headRoom = head.getBoundingClientRect().height + parseFloat(window.getComputedStyle(head).marginBottom);
+            var width = window.innerWidth * 0.94 - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            var height = window.innerHeight * 0.94 - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - headRoom;
+            var scale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
+            image.style.width = Math.floor(image.naturalWidth * scale) + 'px';
+            image.style.height = Math.floor(image.naturalHeight * scale) + 'px';
+          }
+          image.addEventListener('load', fit);
+          window.addEventListener('resize', fit);
+          return function () { window.removeEventListener('resize', fit); };
+        }
+      });
+    });
+
+    // An element marked data-fetch-modal opens the page it points at in
+    // that modal instead of navigating to it, titled with the attribute's
+    // value: a link - the pack page's confirmation for removing a pack -
+    // or a form's submit button, whose page is the form's GET - the action
+    // dock's confirmation for removing the ticked packs, and its Show, the
+    // list of what is ticked. (Neither removing button's name is written
+    // here: this script is in every page, and a viewer's pages are tested
+    // for carrying no such word.) The route answers an HX-Request with the
+    // page's body alone; in it, [data-modal-dismiss] is Cancel or Close
+    // and closes the modal, [data-modal-title] (if any) replaces the title
+    // - the server is what can count the packs - a selection scope joins
+    // the others, and a form submits as any form does. Nothing is taken
+    // from the element, so with JavaScript off, or if the fetch fails, it
+    // still reaches the page.
+    function openFetchModal(url, title) {
+      var modal = window.omnichestOpenModal({
+        title: title,
+        closeLabel: 'Close',
+        build: function (body) {
+          body.classList.add('modal-fetched');
+          body.textContent = 'Loading…';
+        }
+      });
+      if (!modal) { return; }
+      // Heard here and not on each [data-modal-dismiss], since a part of
+      // the pop-up can be drawn again (the Categories page's).
+      modal.body.addEventListener('click', function (evt) {
+        if (!evt.target.closest('[data-modal-dismiss]')) { return; }
+        evt.preventDefault();
+        modal.close();
+      });
+      // A form marked data-modal-form answers inside the pop-up rather
+      // than on a page of its own: the folder move's Continue and Back,
+      // its choice and then what will happen. The same request a plain
+      // submit makes, by fetch, with HX-Request so the route answers
+      // with the fragment; an answer that redirected is a page, and the
+      // browser goes there. If the fetch fails the form is submitted
+      // the plain way.
+      modal.body.addEventListener('submit', function (evt) {
+        var form = evt.target;
+        if (!form.hasAttribute || !form.hasAttribute('data-modal-form') || evt.defaultPrevented) { return; }
+        evt.preventDefault();
+        var data = new FormData(form, evt.submitter);
+        var method = (form.getAttribute('method') || 'get').toUpperCase();
+        var target = form.action;
+        var init = { method: method, headers: { 'HX-Request': 'true' }, credentials: 'same-origin' };
+        if (method === 'GET') {
+          data.delete('csrf_token');
+          target += (target.indexOf('?') === -1 ? '?' : '&') + new URLSearchParams(data).toString();
+        } else {
+          init.body = new URLSearchParams(data);
+        }
+        fetch(target, init)
+          .then(function (response) {
+            if (response.redirected) { window.location.href = response.url; return null; }
+            if (!response.ok) { throw new Error('HTTP ' + response.status); }
+            return response.text();
+          })
+          .then(function (html) { if (html !== null) { fillFetchModal(modal, html); } })
+          .catch(function () {
+            form.removeAttribute('data-modal-form');
+            form.submit();
+          });
+      });
+      fetch(url, { headers: { 'HX-Request': 'true' }, credentials: 'same-origin' })
+        .then(function (response) {
+          if (!response.ok) { throw new Error('HTTP ' + response.status); }
+          return response.text();
+        })
+        .then(function (html) { fillFetchModal(modal, html); })
+        .catch(function () {
+          modal.close();
+          window.location.href = url;
+        });
+    }
+
+    // What a fetched page does to the pop-up it lands in: its
+    // [data-modal-title] becomes the title, its times are written as everywhere else (they stay
+    // hidden until they are), and the selections it shows are brought
+    // in step.
+    function fillFetchModal(modal, html) {
+      modal.body.innerHTML = html;
+      localizeTimes(modal.body);
+      var heading = modal.body.querySelector('[data-modal-title]');
+      if (heading) {
+        modal.title.textContent = heading.textContent;
+        modal.panel.setAttribute('aria-label', heading.textContent);
+        heading.remove();
+      }
+      pointBackToList(modal.body);
+      // Show's list is a scope of its own: its count follows the
+      // stored selection, and the ids it was handed back as stale
+      // leave it now rather than at the next page load.
+      syncSelections();
+      // A pop-up that asks as it is typed in (the Categories page's
+      // Rename…) marks the part htmx listens to.
+      modal.body.querySelectorAll('[data-modal-live]').forEach(function (part) { htmx.process(part); });
+      modal.body.querySelectorAll('[autofocus]').forEach(function (box) { box.focus(); if (box.select) { box.select(); } });
+      enhanceColourPicks(modal.body);
+      greyOut();
+    }
+
+    // The colours pop-up's pick boxes: a select marked data-colour-pick is
+    // shown as a button and a list whose lines start with each filament's
+    // colour square, then the warning triangle where it is not recommended,
+    // its name, material and difference. The select stays in the form,
+    // hidden, and is what the form sends: choosing a line sets it and fires
+    // its change, which asks for the form again. The keys are a select's: Up
+    // and Down, Home and End, Page Up and Down, Enter or Space to choose, a
+    // letter to go to a name, and Escape, which closes the list and not the
+    // pop-up. Without the script the select is the box.
+    function colourSquare(colours) {
+      var square = document.createElement('span');
+      square.className = 'filament-swatch is-square';
+      var parts = (colours || '').split(' ').filter(Boolean);
+      if (!parts.length) {
+        square.classList.add('is-none');
+        return square;
+      }
+      parts.forEach(function (part) {
+        var pieces = part.split(':');
+        if (!/^[0-9A-Fa-f]{6}$/.test(pieces[0])) { return; }
+        var opacity = parseFloat(pieces[1]);
+        var piece = document.createElement('i');
+        piece.style.background = '#' + pieces[0];
+        if (!isNaN(opacity) && opacity < 1) {
+          piece.style.opacity = String(opacity);
+          square.classList.add('is-translucent');
+        }
+        square.appendChild(piece);
+      });
+      return square;
+    }
+    function colourPickLine(option) {
+      var line = document.createDocumentFragment();
+      if (!option || !option.value) {
+        var none = document.createElement('span');
+        none.className = 'colour-pick-name';
+        none.textContent = 'No pick';
+        line.appendChild(none);
+        return line;
+      }
+      line.appendChild(colourSquare(option.getAttribute('data-colours')));
+      var warn = document.createElement('span');
+      warn.className = 'colour-pick-warn';
+      if (option.hasAttribute('data-warn')) {
+        warn.textContent = '⚠';
+        warn.title = 'Not recommended';
+      }
+      line.appendChild(warn);
+      var parts = [
+        ['colour-pick-name', option.getAttribute('data-name')],
+        ['colour-pick-material', option.getAttribute('data-material')],
+        ['colour-pick-difference', option.getAttribute('data-difference')],
+        ['colour-pick-empty', option.hasAttribute('data-empty') ? 'empty' : '']
+      ];
+      parts.forEach(function (part) {
+        var span = document.createElement('span');
+        span.className = part[0];
+        span.textContent = part[1] || '';
+        line.appendChild(span);
+      });
+      return line;
+    }
+    function buildColourPick(select) {
+      select.setAttribute('data-enhanced', '');
+      var listId = select.id + '-list';
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.id = select.id + '-box';
+      button.className = 'colour-pick-button';
+      button.setAttribute('role', 'combobox');
+      button.setAttribute('aria-haspopup', 'listbox');
+      button.setAttribute('aria-expanded', 'false');
+      button.setAttribute('aria-controls', listId);
+      button.setAttribute('aria-label', select.getAttribute('aria-label') || 'Your pick');
+      var list = document.createElement('ul');
+      list.id = listId;
+      list.className = 'colour-pick-list';
+      list.setAttribute('role', 'listbox');
+      list.setAttribute('aria-label', select.getAttribute('aria-label') || 'Your pick');
+      list.hidden = true;
+      var lines = [];
+      function addOption(option) {
+        var item = document.createElement('li');
+        item.id = listId + '-' + lines.length;
+        item.className = 'colour-pick-option';
+        item.setAttribute('role', 'option');
+        item.setAttribute('data-value', option.value);
+        item.setAttribute('aria-selected', option.selected ? 'true' : 'false');
+        item.appendChild(colourPickLine(option));
+        list.appendChild(item);
+        lines.push(item);
+      }
+      Array.prototype.forEach.call(select.children, function (child) {
+        if (child.tagName === 'OPTGROUP') {
+          var heading = document.createElement('li');
+          heading.className = 'colour-pick-heading';
+          heading.setAttribute('role', 'presentation');
+          heading.textContent = child.label;
+          list.appendChild(heading);
+          Array.prototype.forEach.call(child.children, addOption);
+        } else {
+          addOption(child);
+        }
+      });
+      function show() {
+        button.replaceChildren(colourPickLine(select.options[select.selectedIndex]));
+      }
+      var active = -1;
+      var typed = '';
+      var typedAt = 0;
+      function selectedIndex() {
+        for (var i = 0; i < lines.length; i++) {
+          if (lines[i].getAttribute('data-value') === select.value) { return i; }
+        }
+        return 0;
+      }
+      function activate(index) {
+        if (!lines.length) { return; }
+        index = Math.max(0, Math.min(lines.length - 1, index));
+        if (active >= 0 && lines[active]) { lines[active].classList.remove('is-active'); }
+        active = index;
+        lines[active].classList.add('is-active');
+        button.setAttribute('aria-activedescendant', lines[active].id);
+        lines[active].scrollIntoView({ block: 'nearest' });
+      }
+      function place() {
+        var box = button.getBoundingClientRect();
+        var below = window.innerHeight - box.bottom - 12;
+        var above = box.top - 12;
+        var room = below >= 200 || below >= above ? below : above;
+        list.style.left = Math.max(8, Math.min(box.left, window.innerWidth - list.offsetWidth - 8)) + 'px';
+        list.style.minWidth = box.width + 'px';
+        list.style.maxHeight = Math.max(120, Math.min(352, room)) + 'px';
+        list.style.top = (room === below ? box.bottom + 2 : Math.max(8, box.top - 2 - list.offsetHeight)) + 'px';
+      }
+      function isOpen() { return !list.hidden; }
+      function open() {
+        if (isOpen()) { return; }
+        list.hidden = false;
+        button.setAttribute('aria-expanded', 'true');
+        place();
+        activate(selectedIndex());
+        document.addEventListener('mousedown', onOutside, true);
+        window.addEventListener('scroll', onScroll, true);
+        window.addEventListener('resize', close);
+      }
+      function close() {
+        if (!isOpen()) { return; }
+        list.hidden = true;
+        button.setAttribute('aria-expanded', 'false');
+        button.removeAttribute('aria-activedescendant');
+        document.removeEventListener('mousedown', onOutside, true);
+        window.removeEventListener('scroll', onScroll, true);
+        window.removeEventListener('resize', close);
+      }
+      function choose(index) {
+        var value = lines[index] ? lines[index].getAttribute('data-value') : select.value;
+        close();
+        if (value === select.value) { return; }
+        select.value = value;
+        lines.forEach(function (line) {
+          line.setAttribute('aria-selected', line.getAttribute('data-value') === value ? 'true' : 'false');
+        });
+        show();
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      function onOutside(evt) {
+        if (!list.contains(evt.target) && !button.contains(evt.target)) { close(); }
+      }
+      function onScroll(evt) {
+        if (evt.target !== list && !list.contains(evt.target)) { close(); }
+      }
+      button.addEventListener('click', function () { if (isOpen()) { close(); } else { open(); } });
+      button.addEventListener('keydown', function (evt) {
+        var key = evt.key;
+        if (!isOpen()) {
+          if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Enter' || key === ' ') {
+            evt.preventDefault();
+            open();
+          }
+          return;
+        }
+        if (key === 'Escape') {
+          // The list's, not the pop-up's, which listens on the document.
+          evt.preventDefault();
+          evt.stopPropagation();
+          close();
+          return;
+        }
+        if (key === 'Tab') { close(); return; }
+        var moves = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 };
+        if (key in moves) { evt.preventDefault(); activate(active + moves[key]); return; }
+        if (key === 'Home') { evt.preventDefault(); activate(0); return; }
+        if (key === 'End') { evt.preventDefault(); activate(lines.length - 1); return; }
+        if (key === 'Enter' || key === ' ') { evt.preventDefault(); choose(active); return; }
+        if (key.length === 1 && !evt.ctrlKey && !evt.metaKey && !evt.altKey) {
+          var now = Date.now();
+          typed = (now - typedAt < 700 ? typed : '') + key.toLowerCase();
+          typedAt = now;
+          for (var step = 0; step < lines.length; step++) {
+            var index = (active + (typed.length === 1 ? 1 : 0) + step) % lines.length;
+            var name = lines[index].querySelector('.colour-pick-name');
+            if (name && name.textContent.toLowerCase().indexOf(typed) === 0) { activate(index); break; }
+          }
+        }
+      });
+      list.addEventListener('mousedown', function (evt) { evt.preventDefault(); });
+      list.addEventListener('click', function (evt) {
+        var item = evt.target.closest('[role="option"]');
+        if (item) { choose(lines.indexOf(item)); button.focus(); }
+      });
+      list.addEventListener('mousemove', function (evt) {
+        var item = evt.target.closest('[role="option"]');
+        if (item && lines.indexOf(item) !== active) { activate(lines.indexOf(item)); }
+      });
+      show();
+      select.hidden = true;
+      select.insertAdjacentElement('afterend', button);
+      document.body.appendChild(list);
+      // The list hangs from the page's body, over the pop-up's scroll box:
+      // it goes when its box does, when the form is drawn again.
+      button.omnichestColourList = list;
+    }
+    function enhanceColourPicks(scope) {
+      document.querySelectorAll('.colour-pick-list').forEach(function (list) {
+        if (!document.querySelector('[aria-controls="' + list.id + '"]')) { list.remove(); }
+      });
+      (scope || document).querySelectorAll('select[data-colour-pick]:not([data-enhanced])').forEach(buildColourPick);
+    }
+    // A pick box keeps the focus through the form being drawn again, which
+    // a change of it asks for: htmx gives it back only to an element that
+    // is in what it puts in place, and the box is made after.
+    var colourPickFocus = '';
+    document.addEventListener('htmx:beforeRequest', function (evt) {
+      var focused = document.activeElement;
+      colourPickFocus = focused && focused.closest && focused.closest('.colour-matches') ? focused.id : '';
+    });
+    document.addEventListener('htmx:afterSettle', function () {
+      enhanceColourPicks(document);
+      if (colourPickFocus) {
+        var again = document.getElementById(colourPickFocus);
+        if (again && document.activeElement !== again) { again.focus(); }
+        colourPickFocus = '';
+      }
+    });
+    document.addEventListener('DOMContentLoaded', function () { enhanceColourPicks(document); });
+
+    document.addEventListener('click', function (evt) {
+      var link = evt.target.closest ? evt.target.closest('a[data-fetch-modal]') : null;
+      if (!link || evt.button !== 0 || evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.altKey) { return; }
+      evt.preventDefault();
+      openFetchModal(link.href, link.getAttribute('data-fetch-modal'));
+    });
+
+    // The button's half listens for the SUBMIT, and on window rather than
+    // document: a page's own submit listener on document runs first, as
+    // the event bubbles up to here - the pack list's, which points the
+    // dock's `back` at the list as it is now, is one this URL has to
+    // include. The URL is the GET the button would have made, less the
+    // CSRF token, which has no business in an address.
+    window.addEventListener('submit', function (evt) {
+      var button = evt.submitter;
+      if (!button || !button.hasAttribute('data-fetch-modal') || evt.defaultPrevented) { return; }
+      evt.preventDefault();
+      var data = new FormData(evt.target, button);
+      data.delete('csrf_token');
+      // A button with no address of its own says the page's, not the form's.
+      var address = button.hasAttribute('formaction') ? button.formAction : evt.target.action;
+      openFetchModal(address + '?' + new URLSearchParams(data).toString(),
+                       button.getAttribute('data-fetch-modal'));
+    });
+
+    // A button whose work is done in the request, and can take a while -
+    // Read again, a minute on a pack of 60,000 files - says so while the
+    // page waits, and cannot be pressed twice: data-pending-label. It is
+    // disabled after the browser has taken the form's values, which a
+    // button disabled at once would leave its own out of. Back to a page
+    // kept in the browser's cache gives the button back.
+    window.addEventListener('submit', function (evt) {
+      var button = evt.submitter;
+      if (!button || !button.hasAttribute('data-pending-label') || evt.defaultPrevented) { return; }
+      button.setAttribute('data-label', button.textContent);
+      button.textContent = button.getAttribute('data-pending-label');
+      setTimeout(function () { button.disabled = true; }, 0);
+    });
+    window.addEventListener('pageshow', function (evt) {
+      if (!evt.persisted) { return; }
+      document.querySelectorAll('[data-pending-label][data-label]').forEach(function (button) {
+        button.textContent = button.getAttribute('data-label');
+        button.disabled = false;
+      });
+    });
+
+    // The selections: the pack list's, behind the action dock, and each pack page's,
+    // behind its selection bar (partials/model_selection.html).
+    //
+    // The browser owns them, not the server, because they have to survive
+    // things the server never sees: a filter click swaps the list out
+    // from under the ticks, and the packs you picked before the filter
+    // are no longer on the page at all. sessionStorage rather than a
+    // variable, so a selection also survives a real navigation - the
+    // category picker redirects, and following a card and coming back
+    // should not throw away a selection someone spent a minute
+    // assembling. Per tab, and gone when the tab closes, which is the
+    // life of a selection.
+    //
+    // A SCOPE is an element marked data-selection="<storage key>". Inside
+    // it is one form[data-selection-form], and that form's checkbox `ids`
+    // are the scope's boxes - including every box joined to it with
+    // form= from elsewhere on the page, which is how the pack cards and
+    // the model rows reach it without sitting inside it. One key per
+    // scope: 'omnichest.selection' for the pack list, and 'omnichest.models.<pack id>'
+    // for each pack page, so a pack's ticks belong to that pack.
+    var PACK_SELECTION_KEY = 'omnichest.selection';
+
+    function readSelection(key) {
+      try { return new Set(JSON.parse(sessionStorage.getItem(key) || '[]')); }
+      catch (e) { return new Set(); }   // private mode, or a corrupt value
+    }
+
+    function writeSelection(key, ids) {
+      try {
+        // An empty selection leaves no key behind: there is one per pack
+        // page visited, and they would otherwise pile up for the tab's life.
+        if (ids.size) { sessionStorage.setItem(key, JSON.stringify(Array.from(ids))); }
+        else { sessionStorage.removeItem(key); }
+      }
+      catch (e) { /* the page still works, the selection just won't outlive it */ }
+    }
+
+    // Why a ticked pack cannot be renamed, moved or deleted: its library is
+    // read-only, not there, or set aside. Kept beside the selection under its
+    // own key, id -> sentence, because the pack that carries it can scroll or
+    // filter out of view while it stays ticked. Every sync refreshes it from
+    // the boxes on the page, so a library made writable again stops greying
+    // the dock at the next page.
+    function readRefusals(key) {
+      try { return JSON.parse(sessionStorage.getItem(key + '.refusals') || '{}'); }
+      catch (e) { return {}; }
+    }
+
+    function writeRefusals(key, refusals, ids) {
+      var kept = {};
+      ids.forEach(function (id) { if (refusals[id]) { kept[id] = refusals[id]; } });
+      try {
+        if (Object.keys(kept).length) { sessionStorage.setItem(key + '.refusals', JSON.stringify(kept)); }
+        else { sessionStorage.removeItem(key + '.refusals'); }
+      }
+      catch (e) { /* the server still refuses; only the greying is lost */ }
+      return kept;
+    }
+
+    function selectionForm(scope) {
+      return scope.querySelector('form[data-selection-form]');
+    }
+
+    function selectionBoxes(form) {
+      return Array.prototype.filter.call(form.elements, function (el) {
+        return el.type === 'checkbox' && el.name === 'ids';
+      });
+    }
+
+    // Re-tick what is on screen, and say how many there are in total -
+    // including the ones that are not, which is the number that matters
+    // when a button is pressed.
+    //
+    // Every tick that is NOT on screen rides in the form as a hidden
+    // field, kept in step here rather than added on submit, which is how
+    // this used to work: a request htmx makes never fires a submit, and
+    // the pack page's Open… is one. The visible boxes submit themselves -
+    // they are checked, and they carry form= - so the no-JS path (whatever
+    // is ticked here) works untouched.
+    //
+    // A scope with no form - the dock's Show, listing the selection in a
+    // pop-up (partials/selection_view.html) - has no boxes to tick, but
+    // keeps its count, and [data-selection-empty] / [data-selection-any]
+    // show only while the selection is empty / is not.
+    function syncScope(scope) {
+      scope.querySelectorAll('[data-greyed]').forEach(ungrey);
+      var form = selectionForm(scope);
+      var key = scope.getAttribute('data-selection');
+      var ids = readSelection(key);
+      if (form) { syncForm(form, ids); }
+      var refusals = readRefusals(key);
+      if (form) {
+        selectionBoxes(form).forEach(function (box) {
+          var refusal = box.getAttribute('data-write-refusal');
+          if (refusal) { refusals[box.value] = refusal; } else { delete refusals[box.value]; }
+        });
+      }
+      refusals = writeRefusals(key, refusals, ids);
+      var refused = null;
+      ids.forEach(function (id) { if (refused === null && refusals[id]) { refused = refusals[id]; } });
+      scope.querySelectorAll('[data-selection-count]').forEach(function (el) {
+        el.textContent = String(ids.size);
+      });
+      scope.querySelectorAll('[data-selection-min], [data-selection-max]').forEach(function (button) {
+        var min = Number(button.getAttribute('data-selection-min') || 0);
+        var max = Number(button.getAttribute('data-selection-max') || Infinity);
+        button.disabled = ids.size < min || ids.size > max;
+      });
+      // After the limits, so a refusal greys a button they would allow.
+      scope.querySelectorAll('[data-selection-writes]').forEach(function (button) {
+        if (refused !== null) { button.disabled = true; button.title = refused; }
+        else { button.removeAttribute('title'); }
+      });
+      scope.querySelectorAll('[data-selection-refusal]').forEach(function (note) {
+        note.textContent = refused || '';
+        note.hidden = refused === null;
+      });
+      // A button past its limit says why beside it, rather than only greying.
+      scope.querySelectorAll('[data-selection-over]').forEach(function (note) {
+        note.hidden = ids.size <= Number(note.getAttribute('data-selection-over'));
+      });
+      scope.querySelectorAll('[data-selection-empty]').forEach(function (el) { el.hidden = ids.size > 0; });
+      scope.querySelectorAll('[data-selection-any]').forEach(function (el) { el.hidden = ids.size === 0; });
+      greyOut();
+    }
+
+    function syncForm(form, ids) {
+      var onPage = new Set();
+      selectionBoxes(form).forEach(function (box) {
+        box.checked = ids.has(box.value);
+        onPage.add(box.value);
+      });
+      form.querySelectorAll('input[data-selection-extra]').forEach(function (el) { el.remove(); });
+      ids.forEach(function (id) {
+        if (onPage.has(id)) { return; }
+        var hidden = document.createElement('input');
+        hidden.type = 'hidden';
+        hidden.name = 'ids';
+        hidden.value = id;
+        hidden.setAttribute('data-selection-extra', '');
+        form.appendChild(hidden);
+      });
+    }
+
+    function syncSelections() {
+      dropStale();
+      document.querySelectorAll('[data-selection]').forEach(syncScope);
+    }
+
+    // Ids the server says are no model of this pack any more - deleted,
+    // or moved by a merge - arrive on whatever it drew for the selection
+    // (the Open menu), and leave the stored selection with it, so the
+    // count stops including them. The same for the packs the dock removed
+    // when it could not remove all it was given. Read once, then the
+    // mark is removed.
+    function dropStale() {
+      document.querySelectorAll('[data-selection-stale]').forEach(function (marked) {
+        var scope = marked.closest('[data-selection]');
+        if (scope) {
+          var key = scope.getAttribute('data-selection');
+          var ids = readSelection(key);
+          marked.getAttribute('data-selection-stale').split(' ').forEach(function (id) { ids.delete(id); });
+          writeSelection(key, ids);
+        }
+        marked.removeAttribute('data-selection-stale');
+      });
+    }
+
+    function scopeOf(box) {
+      if (box.type !== 'checkbox' || box.name !== 'ids' || !box.form) { return null; }
+      if (!box.form.hasAttribute('data-selection-form')) { return null; }
+      return box.form.closest('[data-selection]');
+    }
+
+    document.addEventListener('change', function (evt) {
+      var scope = scopeOf(evt.target);
+      if (!scope) { return; }
+      var key = scope.getAttribute('data-selection');
+      var ids = readSelection(key);
+      if (evt.target.checked) { ids.add(evt.target.value); } else { ids.delete(evt.target.value); }
+      writeSelection(key, ids);
+      syncScope(scope);
+    });
+
+    document.addEventListener('click', function (evt) {
+      var clear = evt.target.closest ? evt.target.closest('[data-selection-clear]') : null;
+      var scope = clear ? clear.closest('[data-selection]') : null;
+      if (!scope) { return; }
+      writeSelection(scope.getAttribute('data-selection'), new Set());
+      syncScope(scope);
+    });
+
+    // A row's x in Show's list takes that one pack out of the selection.
+    // Every scope is synced, not just this one: the dock's count and the
+    // card's box on the page under the pop-up are the same selection. The
+    // row goes, and focus moves to the next row's x - or the one before,
+    // or Close - so a keyboard is not dropped back at the top of the page.
+    document.addEventListener('click', function (evt) {
+      var remove = evt.target.closest ? evt.target.closest('[data-selection-remove]') : null;
+      var scope = remove ? remove.closest('[data-selection]') : null;
+      if (!scope) { return; }
+      var key = scope.getAttribute('data-selection');
+      var ids = readSelection(key);
+      ids.delete(remove.getAttribute('data-selection-remove'));
+      writeSelection(key, ids);
+      var row = remove.closest('tr') || remove;
+      var next = row.nextElementSibling || row.previousElementSibling;
+      var focus = next && next.querySelector('[data-selection-remove]');
+      row.remove();
+      syncSelections();
+      (focus || scope.querySelector('[data-modal-dismiss]') || document.body).focus();
+    });
+
+    // Cleared only once the SERVER says the action happened, never on
+    // submit: a merge confirmation the reader backs out of must not cost
+    // them the ticks that got them there.
+    //
+    // Only the pack list's selection. A merge, the cover queue and the
+    // rename walk all land on a PACK page with this in the URL, and the
+    // models ticked there are nothing the action used.
+    //
+    // And a pack page's folder ticks, when a move took them
+    // (`folders=clear`): the folders are no longer the pack's, and ticks
+    // left behind would ride along with the next move. And its model ticks,
+    // when a delete was made from the page (`models=clear`): the files are
+    // gone, and the count would go on counting them.
+    function clearConsumedSelection() {
+      var url = new URL(window.location.href);
+      [['folders', 'omnichest.folders.'], ['models', 'omnichest.models.']].forEach(function (spent) {
+        if (url.searchParams.get(spent[0]) !== 'clear') { return; }
+        document.querySelectorAll('[data-selection^="' + spent[1] + '"]').forEach(function (scope) {
+          writeSelection(scope.getAttribute('data-selection'), new Set());
+        });
+        url.searchParams.delete(spent[0]);
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      });
+      if (window.location.search.indexOf('selection=clear') === -1) { return; }
+      writeSelection(PACK_SELECTION_KEY, new Set());
+      url = new URL(window.location.href);
+      url.searchParams.delete('selection');
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    }
+
+    // [data-selection-all] ticks every box of its scope that is on the page
+    // - the folder list's Select all folders, the one "tick all" there is:
+    // a pack's models have none, its folders do. type="button", so it
+    // submits nothing.
+    document.addEventListener('click', function (evt) {
+      var all = evt.target.closest ? evt.target.closest('[data-selection-all]') : null;
+      var scope = all ? all.closest('[data-selection]') : null;
+      var form = scope ? selectionForm(scope) : null;
+      if (!form) { return; }
+      var key = scope.getAttribute('data-selection');
+      var ids = readSelection(key);
+      selectionBoxes(form).forEach(function (box) { ids.add(box.value); });
+      writeSelection(key, ids);
+      syncScope(scope);
+    });
+
+    document.addEventListener('DOMContentLoaded', function () {
+      clearConsumedSelection();
+      syncSelections();
+    });
+    // Rows and cards arriving from a filter change or from scrolling start
+    // unticked, and know nothing about what was picked before them. A page
+    // htmx puts back from its history, or the browser from its
+    // back/forward cache, holds the ticks and hidden fields it had when it
+    // was left - which a tick made since has overtaken.
+    document.addEventListener('htmx:afterSettle', syncSelections);
+    document.addEventListener('htmx:historyRestore', syncSelections);
+    window.addEventListener('pageshow', function (evt) { if (evt.persisted) { syncSelections(); } });
+
+    // "« Back to packs" on a pack page, and on the merge form, goes back to
+    // the list the reader came from - the category they chose, and any
+    // search, chip or letter with it - not to the whole library, which the
+    // header's title already is. Only the browser knows that list: a search
+    // or a chip changes the address without the server drawing a page. So
+    // each tab keeps the address of the last pack list it left, and a link
+    // marked data-back-to-list is pointed, as the page loads, at:
+    //   - the list this page was opened from, when the browser says so -
+    //     which is how a pack opened in a new tab knows, since a new tab
+    //     starts with nothing kept;
+    //   - otherwise the last list this tab showed, so a pack reached from
+    //     another pack or an admin page still leads back to it;
+    //   - otherwise, and with JavaScript off, the /packs it is drawn with.
+    // A page put back from history keeps the link it was left with. A
+    // hidden field marked data-back-to-list is given the same address: the
+    // one in the pop-up confirming a pack's removal, so the pack page's
+    // last act lands on that list rather than the whole library (its button
+    // is not named here, see openFetchModal). The pop-up arrives after the
+    // page loaded, so fillFetchModal points what it brings.
+    var LIST_KEY = 'omnichest.list';
+
+    function listAddress(href) {
+      if (!href) { return null; }
+      var url;
+      try { url = new URL(href, window.location.href); } catch (e) { return null; }
+      if (url.origin !== window.location.origin || url.pathname !== '/packs') { return null; }
+      // Only a sort chip may name a sort: any other link that did would
+      // choose it again. The list's own address never carries one, so
+      // this only guards against that changing.
+      if (url.searchParams.has('sort')) { url.searchParams.delete('sort'); }
+      return url.pathname + url.search;
+    }
+    function rememberList(address) {
+      if (!address) { return; }
+      try { sessionStorage.setItem(LIST_KEY, address); } catch (e) { /* the link stays /packs */ }
+    }
+    function pointBackToList(root) {
+      var address = null;
+      try { address = sessionStorage.getItem(LIST_KEY); } catch (e) { /* the link stays /packs */ }
+      if (!address) { return; }
+      root.querySelectorAll('a[data-back-to-list]').forEach(function (link) { link.href = address; });
+      root.querySelectorAll('input[data-back-to-list]').forEach(function (field) { field.value = address; });
+    }
+    window.addEventListener('pagehide', function () { rememberList(listAddress(window.location.href)); });
+    document.addEventListener('DOMContentLoaded', function () {
+      if (!document.querySelector('[data-back-to-list]')) { return; }
+      rememberList(listAddress(document.referrer));
+      pointBackToList(document);
+    });
+
+    // Following one of those back - the link, or the form that ends on the
+    // list, a pack's removal - tells the list it is being returned to, so
+    // it puts the reader back where they were in it (packs.html). A list
+    // opened any other way, by the header's title, a chip or a tag, opens
+    // at the top. Kept for the next page only: any page that is not a list
+    // forgets it as it loads, so a return that never arrived is not taken
+    // for one later.
+    var BACK_KEY = 'omnichest.back';
+    function goingBackTo(address) {
+      if (!address) { return; }
+      try { sessionStorage.setItem(BACK_KEY, address); } catch (e) { /* the list opens at the top */ }
+    }
+    if (window.location.pathname !== '/packs') {
+      try { sessionStorage.removeItem(BACK_KEY); } catch (e) { /* nothing kept */ }
+    }
+    document.addEventListener('click', function (evt) {
+      // A plain click only: a new tab or window is a list of its own.
+      if (evt.button !== 0 || evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.altKey) { return; }
+      var link = evt.target.closest ? evt.target.closest('a[data-back-to-list]') : null;
+      if (link) { goingBackTo(listAddress(link.href)); }
+    });
+    document.addEventListener('submit', function (evt) {
+      var field = evt.target.querySelector ? evt.target.querySelector('input[data-back-to-list]') : null;
+      if (field) { goingBackTo(listAddress(field.value)); }
+    });
+  </script>
+  {# The one place a page may add to <head> - the 3D viewer's importmap and
+     its module <script>. Last in <head>, so a page's importmap is parsed
+     before any module it loads, and htmx never swaps <head> so it survives
+     every in-page update. #}
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <header class="site-header">
+    <h1><a href="/packs">OmniChest 3D</a> <span class="site-version">{{ tool_version }}</span></h1>
+    {# The setup wizard, the first time, is a page with no way past it but
+       its own (webui/routes_setup.py). #}
+    {% if user and not setting_up %}
+    <div class="nav">
+      {# What is running: drawn with the page, then asking for itself. The
+         panel is an admin's, outside the part the bar's poll swaps, so an open
+         panel is not closed by it. #}
+      {% set activity = activity_now() %}
+      <div class="activity-wrap">
+        {% include "partials/activity_bar.html" %}
+        {% if user.role == 'admin' %}
+        <div id="activity-panel" class="activity-panel" role="region" aria-label="What is running" hidden></div>
+        {% endif %}
+      </div>
+      {# Every page of the site behind one button: the button's tooltip
+         says who is logged in. A <details>, so it opens and closes with
+         no script; the script closes it on a click outside it and on
+         Escape, as it does the theme menu. The theme stays to its right. #}
+      <details class="site-menu">
+        <summary class="site-menu-button" aria-label="Menu" title="Logged in as {{ user.display_name }}">&#9776;</summary>
+        <nav class="site-menu-list" aria-label="Site">
+          <a href="/packs?q=fav%3Ayes">Favorites</a>
+          {# The pack list filtered to the shared wishlist, as Favorites
+             is to the reader's favorites. #}
+          <a href="/packs?q=wish%3Ayes">Wishlist</a>
+          <a href="/tags">Tags</a>
+          <a href="/prints">Prints</a>
+          {# The filament kept in Spoolman. With no address set it is an
+             admin's alone, whose page says where the address goes. #}
+          {% if user.role == 'admin' or spoolman_address() %}
+          <a href="/filaments">Filaments</a>
+          {% endif %}
+          <a href="/printers">Printers</a>
+          <a href="/computers">Computers</a>
+          {% if user.role == 'admin' %}
+          <a href="/admin/import">Admin</a>
+          {% endif %}
+          <a href="/account">Account</a>
+          <form method="post" action="/logout" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit">Logout</button>
+          </form>
+          {% if user.role == 'admin' %}
+          {# A link, not a form: the state-changing step is the POST behind
+             the confirmation page, and a GET that restarts the server would
+             be one prefetch away from doing it by accident. #}
+          <a class="nav-restart" href="/admin/restart/confirm">Restart</a>
+          {% endif %}
+        </nav>
+      </details>
+      {# Every account's own theme, saved the moment it is chosen
+         (routes_account.choose_theme). The tick is drawn by the
+         stylesheet from aria-checked, so the script changes one thing. #}
+      <div class="theme-switch">
+        {% for theme in themes if theme.name == page_theme %}
+        <button type="button" class="theme-button" aria-haspopup="true" aria-expanded="false"
+                aria-label="Theme" title="Theme: {{ theme.label }}">&#9680;</button>
+        {% endfor %}
+        <form method="post" action="/account/theme" class="theme-menu" role="menu" aria-label="Theme and dates" hidden>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <p class="theme-menu-heading" role="presentation">Theme</p>
+          {% for theme in themes %}
+          <button type="submit" name="theme" value="{{ theme.name }}" class="theme-choice" role="menuitemradio"
+                  aria-checked="{{ 'true' if theme.name == page_theme else 'false' }}">{{ theme.label }}</button>
+          {% endfor %}
+          {# Its own address: the account's date format
+             (routes_account.choose_date_format). #}
+          <p class="theme-menu-heading" role="presentation">Dates</p>
+          {% for format in date_formats %}
+          <button type="submit" formaction="/account/date-format" name="date_format" value="{{ format.name }}"
+                  class="date-choice" role="menuitemradio"
+                  aria-checked="{{ 'true' if format.name == page_dates else 'false' }}">{{ format.label }}
+            {%- if format.name == 'browser' %}<span class="date-example"></span>{% endif %}</button>
+          {% endfor %}
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </header>
+  <div class="shell">
+    {# Only the pack list fills this. A page with no selection to act on
+       gets no dock, and `main` takes the whole width. #}
+    {% block dock %}{% endblock %}
+    <main>
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,208 @@
+{# The charts of webui/charts.py. A page that draws one includes
+   partials/chart_script.html in its head, for what shows under the
+   pointer, and holds the Count / Space switch, whose second choice is
+   #stats-by-space: the stylesheet shows the chart it asks for. #}
+
+{% macro part(colour) %}chart-part-{{ colour or 'others' }}{% endmacro %}
+
+{# One whole split into parts: a pie, and its table. The table says
+   everything the pie does, so a screen reader is given the table alone. #}
+{% macro pie(chart, average=False) %}
+<div class="chart chart-pair">
+  {% for by, slices in (('count', chart.by_count), ('space', chart.by_space)) %}
+  <svg class="chart-pie by-{{ by }}" viewBox="-101 -101 202 202" aria-hidden="true">
+    {% for slice in slices %}
+    <path class="{{ part(slice.colour) }}{{ ' is-thin' if slice.thin }}" data-row="{{ slice.row }}" d="{{ slice.path }}"/>
+    {% endfor %}
+    {% for slice in slices if slice.label %}
+    <text class="{{ part(slice.colour) }}" x="{{ slice.x }}" y="{{ slice.y }}">{{ slice.label }}</text>
+    {% endfor %}
+  </svg>
+  {% endfor %}
+  <table class="chart-table">
+    <thead>
+      <tr>
+        <th>{{ chart.head }}</th>
+        <th class="num" colspan="2">{{ chart.unit }}</th>
+        <th class="num" colspan="2">Space</th>
+        {% if average %}<th class="num">Average size</th>{% endif %}
+
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in chart.rows %}
+      <tr>
+        <td><span class="chart-swatch {{ part(row.colour) }}"></span>{{ row.name }}</td>
+        <td class="num of-count">{{ row.count }}</td>
+        <td class="num of-count">{{ row.count_share }}</td>
+        <td class="num of-space">{{ row.size }}</td>
+        <td class="num of-space">{{ row.size_share }}</td>
+        {% if average %}<td class="num">{{ row.average }}</td>{% endif %}
+
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+
+{# A list by name, the largest first: the bar is in the row it is of, so
+   the table is the chart, and there is one by count and one by space.
+   `shares_of`: the heads of the last three columns, where each row's
+   shares are of a whole of its own. #}
+{% macro row_bars(chart, shares_of=None) %}
+{% for by, rows in (('count', chart.by_count), ('space', chart.by_space)) %}
+<table class="chart-table chart-rows by-{{ by }}">
+  <thead>
+    <tr>
+      <th>{{ chart.head }}</th>
+      <th></th>
+      {% if shares_of %}
+      <th class="num">{{ chart.unit }}</th>
+      {% for head in shares_of %}<th class="num">{{ head }}</th>{% endfor %}
+
+      {% else %}
+      <th class="num" colspan="2">{{ chart.unit }}</th>
+      <th class="num" colspan="2">Space</th>
+      {% endif %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for bar in rows %}
+    <tr>
+      <td>{% if bar.row.url %}<a href="{{ bar.row.url }}">{{ bar.row.name }}</a>{% else %}{{ bar.row.name }}{% endif %}</td>
+      <td>{% if bar.length %}<div class="chart-bar {{ part(bar.row.colour) }}" style="width: {{ bar.length }}%"></div>{% endif %}</td>
+      <td class="num of-count">{{ bar.row.count }}</td>
+      <td class="num of-count">{{ bar.row.count_share }}</td>
+      <td class="num of-space">{{ bar.row.size }}</td>
+      <td class="num of-space">{{ bar.row.size_share }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endfor %}
+{% endmacro %}
+
+{# The same for files that have copies: where the first is, and the size
+   of one beside the space all its copies take. #}
+{% macro copied_files(chart) %}
+{% for by, rows in (('count', chart.by_count), ('space', chart.by_space)) %}
+<table class="chart-table chart-rows has-place by-{{ by }}">
+  <thead>
+    <tr>
+      <th>{{ chart.head }}</th>
+      <th>In</th>
+      <th></th>
+      <th class="num">{{ chart.unit }}</th>
+      <th class="num">Size of each</th>
+      <th class="num">Copies take</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for bar in rows %}
+    <tr>
+      <td>{{ bar.row.name }}</td>
+      <td><a href="{{ bar.row.place.url }}">{{ bar.row.place.name }}</a> {{ bar.row.place.more }}</td>
+      <td>{% if bar.length %}<div class="chart-bar {{ part(bar.row.colour) }}" style="width: {{ bar.length }}%"></div>{% endif %}</td>
+      <td class="num of-count">{{ bar.row.count }}</td>
+      <td class="num">{{ bar.row.average }}</td>
+      <td class="num of-space">{{ bar.row.size }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endfor %}
+{% endmacro %}
+
+{# How much of a whole has each of a few things: a bar that fills up, and
+   what has it and what lacks it beside it. #}
+{% macro shares(chart) %}
+{% for by, rows, with, without in (
+  ('count', chart.by_count, 'With', 'Without'),
+  ('space', chart.by_space, 'Space of those with', 'Space of those without'),
+) %}
+<table class="chart-table chart-rows by-{{ by }}">
+  <thead>
+    <tr>
+      <th>{{ chart.unit }} with</th>
+      <th></th>
+      <th></th>
+      <th class="num">{{ with }}</th>
+      <th class="num">{{ without }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td>{{ row.name }}</td>
+      <td><div class="chart-track">{% if row.length %}<div class="{{ part(1) }}" style="width: {{ row.length }}%"></div>{% endif %}</div></td>
+      <td class="num of-{{ by }}">{{ row.share }}</td>
+      <td class="num">{{ row.having }}</td>
+      <td class="num">{% if row.url %}<a href="{{ row.url }}">{{ row.lacking }}</a>{% else %}{{ row.lacking }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endfor %}
+{% endmacro %}
+
+{# What came and went each month: a stacked bar for each, and the same
+   numbers in a fold, a table by count and one by space. #}
+{% macro by_month(chart) %}
+<div class="chart">
+  <p class="chart-legend" aria-hidden="true">
+    {% for kind in chart.parts %}
+    <span><span class="chart-swatch {{ part(kind.colour) }}"></span>{{ kind.name }}</span>
+    {% endfor %}
+  </p>
+  {% for by, bars in (('count', chart.by_count), ('space', chart.by_space)) %}
+  <svg class="chart-bars by-{{ by }}" viewBox="0 0 {{ chart.width }} {{ chart.height }}" aria-hidden="true">
+    {% for column in bars.columns %}
+    <rect class="chart-column" data-row="{{ column.row }}" x="{{ column.x }}" y="0" width="{{ column.width }}" height="{{ chart.height }}"/>
+    {% endfor %}
+    {% for line in bars.lines %}
+    <line x1="{{ line.x + 8 }}" x2="{{ chart.width }}" y1="{{ line.y }}" y2="{{ line.y }}"{{ ' class="is-zero"' | safe if line.y == bars.zero }}/>
+    <text class="chart-scale" x="{{ line.x }}" y="{{ line.y + 4 }}">{{ line.text }}</text>
+    {% endfor %}
+    {% for bar in bars.bars %}
+    <rect class="{{ part(bar.colour) }}" x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.width }}" height="{{ bar.height }}"/>
+    {% endfor %}
+    {% for change in bars.changes %}
+    <text class="chart-change" x="{{ change.x }}" y="{{ change.y }}">{{ change.text }}</text>
+    {% endfor %}
+    {% for name in bars.names %}
+    <text x="{{ name.x }}" y="{{ name.y }}">{{ name.text }}</text>
+    {% endfor %}
+  </svg>
+  {% endfor %}
+  <details class="stats-fold">
+    <summary>As a table</summary>
+    {% for by, bars in (('count', chart.by_count), ('space', chart.by_space)) %}
+    <table class="chart-table by-{{ by }}">
+      <thead>
+        <tr>
+          <th>Month</th>
+          {% for kind in chart.parts %}
+          <th class="num"><span class="chart-swatch {{ part(kind.colour) }}"></span>{{ kind.name }}</th>
+          {% endfor %}
+          <th class="num">Change</th>
+          <th class="num">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in bars.rows %}
+        <tr>
+          <td>{{ row.name }}</td>
+          {% for change in row.changes %}
+          <td class="num">{{ change }}</td>
+          {% endfor %}
+          <td class="num of-{{ by }}">{{ row.change }}</td>
+          <td class="num">{{ row.total }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endfor %}
+  </details>
+</div>
+{% endmacro %}

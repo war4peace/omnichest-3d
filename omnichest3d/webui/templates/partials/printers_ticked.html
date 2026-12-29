@@ -1,0 +1,6 @@
+{# The ticked printers by name, for a pop-up about them; its title counts
+   them, in place of the button's words. #}
+<span hidden data-modal-title>{{ title }}</span>
+<ul class="printer-models">
+  {% for p in printers %}<li>{{ p.name }}</li>{% endfor %}
+</ul>

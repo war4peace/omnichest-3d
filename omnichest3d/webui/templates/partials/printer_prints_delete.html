@@ -1,0 +1,26 @@
+{# Delete… for a retired printer's prints: which they are, and what goes. #}
+<span hidden data-modal-title>{{ title }}</span>
+{% if cannot %}
+<p class="error">{{ cannot }}</p>
+<p class="confirm-actions"><a href="{{ back }}" data-modal-dismiss>Close</a></p>
+{% else %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<ul class="printer-models">
+  {% for run in runs %}
+  <li><time datetime="{{ run.started_at }}">{{ run.started_at[:16]|replace('T', ' ') }}</time> {{ run.name }}</li>
+  {% endfor %}
+  {% if shown > runs|length %}<li class="meta">and {{ '{:,}'.format(shown - runs|length) }} more</li>{% endif %}
+</ul>
+<p>Only the records go: when each was printed, for how long and how it
+  ended. The print files stay in their folders and on the Prints page.</p>
+<p><strong>This cannot be undone.</strong>{% if p.moonraker_url %} But if you use {{ p.name }}
+  again, the prints it still has in its own history come back.{% endif %}</p>
+<form method="post" action="/printers/{{ p.id }}/prints/delete" class="confirm-actions" data-modal-form>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="runs" value="{{ ids }}">
+  <input type="hidden" name="outcome" value="{{ outcome }}">
+  <input type="hidden" name="shown" value="{{ shown }}">
+  <button type="submit" class="danger">{{ press }}</button>
+  <a href="{{ back }}" data-modal-dismiss>Cancel</a>
+</form>
+{% endif %}

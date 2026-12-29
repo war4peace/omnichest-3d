@@ -1,0 +1,117 @@
+{#
+The pieces of a row of the list of pack renames
+(admin/pack_names_list.html), and its counts: drawn on the page, and
+again by a name chosen in a box (routes_admin_libraries.choose_pack_name),
+which sends back the box it was typed in and, out of band, the rest of
+its row, every other row whose box changed, and the counts. Each piece
+is its own swap so a box being typed in elsewhere is never redrawn.
+
+A row's state is pack_renames' RENAMED, TAKEN, UNUSABLE, KEPT or UNCHANGED.
+Tab goes from box to box: a pack's link, beside its box, is for the pointer.
+A taken name is light orange; a chosen name is bold, with ↺ to leave the pack
+to the rules again, as the pre-check's Pack name has. While the packs are
+being renamed every box is drawn disabled (`names_locked`), and a name typed
+in one drawn before is not saved, the box coming back as it was (`refused`).
+#}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{% macro oob_attr(oob) %}{% if oob %} hx-swap-oob="true"{% endif %}{% endmacro %}
+
+{% macro old_cell(row, oob=False) -%}
+<div id="names-old-{{ row.pack_id }}"{{ oob_attr(oob) }}><a href="/packs/{{ row.pack_id }}" tabindex="-1">{% for text, changed in row.old %}{% if changed %}<del>{{ text }}</del>{% else %}{{ text }}{% endif %}{% endfor %}</a></div>
+{%- endmacro %}
+
+{#
+Why the packs holding a rename's new name stop it (`holder_groups`:
+pack_renames' HAS, OTHER_CAPITALS, ALSO_GIVEN), one clause each way, for
+the Why column and the step's table of kept names - and as sentences,
+for a taken box's tooltip. Each is told apart, because `MINIATURES` said
+to be kept since another pack has `Miniatures` would confuse an admin.
+Not that Windows cannot tell the two apart: on the share each opens by
+its own name, in Explorer as in Total Commander. A Windows disk cannot
+hold both.
+#}
+{% macro windows() %}Copied or unzipped onto a Windows disk, two folders whose names differ only in capitals become one.{% endmacro %}
+
+{% macro held_by(item, capital=False, link_class='names-list-holder') -%}
+{% for how, group in item.holder_groups %}
+{%- set one = group | length == 1 %}
+{%- if how == 'has' %}{% set text = 'another pack has it' if one else 'other packs have it' %}
+{%- elif how == 'other_capitals' %}{% set text = 'another pack has it in other capitals' if one else 'other packs have it in other capitals' %}
+{%- else %}{% set text = 'it is the new name of another pack too' if one else 'it is the new name of other packs too' %}{% endif %}
+{%- if capital and loop.first %}{% set text = (text[:1] | upper) ~ text[1:] %}{% endif %}
+{%- if how == 'other_capitals' %}<span class="names-list-help" title="{{ windows() }}">{{ text }}</span>{% else %}{{ text }}{% endif %}, {% for pack_id, name in group %}<a href="/packs/{{ pack_id }}"{% if link_class %} class="{{ link_class }}"{% endif %}>{{ name }}</a>{{ ', ' if not loop.last }}{% endfor %}{{ '; ' if not loop.last }}
+{%- endfor %}
+{%- endmacro %}
+
+{% macro held_by_sentences(item) -%}
+{% for how, group in item.holder_groups %}
+{%- set one = group | length == 1 %}
+{%- set names %}{% for pack_id, name in group %}{{ name }}{{ ', ' if not loop.last }}{% endfor %}{% endset %}
+{%- if how == 'has' %}{{ 'Another pack in its category has this name' if one else 'Other packs in its category have this name' }}: {{ names }}.
+{%- elif how == 'other_capitals' %}{{ 'Another pack in its category has this name in other capitals' if one else 'Other packs in its category have this name in other capitals' }}: {{ names }}. {{ windows() }}
+{%- else %}{{ 'It is the new name of another pack in its category too' if one else 'It is the new name of other packs in its category too' }}: {{ names }}.{% endif %}{{ ' ' }}
+{%- endfor %}
+{%- endmacro %}
+
+{% macro name_cell(library, row, csrf_token, error=None, attempted='', oob=False, refused='') -%}
+{% set url = "/admin/libraries/" ~ library.id ~ "/names/packs/" ~ row.pack_id %}
+{% set cell = "names-cell-" ~ row.pack_id %}
+<div class="name-cell-wrap" id="{{ cell }}"{{ oob_attr(oob) }}>
+  <div class="name-cell">
+    <form class="name-cell-form" method="post" action="{{ url }}"
+          hx-post="{{ url }}" hx-trigger="change, submit" hx-target="#{{ cell }}" hx-swap="outerHTML" hx-sync="this:replace">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="text" id="names-input-{{ row.pack_id }}" name="new_name" value="{{ attempted if error else row.value }}"
+             class="name-cell-input{% if row.chosen %} is-chosen{% endif %}{% if row.state in ('taken', 'unusable') %} is-taken{% endif %}{% if error %} is-invalid{% endif %}"
+             aria-label="New name for {{ row.old_name }}" autocomplete="off" spellcheck="false"
+             {%- if error %} aria-invalid="true"{% endif %}
+             {%- if names_locked %} disabled title="{{ names_locked }}"
+             {%- elif row.state == 'taken' %} title="{{ held_by_sentences(row) }}This pack keeps its name."
+             {%- elif row.state == 'unusable' %} title="{{ row.reason[:1] | upper }}{{ row.reason[1:] }}. This pack keeps its name."{% endif %}>
+    </form>
+    {% if row.chosen %}
+    <form class="name-cell-form name-cell-reset-form" method="post" action="{{ url }}"
+          hx-post="{{ url }}" hx-target="#{{ cell }}" hx-swap="outerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="reset" value="1">
+      <button type="submit" class="name-cell-reset" title="{{ names_locked or 'Back to the name the rules give' }}" aria-label="Back to the name the rules give"{% if names_locked %} disabled{% endif %}>&#x21ba;</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if error %}<p class="name-cell-error" role="alert">{{ error }}</p>{% endif %}
+  {% if refused %}<p class="name-cell-error" role="status">Not saved. {{ refused }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro why_cell(row, rule_labels, oob=False) -%}
+<div id="names-why-{{ row.pack_id }}"{{ oob_attr(oob) }}>
+{%- if row.state == 'taken' %}<span class="names-list-taken">Keeps its name: {{ held_by(row) }}.</span>
+{%- elif row.state == 'unusable' %}<span class="names-list-taken">Keeps its name: {{ row.reason }}.</span>
+{%- elif row.state == 'kept' %}Keeps the name chosen for it.
+{%- elif row.state == 'unchanged' %}The rules leave its name as it is.
+{%- elif row.chosen %}Chosen by hand.
+{#- A rename no switch made: the chain's last step, which takes off a
+    trailing space or dot whatever is switched on. #}
+{%- elif not row.rules %}Windows cannot open a folder whose name ends in a space or a dot.
+{%- else %}{% for rule in row.rules %}{{ rule_labels[rule] }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% endif -%}
+</div>
+{%- endmacro %}
+
+{% macro summary(listing, oob=False) -%}
+<p class="names-list-summary" id="names-list-summary"{{ oob_attr(oob) }}>
+  {%- if listing.renamed %}
+  <strong>{{ n(listing.renamed) }} pack{{ ' will be' if listing.renamed == 1 else 's will be' }} renamed.</strong>
+  {%- else %}
+  <strong>No pack will be renamed.</strong>
+  {%- endif %}
+  {%- if listing.taken %}
+  {{ n(listing.taken) }} {{ 'keeps its name' if listing.taken == 1 else 'keep their names' }}: another pack has the new name.
+  {%- endif %}
+  {%- if listing.unusable %}
+  {{ n(listing.unusable) }} {{ 'keeps its name' if listing.unusable == 1 else 'keep their names' }}: the new name cannot be a folder name.
+  {%- endif %}
+  {%- if listing.kept %}
+  {{ n(listing.kept) }} {{ 'keeps the name' if listing.kept == 1 else 'keep the names' }} chosen for {{ 'it' if listing.kept == 1 else 'them' }}.
+  {%- endif %}
+</p>
+{%- endmacro %}

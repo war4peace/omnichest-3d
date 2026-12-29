@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% import "_wizard.html" as wizard_frame %}
+{% import "_check_dates.html" as dates_of %}
+{% block title %}Clean up “{{ library.label }}” - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'libraries' %}
+{% include "admin/_nav.html" %}
+{#
+Clean up this library: the checks as steps, in the order they are best taken. The step open
+is the one asked for, or the first that is neither done nor skipped (webui/cleanup.py): its
+body, with the bar under it - Back, Skip this step, Next. Every other step is its title, a
+link that opens it, done or not, and one line: when it was last checked and run, as times
+ago, and what that check found. Each title has its (i), what the check is: a step has no
+page of its own. A step whose action has finished stays open, drawing what was done, until
+Next. Once every step is done or skipped, the closing line says how many of each.
+#}
+<h2>Clean up “{{ library.label }}”</h2>
+<p class="meta cleanup-intro">Take the steps in this order, to avoid redundant checks or missed findings.</p>
+{% if busy_notice %}<p class="job-busy" role="status">{{ busy_notice }}</p>{% endif %}
+{% if unavailable %}
+<p class="meta job-error" role="status">{{ unavailable }}</p>
+{% else %}
+<ol class="wizard-steps cleanup-steps">
+  {% for cleanup_state in states %}
+  {% set cleanup_key = cleanup_state.step.key %}
+  {% set cleanup_drawn = 'open' if cleanup_key == open else ('done' if cleanup_state.state == 'done' else 'closed') %}
+  {% call wizard_frame.step(loop.index, cleanup_state.step.title, cleanup_drawn, word='',
+                            href=none if cleanup_key == open else '/admin/libraries/' ~ library.id ~ '/cleanup?step=' ~ cleanup_key,
+                            about=cleanup_state.step.about) %}
+    {% if cleanup_key == open %}
+    {% include body %}
+    {% else %}
+    <p class="meta">{{ dates_of.line(cleanup_state) }}</p>
+    {% endif %}
+  {% endcall %}
+  {% endfor %}
+</ol>
+{% if open is none %}
+<p class="cleanup-finished" role="status">{{ finished }}</p>
+{% endif %}
+{% endif %}
+<p><a href="/admin/libraries?library={{ library.id }}">Back to the Libraries page</a></p>
+{% endblock %}

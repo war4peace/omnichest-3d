@@ -1,0 +1,59 @@
+{#
+The confirmation for a download nothing can be proven of: Delete now's
+for the very archive a pack was made from, whose files are not all in
+that pack any more; Delete…'s for a lone picture or clip that belongs to
+no download, shown large, since looking at it is the whole of the
+evidence, and for an Unrecognized item, its name and size. The body of
+the pop-up the Prepare row opens (base.html, data-fetch-modal), and of
+the page the same link reaches without JavaScript
+(admin/download_delete_confirm.html). Its form is the only thing that
+sends `confirmed`, and the route refuses each kind without it.
+#}
+{% if unrecognized %}
+<p>
+  The tool can't use this file. Deleting the file from the download folder cannot be undone.
+</p>
+<dl class="delete-summary">
+  <dt>Deleted from the download folder</dt>
+  <dd>{{ files | join(", ") }}</dd>
+  <dt>Size</dt>
+  <dd>{{ size }}</dd>
+</dl>
+{% elif picture_url %}
+<p>
+  This file belongs to no download in this list. Deleting the file from the download folder
+  cannot be undone.
+</p>
+<figure class="delete-picture">
+  <img src="{{ picture_url }}" alt="{{ plan.unit.display_name }}">
+</figure>
+<dl class="delete-summary">
+  <dt>Deleted from the download folder</dt>
+  <dd>{{ files | join(", ") }}</dd>
+  <dt>Size</dt>
+  <dd>{{ size }}</dd>
+</dl>
+{% else %}
+<p>
+  The pack “{{ plan.same_archive.name }}” was made from this archive, but does not have every
+  file of the archive now, or the archive cannot be listed. The files were not compared one
+  by one. Deleting the download cannot be undone.
+</p>
+{% if pictures %}
+<p>{{ pictures }}</p>
+{% endif %}
+<dl class="delete-summary">
+  <dt>Deleted from the download folder</dt>
+  <dd>{{ files | join(", ") }}</dd>
+  <dt>Size</dt>
+  <dd>{{ size }}</dd>
+  <dt>The pack</dt>
+  <dd>{{ pack_folder }}</dd>
+</dl>
+{% endif %}
+<form method="post" action="{{ action_url }}" class="confirm-actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="confirmed" value="yes">
+  <button type="submit" class="danger">Delete</button>
+  <a href="/admin/import" data-modal-dismiss>Cancel</a>
+</form>

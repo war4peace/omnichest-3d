@@ -1,0 +1,27 @@
+{# Why a daily copy, here or in the external folder, was not made, and Try
+   again while either's last try failed or none was made for two days.
+   Asks for itself while a copy is being made, so a failure goes when its
+   copy is made, and the settings' (i) say the new copy
+   (partials/daily_said.html). #}
+<div {{ polled('database-daily', '/admin/database?part=daily', when=running) }}>
+  {% if daily.failed_at %}
+  <p class="error" role="status">The daily backup of <time datetime="{{ daily.failed_at }}">{{ daily.failed_at }}</time> was not made: {{ daily.failed_why }}</p>
+  {% endif %}
+  {% if external_daily and external_daily.failed_at %}
+  <p class="error" role="status">The external daily backup of <time datetime="{{ external_daily.failed_at }}">{{ external_daily.failed_at }}</time> was not made: {{ external_daily.failed_why }}</p>
+  {% endif %}
+  {% if daily_refused %}<p class="error" role="alert">{{ daily_refused }}</p>{% endif %}
+  {% if daily.overdue() or (external_daily and external_daily.overdue()) %}
+  <form method="post" action="/admin/database/daily/try-again" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit"{% if running %} disabled{% endif %}>Try again</button>
+    <span class="meta">Makes the daily backup now{% if external_daily and external_daily.on %}, here and in the external folder{% endif %}.</span>
+  </form>
+  {% endif %}
+</div>
+{% if oob %}
+{% with place="here", status=daily %}{% include "partials/daily_said.html" %}{% endwith %}
+{% if external_daily %}
+{% with place="external", status=external_daily %}{% include "partials/daily_said.html" %}{% endwith %}
+{% endif %}
+{% endif %}

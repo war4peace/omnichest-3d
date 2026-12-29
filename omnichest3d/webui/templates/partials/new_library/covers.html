@@ -1,0 +1,25 @@
+{# A step of the wizard: covers and thumbnails. #}
+<p class="setup-lead">A <strong>cover</strong> is the picture of a pack, chosen from the pictures inside the pack.
+  A <strong>thumbnail</strong> is a picture of a single model, drawn by the tool. Drawing thumbnails is a
+  resource-intensive task, and runs in the background while the library is in use.</p>
+{% from "partials/new_library/picture.html" import picture %}
+<figure class="setup-shot">
+  {{ picture("covers", "Four packs in the pack list: two show a photo from the pack, two show a drawn model") }}
+  <figcaption>The pack list. A pack that holds no pictures shows the thumbnail of its first model.</figcaption>
+</figure>
+<div class="setup-options">
+  <div class="setup-option">
+    <input type="hidden" name="thumbnails" value="off">
+    <input type="checkbox" id="choice-thumbnails" name="thumbnails" value="on"{% if chosen.draw_thumbnails %} checked{% endif %}>
+    <label for="choice-thumbnails">Draw thumbnails when a library is added</label>
+    <p>If this box is not checked, thumbnails can be started later on the Libraries page.</p>
+  </div>
+  {% if in_setup %}
+  <div class="setup-option">
+    <input type="hidden" name="video" value="off">
+    <input type="checkbox" id="choice-video" name="video" value="on"{% if video_covers %} checked{% endif %}>
+    <label for="choice-video">Prefer video covers</label>
+    <p>If a pack holds both pictures and videos, a video becomes the cover. This setting applies to all libraries.</p>
+  </div>
+  {% endif %}
+</div>

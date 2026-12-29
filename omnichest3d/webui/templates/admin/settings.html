@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Admin - Settings - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'settings' %}
+{% include "admin/_nav.html" %}
+{% import "_macros.html" as macros %}
+<h2>Settings {% call macros.help('settings-help', 'About settings', mark='i') %}Changes are saved automatically. A restart is not required. A value saved here replaces the one from an environment variable, wherever applicable.{% endcall %}</h2>
+{# The setup wizard, open again (webui/routes_setup.py). #}
+<p><a class="button secondary" href="/setup/theme">Open the setup wizard</a></p>
+
+{% for title, rows in sections %}
+<section class="settings-section">
+  <h3>{{ title }}{% if title in section_help %}{% call macros.help("section-help-" ~ loop.index, "About " ~ title, mark="i") %}
+    {%- for said in section_help[title] %}<span class="help-para">{{ said }}</span>{% endfor -%}
+  {% endcall %}{% endif %}</h3>
+  {% for context in rows %}
+  {% if context.line %}
+  {% with line=context.line, boxes=context.boxes %}
+  {% include "partials/setting_line.html" %}
+  {% endwith %}
+  {% elif context.row.kind == 'folders' %}
+  {% with row=context.row, current=context.current, folders=context.folders, error=context.error,
+          typed=context.typed, waiting=context.waiting %}
+  {% include "partials/print_folders.html" %}
+  {% endwith %}
+  {% elif context.row.kind == 'cleanup' %}
+  {% with cleanup_steps=context.cleanup_steps, modelless=context.modelless, modelless_choices=context.modelless_choices %}
+  {% include "partials/new_library_cleanup.html" %}
+  {% endwith %}
+  {% else %}
+  {% with row=context.row, current=context.current, shown=context.shown, effect=context.effect,
+          can_be_off=context.can_be_off, is_off=context.is_off, error=context.error,
+          daily_said=context.daily_said, naming_rules=context.naming_rules, rules_on=context.rules_on %}
+  {% include "partials/setting.html" %}
+  {% endwith %}
+  {% endif %}
+  {% endfor %}
+</section>
+{% endfor %}
+
+<section class="settings-section" id="settings-libraries">
+  <h3>Libraries</h3>
+  {% include "partials/library_default.html" %}
+</section>
+{% endblock %}

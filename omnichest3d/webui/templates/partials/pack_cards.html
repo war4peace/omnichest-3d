@@ -1,0 +1,79 @@
+{% import "_macros.html" as macros %}
+{% for pack in packs %}
+{# data-pack: which pack, for packs.html to find the card again when the
+   reader comes back to their place in the list. #}
+<div class="pack-card" data-pack="{{ pack.id }}">
+  {# Not admin-only any more: favouriting a selection is a viewer-level
+     action, like every other mark. The checkbox belongs to the dock's
+     form by id - a form owner is resolved as each element lands, so
+     cards appended by scrolling join it without any re-binding. #}
+  <input class="pack-select" type="checkbox" form="dock-form" name="ids" value="{{ pack.id }}"
+         aria-label="Select {{ pack.display_name }}"{% if pack.write_refusal %} data-write-refusal="{{ pack.write_refusal }}"{% endif %}>
+  {# The star, and the wishlist beside it as one sign the star's size, the
+     pair a list row has: a pack comes off the wishlist from its card. #}
+  <div class="pack-card-marks">
+    {{ macros.mark_button('favorite', 'pack', pack.id, pack.favorited, csrf_token) }}
+    {{ macros.mark_button('wishlist', 'pack', pack.id, pack.wishlisted, csrf_token, compact=true) }}
+  </div>
+  <a class="pack-card-link" href="/packs/{{ pack.id }}">
+    {# data-preview is read by the hover script in base.html, which is
+       also what fetches it: putting the large image in an <img> here
+       would pull 24 originals on every page load, and the covers on a
+       library of 1.2 million files have a 6.7 MB tail. #}
+    <span class="pack-thumb-frame"{% if pack.preview_url %} data-preview="{{ pack.preview_url }}"{% endif %}{% if pack.preview_video_url %} data-preview-video="{{ pack.preview_video_url }}"{% endif %}>
+      {% if pack.thumbnail_url %}
+      <img src="{{ pack.thumbnail_url }}" alt="{{ pack.display_name }}" class="pack-thumb" loading="lazy">
+      {% endif %}
+      {% if pack.preview_video_url %}
+      {# A passive marker, not a control: the panel plays on its own
+         after a second of dwell and there is nothing here to click.
+         It exists because a still frame looks like every other cover,
+         and nobody waits a second on a thumbnail that has not promised
+         them anything. #}
+      <span class="pack-thumb-video" aria-label="This pack has a video" title="This pack has a video"></span>
+      {% endif %}
+      {% if pack.thumbnail_url %}
+      {% else %}
+      <span class="pack-thumb pack-thumb-placeholder">No preview</span>
+      {% endif %}
+    </span>
+    <div class="pack-name">{{ pack.display_name }}</div>
+    <div class="pack-meta">
+      {{ macros.tech_badge(pack.print_technology) }}
+      {{ macros.partial_badge(pack.missing_file_count) }}
+      {{ macros.corrupted_badge(pack.corrupted_count) }}
+      {{ macros.hidden_badge(pack.hidden, pack.hidden_by_category) }}
+      {{ macros.library_badge(pack.library_away) }}
+      {{ macros.gone_badge(pack.folder_gone) }}
+      {{ macros.review_badge(pack.library_in_review, pack.library_not_ready) }}
+      {{ '{:,}'.format(pack.model_count) }} model{{ '' if pack.model_count == 1 else 's' }}
+    </div>
+    {# Who wished it, while the list is the wishlist - list_packs draws these
+       under the filter only. #}
+    {% for line in pack.wished %}
+    <div class="pack-wished" title="{{ line.title }}">{{ line.text }}</div>
+    {% endfor %}
+    {# Only the tags this search actually matched, and only when it
+       matched by tag: a bare term searches tags as well as names, and
+       without this a search for `Canon` returns packs with nothing on
+       them that says the word. An ordinary name search leaves the card
+       exactly as it was. #}
+    {% if pack.matched_tags %}
+    <div class="pack-card-tags">
+      {% for name in pack.matched_tags %}<span class="pack-card-tag">{{ name }}</span>{% endfor %}
+    </div>
+    {% endif %}
+  </a>
+</div>
+{% endfor %}
+{% if next_url %}
+{# The sentinel IS the no-JS pager: htmx fires it when it scrolls into
+   view and swaps it for the next chunk (more cards, and a new sentinel,
+   all landing inside the grid because this is a direct child of it). With
+   no JS it stays a plain link to the next page. One element, both
+   behaviours, the same progressive-enhancement rule as the pagination. It
+   asks as soon as it lands while a place in the list is being put back
+   and pages are still to come (`next_now`). #}
+<a class="scroll-more" href="{{ next_page_url }}"
+   hx-get="{{ next_url }}" hx-trigger="{{ 'load' if next_now else 'revealed' }}" hx-swap="outerHTML">Show more</a>
+{% endif %}

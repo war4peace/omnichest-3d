@@ -1,0 +1,92 @@
+{#
+The step for what a Mac left: its look, the line counting what Remove
+them takes with the button, and what goes drawn open under it - the
+packs that go with them, each named before anything is
+pressed; what goes from each pack; the files iCloud never downloaded;
+what goes where no pack is. The list is the preview: the button removes
+what this record holds and nothing else - the record it was drawn from,
+by its stamp (routes_cleanup._act_route). What a removal kept, its
+content not what its name says, is one line; the log names each.
+#}
+{% import "_cleanup.html" as c with context %}
+{% import "partials/deletion_macros.html" as gone %}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{% macro plural(count, one, many) %}{{ n(count) }} {{ one if count == 1 else many }}{% endmacro %}
+{% call c.frame() %}
+{{ c.look("/admin/libraries/" ~ library.id ~ "/macos/look",
+          "Lists Mac leftovers in the library's folders.",
+          "Checking for Mac leftovers…", "Removing Mac leftovers…") }}
+
+{{ c.result('The check', 'The removal') }}
+
+{% if not running %}
+{{ c.refusal_line() }}
+{% if found and not found.empty %}
+<section class="cleanup-action">
+  <p>{{ macos_line }}.</p>
+  {% if not refusal %}
+  <form method="post" action="/admin/libraries/{{ library.id }}/macos/remove" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {{ c.back_field() }}
+    <input type="hidden" name="fingerprint" value="{{ found.looked_at }}">
+    <button type="submit" class="danger" title="Removes what is listed below, and nothing else. Each file is opened first, and one that is not what its name says is kept.">Remove them</button>
+  </form>
+  {% endif %}
+</section>
+{% elif found %}
+<p class="cleanup-action">No Mac leftovers in this library.</p>
+{% endif %}
+{% if found and found.kept %}
+<p class="meta">{{ plural(found.kept | length, 'file', 'files') }} named like a Mac's {{ 'is' if found.kept | length == 1 else 'are' }} something else, and stay{{ 's' if found.kept | length == 1 else '' }}. The log names each.</p>
+{% endif %}
+
+{% if found and going %}
+<section class="cleanup-list" id="macos-going">
+  <h3>Packs that go with them ({{ n(going | length) }})</h3>
+  <p class="meta">They hold nothing else: each folder goes from the share, and each pack from the library, with anything set on it.</p>
+  <div class="junk-packs">
+    {% for pack, row in going %}
+    {% call gone.pack(packs_going.get(row.id) if row else none, pack.pack) %}{{ pack.kinds() }}{% endcall %}
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% if found and found.packs %}
+<section class="cleanup-list" id="macos-packs">
+  <h3>What goes from each pack ({{ n(found.packs | length) }})</h3>
+  <table class="macos-packs">
+    <thead><tr><th>Pack</th><th>What</th><th class="num">Files</th><th class="num">Size</th></tr></thead>
+    <tbody>
+      {% for pack in found.packs %}
+      <tr><td>{{ pack.pack }}</td><td>{{ pack.kinds() }}</td><td class="num">{{ n(pack.files) }}</td><td class="num">{{ sizes[pack.pack] }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% if found and found.placeholders %}
+<section class="cleanup-list" id="macos-placeholders">
+  <h3>Files iCloud never downloaded ({{ n(found.placeholders | length) }})</h3>
+  <p class="meta">Each placeholder that goes stands for a file that is not in its pack.</p>
+  <table class="macos-placeholders">
+    <thead><tr><th>Pack</th><th>The file that never arrived</th></tr></thead>
+    <tbody>
+      {% for pack, missing in found.placeholders %}
+      <tr><td>{{ pack }}</td><td><code>{{ missing }}</code></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% if found and found.outside %}
+<section class="cleanup-list" id="macos-outside">
+  <h3>Where no pack is ({{ n(found.outside | length) }})</h3>
+  <ul class="macos-outside">
+    {% for leftover in found.outside %}
+    <li><code>{{ leftover.path }}{% if leftover.folder %}/{% endif %}</code></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endif %}
+{% endcall %}

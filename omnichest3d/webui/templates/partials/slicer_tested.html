@@ -1,0 +1,21 @@
+{# A slicer's Tested tick on My computers: one tick a slicer and platform
+   for the whole server, so every line for it on computers of that
+   platform shows the same, and the route's answer redraws each of them
+   out of band. `tested` is that platform's ticks. It saves itself on
+   change (htmx); without JavaScript, its button does. A slicer added by
+   hand in a tray has no tick: the person who added it vouched for it, and
+   no tray calls it untested. #}
+{% macro tick(computer_id, slicer, tested, platform, oob=false) %}
+{% if slicer.id.startswith("custom-") %}
+<span class="meta" id="tested-{{ computer_id }}-{{ slicer.id }}">added by hand</span>
+{% else %}
+<form id="tested-{{ computer_id }}-{{ slicer.id }}" class="slicer-tested" method="post" action="/computers/slicers/tested"
+      hx-post="/computers/slicers/tested" hx-trigger="change" hx-swap="none"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="slicer" value="{{ slicer.id }}">
+  <input type="hidden" name="platform" value="{{ platform }}">
+  <input type="checkbox" name="tested" value="1" aria-label="{{ slicer.name }} tested"{% if slicer.id in tested %} checked{% endif %}>
+  <noscript><button type="submit">Save</button></noscript>
+</form>
+{% endif %}
+{% endmacro %}

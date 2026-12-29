@@ -1,0 +1,10 @@
+{# The wizards' pictures: taken by scripts/setup-pictures.py, each in the
+   light and the dark theme, of which the stylesheet shows the page's. They
+   are taken at twice their size, which `2x` says; with a `src` beside it, a
+   plain screen would take that and draw them twice as large. #}
+{% macro picture(name, alt) %}
+{% for theme in ('light', 'dark') %}
+{% set at = static_url("setup/" ~ name ~ "-" ~ theme ~ ".webp") %}
+<img class="setup-picture {{ 'setup-picture-light' if theme == 'light' else 'setup-picture-dark' }}" srcset="{{ at }} 2x" alt="{{ alt }}" loading="lazy">
+{% endfor %}
+{% endmacro %}

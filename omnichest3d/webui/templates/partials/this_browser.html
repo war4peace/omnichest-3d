@@ -1,0 +1,30 @@
+{#
+Which computer this browser's models open on (architecture.md, "The
+helper relay"): the address the server sees, the answer and why, and the
+choice - automatic by address, one of your own computers, or none. It
+saves itself on change, like every other choice here, and re-renders
+only this section.
+#}
+<section class="this-browser" id="this-browser-section">
+  <p>
+    {{ browser.summary }}
+    <span class="meta">This browser's address, as the server sees it: {{ browser.address or 'unknown' }}.</span>
+  </p>
+  <form method="post" action="/computers/this-browser" class="inline-form"
+        hx-post="/computers/this-browser" hx-trigger="change"
+        hx-target="closest .this-browser" hx-swap="outerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Open models on
+      <select name="computer">
+        <option value="auto"{% if browser.pin == 'auto' %} selected{% endif %}>Automatic, by address</option>
+        {% for c in own %}
+        <option value="{{ c.id }}"{% if browser.pin == c.id|string %} selected{% endif %}>{{ c.name }}</option>
+        {% endfor %}
+        <option value="none"{% if browser.pin == 'none' %} selected{% endif %}>No computer - I use Download here</option>
+      </select>
+    </label>
+    <noscript><button type="submit">Save</button></noscript>
+  </form>
+  {% if browser_error %}<span class="error">{{ browser_error }}</span>{% endif %}
+  <p class="meta">Remembered for this login, until you log out or the server restarts.</p>
+</section>

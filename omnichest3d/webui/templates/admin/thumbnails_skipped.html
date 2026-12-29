@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Models with no thumbnail in “{{ library.label }}” - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'libraries' %}
+{% include "admin/_nav.html" %}
+<h2>Models with no thumbnail in “{{ library.label }}”</h2>
+
+{#
+One library's models with no thumbnail, and why (webui/skipped_list.py).
+It names each entry that is 'not a model', and why.
+
+Grouped under what each model was recorded as, the largest first, all
+closed; a heading opens its rows, each one thing the files were found to
+be, and its Detailed list every model under it. Each heading is a tbody
+of its own, and a link in it asks for the page with that heading's state
+and draws that heading alone again, so the others stay as they were.
+Without the swap the page opens at the heading.
+
+It lists what the link that opened it counted: the library's, or one
+ended backfill's in the library, between its start and its finish.
+#}
+{% macro swap(section, url, words, cls='', expanded=none) -%}
+<a{% if cls %} class="{{ cls }}"{% endif %} href="{{ url }}#{{ section.element_id }}" hx-get="{{ url }}"
+   hx-target="#{{ section.element_id }}" hx-select="#{{ section.element_id }}" hx-swap="outerHTML"
+   {%- if expanded is not none %} aria-expanded="{{ 'true' if expanded else 'false' }}"{% endif %}>{{ words }}</a>
+{%- endmacro %}
+
+{# One open list: the models, 200 to a page, under what opened it. #}
+{% macro models_table(section, listing, caption, with_what) %}
+<tr class="skipped-list">
+  <td colspan="3">
+    {% if listing.models %}
+    {% set shown = 'showing ' ~ '{:,}'.format(listing.first) ~ '–' ~ '{:,}'.format(listing.last) ~ ' of ' ~ '{:,}'.format(listing.count) ~ '.' %}
+    <p class="meta">{{ caption ~ ': ' ~ shown if caption else shown | capitalize }}</p>
+    <table class="merge-table">
+      <thead><tr><th>Pack</th><th>File</th><th class="num">Size</th>{% if with_what %}<th>What the file is</th>{% endif %}</tr></thead>
+      <tbody>
+        {% for model in listing.models %}
+        <tr>
+          <td><a href="/packs/{{ model.pack_id }}">{{ model.display_name }}</a></td>
+          <td class="log-message">{{ model.relative_path }}</td>
+          <td class="num">{{ model.size }}</td>
+          {% if with_what %}<td>{{ model.what }}</td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if listing.previous or listing.next %}
+    <p class="log-paging">
+      {% if listing.previous %}{{ swap(section, listing.previous, '← Previous', 'button') }}{% endif %}
+      {% if listing.next %}{{ swap(section, listing.next, 'Next →', 'button') }}{% endif %}
+    </p>
+    {% endif %}
+    {% else %}
+    <p class="meta">Nothing left here. It may have been tried again since this page was opened.</p>
+    {% endif %}
+  </td>
+</tr>
+{% endmacro %}
+
+{% set count = '{:,}'.format(total) ~ (' model' if total == 1 else ' models') %}
+{# The drawing whose models the page lists, by its start or its finish. #}
+{% macro drawing_listed() -%}
+The tool {{ 'started to draw' if since else 'finished drawing' }} the thumbnails of “{{ library.label }}” {{ ago(since or until) }}.
+{%- endmacro %}
+{% if not sections %}
+<p class="meta">
+  {% if since or until %}
+  {{ drawing_listed() }} Every model that got no thumbnail then has been tried again or removed since.
+  {%- else %}
+  No model in “{{ library.label }}” failed its last attempt at a thumbnail.
+  {%- endif %} Nothing to show.
+</p>
+{% else %}
+<p class="meta">
+  {% if since or until %}
+  {{ drawing_listed() }} {{ count }} got no thumbnail.
+  {%- else %}
+  {{ count }} in “{{ library.label }}” produced no thumbnail on the last attempt.
+  {%- endif %} Most entries here are facts about the files rather than
+  faults: the tool has to open a file to find out what is in the file, and some files are not
+  models at all.
+</p>
+<p class="meta">
+  A model here is tried again the next time thumbnails are drawn if its file has changed, or
+  if a new version of the tool draws files differently. A model that needs too much memory is
+  tried again each time thumbnails are drawn.
+</p>
+
+{#
+The pass this page's button ran, from the failures recorded here, gave way to
+the library's Extensions and dates step, which the content index tells of
+every such file - rendered or not. It is in Clean up this library since the
+checks' own pages went.
+#}
+{% if not_models and extensions_step %}
+<p class="meta">
+  A file listed as not a model is most often one whose extension is wrong: a picture named
+  <code>.stl</code>. <a href="{{ extensions_step }}">Extensions and dates</a>, in Clean up this
+  library, gives it the extension its content calls for.
+</p>
+{% endif %}
+
+<table class="merge-table skipped-table">
+  <thead><tr><th>Recorded as</th><th class="num">Models</th><th></th></tr></thead>
+  {% for section in sections %}
+  <tbody id="{{ section.element_id }}" class="skipped-section">
+    <tr class="skipped-head">
+      <th scope="row">
+        {{- swap(section, section.toggle, section.label, 'skipped-toggle', section.is_open) -}}
+      </th>
+      <td class="num">{{ '{:,}'.format(section.count) }}</td>
+      <td>{{ swap(section, section.detailed_toggle, 'Hide the detailed list' if section.detailed else 'Detailed list') }}</td>
+    </tr>
+    {% if section.detailed %}
+    {{ models_table(section, section.detailed, 'Every model recorded as ' ~ section.recorded_as, true) }}
+    {% endif %}
+    {% if section.is_open %}
+    {% for row in section.rows %}
+    <tr class="skipped-row">
+      <td>{{ row.what }}</td>
+      <td class="num">{{ '{:,}'.format(row.count) }}</td>
+      <td>{{ swap(section, row.toggle, 'Hide' if row.listing else 'List them') }}</td>
+    </tr>
+    {% if row.listing %}
+    {{ models_table(section, row.listing, '', false) }}
+    {% endif %}
+    {% endfor %}
+    {% endif %}
+  </tbody>
+  {% endfor %}
+</table>
+{% endif %}
+{% endblock %}

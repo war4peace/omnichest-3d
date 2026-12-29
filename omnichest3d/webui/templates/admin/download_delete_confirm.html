@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Delete “{{ plan.unit.display_name }}”? - OmniChest 3D{% endblock %}
+{% block content %}
+<h2>Delete “{{ plan.unit.display_name }}”?</h2>
+{% include "partials/download_delete_confirm.html" %}
+{% endblock %}

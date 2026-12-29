@@ -1,0 +1,41 @@
+{# What the wizards' forms do by themselves (admin/library_wizard.html,
+   setup_wizard.html). #}
+<script>
+  // A box that is not checked turns off what it governs, which keeps what
+  // it holds and is sent all the same; and Select all.
+  (function () {
+    var form = document.getElementById('library-wizard');
+    var switches = form.querySelectorAll('[data-turns-on]');
+    var all = form.querySelector('[data-checks-all]');
+    var steps = all ? form.querySelectorAll('input[type="checkbox"][name="' + all.dataset.checksAll + '"]') : [];
+    function every() { return Array.prototype.every.call(steps, function (box) { return box.checked; }); }
+    function show() {
+      switches.forEach(function (box) {
+        if (box.disabled) { return; }
+        var governed = document.getElementById(box.dataset.turnsOn);
+        governed.classList.toggle('is-off', !box.checked);
+        governed.querySelectorAll('input, select').forEach(function (one) { one.disabled = !box.checked; });
+      });
+      if (all) { all.hidden = false; all.textContent = every() ? 'Clear all' : 'Select all'; }
+    }
+    if (all) {
+      all.addEventListener('click', function () {
+        var checked = !every();
+        steps.forEach(function (box) { box.checked = checked; });
+        show();
+      });
+    }
+    form.addEventListener('change', show);
+    form.addEventListener('formdata', function (event) {
+      switches.forEach(function (box) {
+        if (box.disabled || box.checked) { return; }
+        document.getElementById(box.dataset.turnsOn).querySelectorAll('input, select').forEach(function (one) {
+          if (one.type !== 'checkbox' || one.checked) { event.formData.append(one.name, one.value); }
+        });
+      });
+    });
+    // Also once the browser has put back what a page held.
+    window.addEventListener('pageshow', show);
+    show();
+  })();
+</script>

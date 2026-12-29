@@ -1,0 +1,17 @@
+{#
+One request on its way to a paired computer's helper (architecture.md,
+"The helper relay"), from routes_open.render_status.
+
+It asks for itself every second while the request is waiting or sent,
+under the request's own id, and stops once it is not (webui/polling.py).
+Nothing it shows is a timestamp.
+
+Every sentence is built on the server and names the computer, so a click
+that went to the wrong machine says so.
+#}
+<div class="open-status{% if ok %} open-status-ok{% elif failed %} open-status-failed{% endif %}"
+     role="status"{% if view %} {{ polled('open-request-' ~ view.id, '/open-requests/' ~ view.id, '1s', when=view.pending) }}{% endif %}>
+  <span class="open-status-message">{{ message }}</span>
+  {% if detail %}<code class="open-status-detail">{{ detail }}</code>{% endif %}
+  {% if computers_link %}<a href="/computers#this-browser">My computers</a>{% endif %}
+</div>

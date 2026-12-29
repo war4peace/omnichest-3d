@@ -1,0 +1,89 @@
+{#
+The rows alone, so htmx can swap them without redrawing the filter form
+(and without stealing focus from the search box mid-type). The whole
+page renders this too - admin/logs.html includes it - so there is one
+copy of the row markup, not two that drift.
+
+A date only appears when it CHANGES. The log's own timestamps are the
+server's local time and are printed exactly as they were written: this
+page deliberately does not run them through base.html's localizeTimes,
+because those `<time datetime>` values are ISO with a zone and these are
+not, so "localizing" them would mean guessing a zone and quietly
+shifting every row by it.
+#}
+<div id="log-rows">
+{% if log_page is none %}
+<div class="log-empty">
+  <p><strong>This server is logging to stderr, not to a file</strong>, so
+  there is nothing here to read.</p>
+  <p class="meta">
+    Set <code>OMNICHEST_LOG_FILE</code> to a path and restart, and every line
+    lands in a rotating file (10&nbsp;MB × 5) that this page reads. It is
+    unset by default on purpose: in a container the runtime collects
+    stdout, and a file inside the container is a file nobody reads.
+  </p>
+</div>
+{% elif not log_page.files_read %}
+<div class="log-empty">
+  <p><strong>Nothing has been written to the log yet.</strong></p>
+  <p class="meta">
+    <code>{{ log_file }}</code> is where this server logs, but the file is
+    not there. It appears on the first line written after a start, so
+    either this server has only just come up or something removed it.
+  </p>
+</div>
+{% elif not log_page.entries %}
+<div class="log-empty">
+  <p><strong>Nothing matched.</strong></p>
+  <p class="meta">
+    Searched {{ '{:,}'.format(log_page.scanned) }} entries in
+    {{ log_page.files_read | length }} file{{ '' if log_page.files_read | length == 1 else 's' }}.
+    {% if not show_http %}HTTP requests are hidden. Check <em>Show HTTP requests</em> if that is what you are looking for.{% endif %}
+    {% if log_page.truncated %}The search stopped early after
+    {{ '{:,}'.format(log_page.scanned) }} entries; narrow it with a level or a search term.{% endif %}
+  </p>
+</div>
+{% else %}
+<table class="log-table">
+  <tbody>
+  {% set state = namespace(day='') %}
+  {% for entry in log_page.entries %}
+    {% if entry.date_only and entry.date_only != state.day %}
+      {% set state.day = entry.date_only %}
+    <tr class="log-day"><th colspan="4">{{ entry.date_only }}</th></tr>
+    {% endif %}
+    <tr class="log-row">
+      <td class="log-time">{{ entry.time_only or '' }}</td>
+      <td class="log-level"><span class="log-chip log-{{ entry.level | lower or 'unknown' }}">{{ entry.level or '?' }}</span></td>
+      <td class="log-source">{{ entry.short_logger or '' }}</td>
+      <td class="log-message">{{ entry.message }}
+        {%- if entry.extra_lines %}
+        <details class="log-trace">
+          <summary>{{ entry.extra_lines | length }} more line{{ '' if entry.extra_lines | length == 1 else 's' }}</summary>
+          <pre>{% for line in entry.extra_lines %}{{ line }}
+{% endfor %}</pre>
+        </details>
+        {%- endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="meta log-footer">
+  {% if older %}Entries {{ '{:,}'.format(older + 1) }}–{{ '{:,}'.format(older + log_page.entries | length) }}{% else %}Newest {{ log_page.entries | length }}{% endif %} of what matched · searched {{ '{:,}'.format(log_page.scanned) }} entries in
+  {% for path in log_page.files_read %}<code>{{ path.name }}</code>{% if not loop.last %}, {% endif %}{% endfor %}
+  {%- if log_page.truncated %} · stopped early at {{ '{:,}'.format(log_page.scanned) }} entries, so there may be more further back{% endif %}
+</p>
+<p class="log-paging">
+  {% if older %}
+  {% set newer = [older - page_size, 0] | max %}
+  <a class="button" href="/admin/logs?{{ filter_query }}&amp;older={{ newer }}"
+     hx-get="/admin/logs?{{ filter_query }}&amp;older={{ newer }}" hx-target="#log-rows" hx-swap="outerHTML">&larr; Newer</a>
+  {% endif %}
+  {% if log_page.has_older %}
+  <a class="button" href="/admin/logs?{{ filter_query }}&amp;older={{ older + page_size }}"
+     hx-get="/admin/logs?{{ filter_query }}&amp;older={{ older + page_size }}" hx-target="#log-rows" hx-swap="outerHTML">Older &rarr;</a>
+  {% endif %}
+</p>
+{% endif %}
+</div>

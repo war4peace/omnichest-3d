@@ -1,0 +1,21 @@
+{#
+What a card's (i) shows, from /printers/<id>/about: what the printer is
+doing, all that is known of it, and its last five prints.
+#}
+<p class="printer-about-name">{{ p.name }}</p>
+{% include "partials/printer_live.html" %}
+{% include "partials/printer_facts.html" %}
+{% if runs %}
+<h4>Last prints</h4>
+<table class="printer-last"><tbody>
+  {% for run in runs %}
+  <tr>
+    <td><time datetime="{{ run.row.started_at }}">{{ run.row.started_at[:16]|replace('T', ' ') }}</time></td>
+    <td class="is-file" title="{{ run.name }}">{{ run.name }}</td>
+    <td>{{ run.outcome }}</td>
+  </tr>
+  {% endfor %}
+</tbody></table>
+{% else %}
+<p class="meta">No recorded prints.</p>
+{% endif %}

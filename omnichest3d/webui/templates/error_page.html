@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{#
+An address a browser opened and the server refused (webui/error_pages.py):
+what it is, in a heading and a sentence, and the way back.
+#}
+{% block title %}{{ heading }} - OmniChest 3D{% endblock %}
+{% block content %}
+<h2>{{ heading }}</h2>
+{% if sentence %}<p>{{ sentence }}</p>{% endif %}
+<p><a href="/packs">Back to the library</a></p>
+{% endblock %}

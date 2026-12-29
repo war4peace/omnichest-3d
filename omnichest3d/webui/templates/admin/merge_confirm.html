@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Merge into {{ plan.folder_name }} - OmniChest 3D{% endblock %}
+{% block content %}
+<h2>Merge into &ldquo;{{ plan.folder_name }}&rdquo;?</h2>
+<p class="meta">The merged pack will be at <code>{{ plan.destination }}</code>, holding
+   {{ plan.model_count }} model{{ '' if plan.model_count == 1 else 's' }} and
+   {{ plan.thumbnail_count }} rendered thumbnail{{ '' if plan.thumbnail_count == 1 else 's' }}.</p>
+<table class="merge-table">
+  <thead>
+    <tr><th>Pack</th><th>becomes the folder</th><th class="num">Models</th><th class="num">Marks</th></tr>
+  </thead>
+  <tbody>
+    {% for source in plan.sources %}
+    <tr>
+      <td>{{ source.display_name }}<br><small class="meta">{{ source.folder }}</small></td>
+      <td><code>{{ source.subfolder }}/</code></td>
+      <td class="num">{{ source.model_count }}</td>
+      <td class="num">{{ source.pack_mark_count }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if plan.notes %}
+<ul class="merge-notes">
+  {% for note in plan.notes %}<li>{{ note }}</li>{% endfor %}
+</ul>
+{% endif %}
+<p class="error">
+  This cannot be undone in one step. The folders can be moved out again from the merged
+  pack&rsquo;s page, but each pack&rsquo;s own tags, cover and marks are not split back.
+</p>
+<form method="post" action="/admin/packs/merge">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% for pack_id in pack_ids %}
+  <input type="hidden" name="ids" value="{{ pack_id }}">
+  {% endfor %}
+  <input type="hidden" name="folder_name" value="{{ plan.folder_name }}">
+  <input type="hidden" name="category" value="{{ plan.category }}">
+  <button type="submit" class="danger">Merge {{ plan.sources|length }} packs</button>
+</form>
+<p><a href="/admin/packs/merge?{% for pack_id in pack_ids %}ids={{ pack_id }}{% if not loop.last %}&amp;{% endif %}{% endfor %}">Back</a></p>
+{% endblock %}

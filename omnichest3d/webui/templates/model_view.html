@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% import "_macros.html" as macros %}
+{% import "partials/open_menu.html" as openmenu %}
+{% block title %}{{ model.relative_path }} - OmniChest 3D{% endblock %}
+{% block head %}
+{% include "partials/viewer_importmap.html" %}
+{% if state.viewable %}
+<script type="module">
+  import { mountViewer } from '{{ static_url("viewer.js") }}';
+  mountViewer(document.getElementById('viewer-root'));
+</script>
+{% endif %}
+{% endblock %}
+{% block content %}
+<p class="viewer-breadcrumb">
+  <a href="/packs/{{ pack.id }}">&laquo; {{ pack.display_name }}</a>
+  <span class="crumb-sep">/</span> {{ model.relative_path }}
+  <span class="crumb-sep">&middot;</span> <a href="{{ download_url }}">Download</a>
+  {% if model.orientation and not corrupted %}
+  <span class="crumb-sep">&middot;</span>
+  <a href="{{ download_url }}?upright=1"
+     title="Download a binary-STL copy turned to the saved orientation">Download upright</a>
+  {% endif %}
+</p>
+{# One model, so the slicers are simply listed - there is no row to swap
+   and no element budget to keep (architecture.md, "The helper relay").
+   Above the viewer on purpose: a model too large to preview is exactly
+   the one worth opening in a slicer. #}
+{% if offer and offer.paired %}
+{{ openmenu.menu(pack, model, offer, csrf_token, corrupted=corrupted, floating=False) }}
+<div id="open-status" class="open-status-area"></div>
+{% if model.orientation %}
+{# A slicer is given the file as it is stored, and has rotation tools of
+   its own. Said out loud here because this page offers the turned
+   download right above it. #}
+<p class="meta">Opening sends the file as it is stored. The saved turn is not applied.</p>
+{% endif %}
+{% endif %}
+{% if state.status == 'corrupted' %}
+{# Its sound part showed a model marked corrupted as sound: the icon and
+   the sentence instead, and no viewer is loaded. #}
+<div class="viewer-denied">
+  {{ macros.denied_icon() }}
+  <p>{{ state.message }}</p>
+</div>
+{% elif state.status == 'too_large' %}
+<p class="error">{{ state.message }}</p>
+<p class="meta">You can still <a href="{{ download_url }}">download the file</a> and open it in a slicer.</p>
+{% else %}
+<div id="viewer-root" class="viewer viewer-page" data-viewer-load="{{ mesh_url }}"
+     data-viewer-size="{{ model.size_bytes }}"
+     data-viewer-orientation="{{ model.orientation or '' }}"{{ macros.viewer_print(pack, model, colours, csrf_token, user.role == 'admin') }}
+     {% if state.status == 'large' %}data-viewer-warning="{{ state.message }}"{% endif %}>
+  <button type="button" class="button" data-viewer-start>Load 3D view ({{ model.size_bytes|filesizeformat }})</button>
+  <noscript><p class="meta">The 3D view needs JavaScript. <a href="{{ download_url }}">Download the file</a> instead.</p></noscript>
+</div>
+{% endif %}
+{% if colours %}
+{# The colours its print uses and what the Filament Manager has for them, as the
+   pack page's pop-up shows them. #}
+<section class="model-colours" id="colours" aria-labelledby="model-colours-title">
+  <h3 id="model-colours-title">{{ macros.colour_wheel() }} Colors</h3>
+  {% include "partials/colour_matches.html" %}
+</section>
+{% endif %}
+{% endblock %}

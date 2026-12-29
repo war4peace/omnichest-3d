@@ -1,0 +1,4 @@
+{# What a tick answers with: the slicer's tick on every computer's line
+   of the platform that lists it, each in its place (routes_computers.mark_slicer_tested). #}
+{% import "partials/slicer_tested.html" as ticks with context %}
+{% for computer_id in computer_ids %}{{ ticks.tick(computer_id, slicer, tested[platform], platform, oob=true) }}{% endfor %}

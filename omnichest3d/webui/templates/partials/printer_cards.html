@@ -1,0 +1,199 @@
+{% import "_macros.html" as macros %}
+{#
+What the Printers page's search, filters and switches redraw, and its poll
+every five seconds: the states as filters, how the page is drawn, the
+printers in use as cards or as the List, and the retired ones folded at
+the bottom. From `_listed` (webui/routes_printers.py) with the page, and
+from /printers/cards for the poll, for all of them in one answer;
+base.html replaces only what changed in it, so a box being used is left
+alone.
+
+Put on the page, it asks at once (`load`): the page waited for no printer.
+Its answers carry that trigger too, though nothing is loaded by them:
+without it the first one would differ in its own attributes and be swapped
+in whole, under a box being used.
+
+A group is a heading that counts its printers and folds. An area's racks
+are headings under it only where it has more than one. `data-search` and
+`data-drawn` are what the page's script compares (printers.html).
+#}
+{% set admin = user.role == 'admin' %}
+{% set as_list = drawn.view == 'list' %}
+{% set eta = drawn.time == 'eta' %}
+{% macro time(one) -%}
+{%- if eta and one.eta %}<time datetime="{{ one.eta }}" data-eta>{{ one.eta[11:16] }} UTC</time>{% else %}{{ one.left }}{% endif -%}
+{%- endmacro %}
+{% macro card(one) %}
+<article class="printer-card{% if one.state.key == 'trouble' %} needs-attention{% endif %}">
+  <div class="printer-card-top">
+    {{ macros.printer_dot(one.state) }}
+    <a class="printer-card-name" href="/printers/{{ one.printer.id }}" title="{{ one.printer.name }}">{{ one.printer.name }}</a>
+    <button type="button" class="printer-about-mark needs-script" data-printer="{{ one.printer.id }}" aria-label="About {{ one.printer.name }}">i</button>
+  </div>
+  {% if one.percent or one.left %}
+  <div class="printer-card-state"><span>{{ one.percent }}</span><span{% if not one.left %} class="is-words"{% endif %}>{{ time(one) if one.left else one.state.words }}</span></div>
+  {% else %}
+  <div class="printer-card-state"><span class="is-words" title="{{ one.state.words }}">{{ one.state.words }}</span></div>
+  {% endif %}
+</article>
+{% endmacro %}
+{% macro grid(cards) %}
+<div class="printer-grid">{% for one in cards %}{{ card(one) }}{% endfor %}</div>
+{% endmacro %}
+{% macro tally(group) %}
+{%- if listing.tallied %}{% for key, n in group.tally() %} · {% if key == 'trouble' %}<span class="printer-trouble">{{ n }} need{{ 's' if n == 1 }} attention</span>{% else %}{{ n }} {{ key }}{% endif %}{% endfor %}{% endif -%}
+{% endmacro %}
+{% macro racks(group) %}
+{% for rack in group.racks %}
+{% if group.racks_named %}
+<div class="printer-rack">
+  <p class="printer-rack-name">{{ rack.name }} · {{ rack.cards|length }}</p>
+  {{ grid(rack.cards) }}
+</div>
+{% else %}{{ grid(rack.cards) }}{% endif %}
+{% endfor %}
+{% endmacro %}
+{#  A group's row in the List, an area's racks each their own, with a box
+    that ticks all of it. #}
+{% macro list_heading(name, cards, counts='') %}
+<tr class="printer-list-group">
+  {% if admin %}<td class="printer-tick"><input type="checkbox" class="needs-script" data-ticks="{{ cards|map(attribute='printer.id')|join(',') }}" aria-label="Select all of {{ name }}"></td>{% endif %}
+  <th colspan="{{ listing.columns|length }}" scope="rowgroup">{{ name }} <span class="meta">{{ cards|length }}{{ counts }}</span></th>
+</tr>
+{% endmacro %}
+{% macro list_rows(cards) %}
+{% for one in cards %}
+<tr class="printer-list-row">
+  {% if admin %}<td class="printer-tick"><input type="checkbox" name="printer" value="{{ one.printer.id }}" form="printers-ticked" autocomplete="off" aria-label="Select {{ one.printer.name }}"></td>{% endif %}
+  {% for column in listing.columns %}
+  {% if column.key == 'name' %}<td class="is-name"><a href="/printers/{{ one.printer.id }}">{{ one.printer.name }}</a></td>
+  {% elif column.key == 'state' %}<td class="is-state">{{ macros.printer_dot(one.state) }}{{ one.state.words }}</td>
+  {% elif column.key == 'done' %}<td class="num-cell">{{ one.percent }}</td>
+  {% elif column.key == 'left' %}<td class="num-cell">{{ time(one) }}</td>
+  {% elif column.key == 'file' %}<td class="is-file"{% if one.file %} title="{{ one.file }}"{% endif %}>{{ one.file }}</td>
+  {% elif column.key == 'place' %}<td>{{ printer_place(one.printer) }}</td>
+  {% elif column.key == 'model' %}<td>{{ printer_made(one.printer) }}</td>
+  {% elif column.key == 'technology' %}<td>{{ printer_technology(one.printer) }}</td>
+  {% elif column.key == 'size' %}<td class="is-size">{{ printer_size(one.printer) }}</td>
+  {% else %}<td>{{ one.printer[column.key] or '' }}</td>
+  {% endif %}
+  {% endfor %}
+</tr>
+{% endfor %}
+{% endmacro %}
+{#  A search, a switch and the poll all draw this element again, so they
+    take turns: whatever a person does ends a poll on its way, and no poll
+    starts before its answer. The poll's answer would else put in a new
+    element, and the search's be drawn into the one it replaced. #}
+<div class="printer-cards" hx-sync="this:abort" data-search="{{ drawn.q }}" data-drawn="{{ drawn.view }} {{ drawn.grouping }} {{ drawn.time }}" {{ polled('printer-cards', drawn.cards_address(), '5s', when=live, also='load') }}>
+{% if query.unrecognized %}
+<p class="search-unrecognized">Not understood, ignored: {{ query.unrecognized|join(', ') }}</p>
+{% endif %}
+{% if listing.total %}
+<div class="printer-states">
+  <a class="chip{% if not query.asks_state %} is-on{% endif %}" href="{{ drawn.searching('state', none) }}">All {{ listing.found_whatever_state }}</a>
+  {% for state in listing.states %}
+  <a class="chip{% if state.on %} is-on{% endif %}" href="{{ drawn.searching('state', state.name|lower) }}">{{ macros.printer_dot(state, silent=true) }}{{ state.name }} {{ state.count }}</a>
+  {% endfor %}
+</div>
+{#  Each choice is kept on the account, and the address it leaves behind
+    does not name it, so Back never brings one back. #}
+<div class="printer-drawn">
+  <form class="filter-category" method="get" action="/printers">
+    {% if drawn.q %}<input type="hidden" name="q" value="{{ drawn.q }}">{% endif %}
+    {% if not listing.is_sorted_by('name') or listing.descending %}<input type="hidden" name="sort" value="{{ listing.sort }}">{% endif %}
+    <label for="printers-group">Group by</label>
+    <select id="printers-group" name="group" autocomplete="off"
+            hx-get="/printers" hx-trigger="change" hx-include="closest form" hx-target="#printer-cards"
+            hx-select="#printer-cards" hx-swap="outerHTML" hx-sync="#printer-cards:replace" hx-replace-url="{{ drawn.address() }}">
+      {% for key, name in groupings.items() %}
+      <option value="{{ key }}"{% if drawn.grouping == key %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="needs-no-script">Go</button>
+  </form>
+  {% for label, kept, choices in (('View', 'view', (('cards', 'Cards'), ('list', 'List'))), ('Time', 'time', (('left', 'Remaining'), ('eta', 'ETA')))) %}
+  <div class="view-chips">
+    <span class="filter-label">{{ label }}</span>
+    {% for key, name in choices %}
+    {% set on = drawn[kept] == key %}
+    <a class="chip{% if on %} is-on{% endif %}" href="{{ drawn.address(**{kept: key}) }}" hx-get="{{ drawn.address(**{kept: key}) }}"
+       hx-target="#printer-cards" hx-select="#printer-cards" hx-swap="outerHTML" hx-sync="#printer-cards:replace" hx-replace-url="{{ drawn.address() }}"
+       {%- if on %} aria-current="true"{% endif %}>{{ name }}</a>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% if as_list and admin and listing.total %}
+{#  The List's ticks. The page's script keeps them in this tab while the
+    list is searched, sorted and drawn again, and `also` is what is
+    ticked and out of sight. #}
+<form class="printer-ticked" id="printers-ticked" method="get" action="/printers/change" data-in-use="{{ in_use|join(',') }}">
+  <input type="hidden" name="back" value="{{ drawn.address() }}">
+  <input type="hidden" name="also" value="">
+  <button type="submit" class="secondary" data-fetch-modal="Change printers">Change…</button>
+  <button type="submit" class="secondary" formaction="/printers/retire" data-fetch-modal="Retire printers">Retire…</button>
+  <span class="meta">Select printers to change several at once.</span>
+  <a href="{{ drawn.address() }}" class="printer-untick" hidden>Deselect all</a>
+</form>
+{% endif %}
+<div class="printer-groups">
+{% if not listing.total %}
+{% if any_retired %}
+<p class="meta">No printer is in use.</p>
+{% else %}
+<p class="meta">No printers yet.{% if admin %} Press <strong>Add printer…</strong> above.{% endif %}</p>
+{% endif %}
+{% elif not listing.found %}
+<p class="meta">No printer{% if retired %} in use{% endif %} matches.</p>
+{% elif as_list %}
+<div class="table-scroll">
+<table class="printer-list">
+  <thead>
+    <tr>
+      {% if admin %}<th class="printer-tick"></th>{% endif %}
+      {% for column in listing.columns %}
+      {% set on = listing.is_sorted_by(column.key) %}
+      {% set heading = 'ETA' if column.key == 'left' and eta else column.heading %}
+      <th class="sortable{% if on %} is-on{% endif %}{% if column.numeric %} num-cell{% endif %}" scope="col"
+          {% if on %}aria-sort="{{ 'descending' if listing.descending else 'ascending' }}"{% endif %}>
+        <a href="{{ drawn.sorted_by(column.key) }}"
+           title="{% if on %}Reverse this order{% else %}Sort by {{ heading if heading == 'ETA' else heading|lower }}{% endif %}">{{ heading }}{% if on %} {{ '↓' if listing.descending else '↑' }}{% endif %}</a>
+      </th>
+      {% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for group in listing.groups %}
+    {% if group.racks_named %}
+    {% for rack in group.racks %}
+    {{ list_heading(group.name ~ ', ' ~ rack.name[:1]|lower ~ rack.name[1:], rack.cards, tally(rack)) }}
+    {{ list_rows(rack.cards) }}
+    {% endfor %}
+    {% else %}
+    {% if group.name %}{{ list_heading(group.name, group.cards, tally(group)) }}{% endif %}
+    {{ list_rows(group.cards) }}
+    {% endif %}
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+{% for group in listing.groups %}
+{% if group.name %}
+<details class="printer-group" data-fold="{{ listing.grouping }} {{ group.name }}" open>
+  <summary>{{ group.name }} <span class="meta">{{ group.cards|length }}{{ tally(group) }}</span></summary>
+  {{ racks(group) }}
+</details>
+{% else %}{{ racks(group) }}{% endif %}
+{% endfor %}
+{% endif %}
+{% if retired %}
+<details class="printer-group is-retired" id="retired-printers"{% if listing.total and not listing.found %} open{% endif %}>
+  <summary>Retired printers <span class="meta">{{ retired|length }}</span></summary>
+  {{ grid(retired) }}
+</details>
+{% endif %}
+</div>
+</div>

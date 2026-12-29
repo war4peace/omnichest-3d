@@ -1,0 +1,15 @@
+{#
+Run's question: the body of the pop-up the Import page's Run... opens
+(base.html, data-fetch-modal), and of the page the same link reaches
+without JavaScript (admin/run_confirm.html). Continue is the statement the
+run cannot start without, so it carries it; the run checks it again,
+because a form is not the only thing that can POST. Cancel closes the
+pop-up, or goes back to the Import page's Run tab where there is none.
+#}
+<p>Make sure every download has finished.</p>
+<form method="post" action="/admin/import/run" class="confirm-actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="downloads_finished" value="yes">
+  <button type="submit" class="danger">Continue</button>
+  <a class="button secondary" href="/admin/import/run" data-modal-dismiss>Cancel</a>
+</form>

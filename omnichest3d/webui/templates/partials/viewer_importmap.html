@@ -1,0 +1,15 @@
+{# The 3D viewer's module map. Bare "three" and "three/addons/..." are what
+   viewer.js and OrbitControls import; the vendored files sit under
+   /static/three/ in npm's own layout, so the addons prefix maps one folder
+   onto one folder. Included from a page's {% block head %}, before any
+   module <script>. "three" is named by its content
+   (webui/static_assets.py); what it and viewer.js import by a plain path,
+   three.core.js and the addons, the browser asks about every time. #}
+<script type="importmap">
+{
+  "imports": {
+    "three": "{{ static_url('three/three.module.js') }}",
+    "three/addons/": "/static/three/addons/"
+  }
+}
+</script>

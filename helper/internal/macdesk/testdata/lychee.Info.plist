@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>English</string>
+	<key>CFBundleExecutable</key>
+	<string>LycheeSlicer</string>
+	<key>CFBundleIconFile</key>
+	<string>Icon.icns</string>
+	<key>CFBundleIdentifier</key>
+	<string>co.lychee.lycheeslicer</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>LycheeSlicer</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>1.0</string>
+	<key>LSEnvironment</key>
+	<dict>
+		<key>MallocNanoZone</key>
+		<string>0</string>
+	</dict>
+	<key>LSMinimumSystemVersion</key>
+	<string>10.16.0</string>
+	<key>NSMainNibFile</key>
+	<string>MainMenu</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<!-- Required since macOS 15 (Sequoia): without this key the system cannot
+	     even present the "Local Network" prompt, and every multicast/mDNS
+	     send from the bundle is dropped. Printer discovery (DNS-SD on
+	     224.0.0.251:5353) and direct printer connections both go through it.
+	     Note this is the MAIN bundle only - whether TCC attributes the
+	     renderer helper's traffic here, or wants the key in the helper
+	     plist too, is what the packaged-bundle run has to measure. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>LycheeSlicer needs local network access to discover 3D printers and send print jobs to them.</string>
+	<key>NSSupportsAutomaticGraphicsSwitching</key>
+	<true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>LycheeSlicer URL</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>lycheeslicer</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>co.lychee.lycheeslicer.lys</string>
+			<key>UTTypeDescription</key>
+			<string>Lychee Slicer scene</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>lys</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Lychee Slicer scene</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>co.lychee.lycheeslicer.lys</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

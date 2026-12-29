@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Runs the checks CI does, before anything leaves this machine - unless
+# they have already passed on what is being pushed.
+#
+# OPT-IN. Nothing installs this behind your back:
+#
+#   git config core.hooksPath .githooks
+#
+# To skip it once, git already has the escape hatch: git push --no-verify
+#
+# DIFF-AWARE. scripts/check.sh records the tree it last passed on, and for
+# each commit being pushed this compares that tree with the one being
+# pushed:
+#
+#   * identical            -> nothing to do; it was just checked.
+#   * differs only in the documents tests/unit/test_docs.py reads
+#     (README.md, CHANGELOG.md, CONTRIBUTING.md, architecture.md,
+#     docs/*.md, and the folders under docs/; a case pattern's * matches a
+#     / too, so docs/*.md covers them all)
+#                          -> run test_docs.py alone, which is under a
+#                             second, rather than nine minutes of a suite
+#                             no line of which reads a document.
+#   * anything else, no record, or a record git has since pruned
+#                          -> the full scripts/check.sh, as before.
+#
+# A MOVE NAMES WHERE THE FILE CAME FROM TOO: `git diff --name-only` finds
+# renames and lists only where a file went, so a module, a packaged file
+# or a file a test reads, moved to docs/<name>.md, read as one document
+# and the suite did not run. `--no-renames` lists the path it left as
+# well, which asks for the full check.
+#
+# WHAT IS PUSHED, NOT WHAT IS ON DISK. Whichever check runs, it runs in a
+# worktree of the commit being pushed, made for it and removed after. Run
+# in this checkout, both read the working tree: a commit with a broken
+# link was pushed because the file on disk had been fixed since and not
+# committed, and a correct commit could be refused for an edit not yet
+# saved. One run per distinct tree pushed. The interpreter is this
+# checkout's venv (or $PYTHON), named by its full path because a worktree
+# has no .venv, and PYTHONPATH points at the worktree so every process
+# imports the code being pushed.
+#
+# The docs-only list is deliberately exactly what test_docs.py reads and
+# nothing wider: no code, template, Go file or package-data glob in this
+# repository reads a markdown file, which was checked when this was
+# written - but a stray .md anywhere else (say, one day, under
+# omnichest3d/webui/static/, which IS packaged) still gets the full check.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+REPO="$PWD"
+PYTHON="${PYTHON:-.venv/bin/python}"
+case "$PYTHON" in /*) ;; */*) PYTHON="$REPO/$PYTHON" ;; esac
+export PYTHON
+
+# check.sh records into the repository's own git folder, which is the
+# same one from a worktree.
+stamp="$(git rev-parse --path-format=absolute --git-common-dir)/omnichest-checked-tree"
+checked=""
+why=""
+if [ ! -f "$stamp" ]; then
+    why="no green check recorded yet"
+elif ! git cat-file -e "$(cat "$stamp")^{tree}" 2>/dev/null; then
+    why="the recorded tree is gone"
+else
+    checked="$(cat "$stamp")"
+fi
+
+# What each pushed tree needs, one line per tree: "<tree> <commit> full|docs <why>".
+zero="0000000000000000000000000000000000000000"
+plan=""
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+    [ "$local_sha" = "$zero" ] && continue   # a branch delete pushes no content
+    pushed="$(git rev-parse "${local_sha}^{tree}")"
+    [ "$pushed" = "$checked" ] && continue
+    case "$plan" in *"$pushed "*) continue ;; esac   # this tree is on the list already
+    need="docs"
+    reason="only documents changed since the last green check"
+    if [ -z "$checked" ]; then
+        need="full"
+        reason="$why"
+    else
+        while IFS= read -r path; do
+            case "$path" in
+                "" | README.md | CHANGELOG.md | CONTRIBUTING.md | architecture.md | docs/*.md) ;;
+                *) need="full"; reason="$path changed since the last green check"; break ;;
+            esac
+        done <<< "$(git diff --no-renames --name-only "$checked" "$pushed")"
+    fi
+    plan+="$pushed $local_sha $need $reason"$'\n'
+done
+
+if [ -z "$plan" ]; then
+    echo "pre-push: exactly this tree passed scripts/check.sh - nothing to re-run"
+    exit 0
+fi
+
+worktrees=()
+cleanup() {
+    for wt in "${worktrees[@]}"; do
+        git -C "$REPO" worktree remove --force "$wt" >/dev/null 2>&1 || rm -rf "$wt"
+    done
+    git -C "$REPO" worktree prune >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+failed=""
+while read -r _tree sha need reason; do
+    [ -n "$sha" ] || continue
+    wt="$(mktemp -d "${TMPDIR:-/tmp}/omnichest-pre-push.XXXXXX")"
+    worktrees+=("$wt")
+    git worktree add -q --detach "$wt" "$sha" </dev/null
+    if [ "$need" = "full" ]; then
+        echo "pre-push: $reason - running the full check on ${sha:0:12}"
+        (cd "$wt" && PYTHONPATH="$wt${PYTHONPATH:+:$PYTHONPATH}" scripts/check.sh </dev/null) || failed=1
+    else
+        # The records' own tests too, where the repository has records.
+        tests=(tests/unit/test_docs.py)
+        [ ! -f "$wt/tests/unit/test_records.py" ] || tests+=(tests/unit/test_records.py)
+        echo "pre-push: $reason - running ${tests[*]} on ${sha:0:12}"
+        (cd "$wt" && PYTHONPATH="$wt${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" -m pytest "${tests[@]}" -q </dev/null) || failed=1
+    fi
+done <<< "$plan"
+
+if [ -n "$failed" ]; then
+    echo "pre-push: the checks failed on what is being pushed - nothing was pushed" >&2
+    exit 1
+fi

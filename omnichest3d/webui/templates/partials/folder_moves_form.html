@@ -1,0 +1,53 @@
+{#
+Move to category...'s first view: which category the ticked folders go
+to - one that exists, or a new one typed
+- and whether they keep this pack's tags. The body of the pop-up the
+pack page opens (base.html, data-fetch-modal), and of
+admin/folder_moves_form.html without JavaScript. Continue answers inside
+the pop-up (data-modal-form).
+#}
+{% set n = folders | length %}
+<span hidden data-modal-title>Move {{ n }} folder{{ '' if n == 1 else 's' }} to a category</span>
+{% if error %}
+<p class="error">{{ error }}</p>
+{% endif %}
+{% if not folders %}
+<p>Select one or more folders on the pack page and press &ldquo;Move to category&rdquo;.</p>
+<p class="confirm-actions"><a href="/packs/{{ pack.id }}" data-modal-dismiss>Close</a></p>
+{% else %}
+<p>Each folder becomes a pack of its own in the category you choose.</p>
+<form method="post" action="/packs/{{ pack.id }}/move-folders/preview" class="folder-move-form" data-modal-form>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% for name in folders %}
+  <input type="hidden" name="ids" value="{{ name }}">
+  {% endfor %}
+  <label class="merge-field">
+    <span>Category</span>
+    <select name="category">
+      {% if category not in categories %}<option value="">Choose a category</option>{% endif %}
+      {% for name in categories %}
+      <option value="{{ name }}"{% if name == category %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="merge-field">
+    <span>&hellip; or a new one</span>
+    <input type="text" name="new_category" value="{{ new_category }}" placeholder="leave empty to use the category above">
+  </label>
+  {% if tags %}
+  <fieldset class="merge-field">
+    <legend>Tags</legend>
+    <label><input type="radio" name="tags" value="keep"{% if keep_tags %} checked{% endif %}>
+      Keep this pack&rsquo;s tags: {{ tags | join(', ') }}</label>
+    <label><input type="radio" name="tags" value="clear"{% if not keep_tags %} checked{% endif %}>
+      No tags</label>
+  </fieldset>
+  {% else %}
+  <p class="meta">This pack has no tags.</p>
+  {% endif %}
+  <p class="confirm-actions">
+    <button type="submit">Continue</button>
+    <a href="/packs/{{ pack.id }}" data-modal-dismiss>Cancel</a>
+  </p>
+</form>
+{% endif %}

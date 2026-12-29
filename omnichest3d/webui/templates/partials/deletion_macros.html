@@ -1,0 +1,111 @@
+{#
+What a deletion takes with it, as every list of something going says it:
+the marks, the printed status, printer and turn, the colour templates, the
+print links and the print jobs recorded inside, and for a pack its tags
+and its picture. The pop-ups' rows of a <dl class="delete-summary">, from
+library_db.pack_deletion_summary and model_deletion_summary; and a pack in
+a clean-up step's list, from webui/going.py's Going, which carries the
+summary's names. A person who marked several of them is one person.
+#}
+{% import "_macros.html" as macros %}
+{% macro people(count) %}{{ count }} {{ "person" if count == 1 else "people" }}{% endmacro %}
+{# The colour templates of what goes: "1 colour template", "2 colour
+   templates". #}
+{% macro templates(count) %}{{ count }} color template{{ "" if count == 1 else "s" }}{% endmacro %}
+
+{% macro picture(m) -%}
+{# One model's picture, as its row draws it: the denied icon for a
+   corrupted one, its thumbnail, or a dash. #}
+<span class="delete-file-picture">
+  {%- if m.row.corrupted_kind -%}
+  {{ macros.denied_icon("This file is corrupted, so its picture is not shown.") }}
+  {%- elif m.row.thumbnailed -%}
+  <img src="{{ versioned('/thumbnails/' ~ m.row.id, m.row.thumbnail_generated_at) }}" alt="" loading="lazy">
+  {%- else -%}
+  <span class="no-thumb" title="No preview available"></span>
+  {%- endif -%}
+</span>
+{%- endmacro %}
+
+{% macro marks(summary) -%}
+{# The Marks row's words. #}
+  {%- if summary.favorited_by and summary.wishlisted_by -%}
+  Favorited by {{ people(summary.favorited_by) }}, wishlisted by {{ people(summary.wishlisted_by) }}
+  {%- elif summary.favorited_by -%}
+  Favorited by {{ people(summary.favorited_by) }}
+  {%- elif summary.wishlisted_by -%}
+  Wishlisted by {{ people(summary.wishlisted_by) }}
+  {%- else -%}
+  none
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro set_on(summary) -%}
+{# What is set on the models that go: how many carry each. #}
+  {%- set said = [] -%}
+  {%- if summary.printed %}{% set _ = said.append("a printed status on " ~ summary.printed) %}{% endif -%}
+  {%- if summary.with_printer %}{% set _ = said.append("a printer on " ~ summary.with_printer) %}{% endif -%}
+  {%- if summary.turned %}{% set _ = said.append("a turn on " ~ summary.turned) %}{% endif -%}
+  {%- if summary.with_technology %}{% set _ = said.append("a print technology on " ~ summary.with_technology) %}{% endif -%}
+  {%- if summary.colour_templates %}{% set _ = said.append(templates(summary.colour_templates)) %}{% endif -%}
+  {{- (said | join(", ") | capitalize) if said else "none" -}}
+{%- endmacro %}
+
+{% macro what_goes(summary, set_on_label="Set on them", linked_to="to them", recorded_in="in this folder") %}
+  <dt>Marks</dt>
+  <dd>{{ marks(summary) }}</dd>
+  <dt>{{ set_on_label }}</dt>
+  <dd>{{ set_on(summary) }}</dd>
+  {{ prints(summary, linked_to, recorded_in) }}
+{% endmacro %}
+
+{% macro prints(summary, linked_to, recorded_in) %}
+{# The print jobs that lose their link, and those recorded inside what
+   goes, which the next print scan forgets with their links. #}
+  <dt>Prints</dt>
+  <dd>
+    {%- set said = [] -%}
+    {%- set to = (" " ~ linked_to) if linked_to else "" -%}
+    {%- if summary.print_jobs == 1 %}{% set _ = said.append("1 print job loses its link" ~ to) %}
+    {%- elif summary.print_jobs %}{% set _ = said.append(summary.print_jobs ~ " print jobs lose their link" ~ to) %}{% endif -%}
+    {%- if summary.prints_inside == 1 %}{% set _ = said.append("1 print job recorded " ~ recorded_in ~ " is forgotten at the next print scan") %}
+    {%- elif summary.prints_inside %}{% set _ = said.append(summary.prints_inside ~ " print jobs recorded " ~ recorded_in ~ " are forgotten at the next print scan") %}{% endif -%}
+    {{- said | join("; ") if said else "none" -}}
+  </dd>
+{% endmacro %}
+
+{% macro with_it(g) -%}
+{# For a pack in a list (a Going): one line saying what goes with it,
+   only what there is, or nothing at all. #}
+  {%- set said = [] -%}
+  {%- if g.tags %}{% set _ = said.append(("its tag " if g.tags | length == 1 else "its tags ") ~ g.tags | join(", ")) %}{% endif -%}
+  {%- set marked = [] -%}
+  {%- if g.favorited_by %}{% set _ = marked.append("favorited by " ~ g.favorited_by ~ (" person" if g.favorited_by == 1 else " people")) %}{% endif -%}
+  {%- if g.wishlisted_by %}{% set _ = marked.append("wishlisted by " ~ g.wishlisted_by ~ (" person" if g.wishlisted_by == 1 else " people")) %}{% endif -%}
+  {%- if marked %}{% set _ = said.append(marked | join(", ")) %}{% endif -%}
+  {%- set models = [] -%}
+  {%- if g.printed %}{% set _ = models.append("a printed status on " ~ g.printed) %}{% endif -%}
+  {%- if g.with_printer %}{% set _ = models.append("a printer on " ~ g.with_printer) %}{% endif -%}
+  {%- if g.turned %}{% set _ = models.append("a turn on " ~ g.turned) %}{% endif -%}
+  {%- if g.with_technology %}{% set _ = models.append("a print technology on " ~ g.with_technology) %}{% endif -%}
+  {%- if models %}{% set _ = said.append(models | join(", ") ~ " of its models") %}{% endif -%}
+  {%- if g.colour_templates %}{% set _ = said.append(templates(g.colour_templates)) %}{% endif -%}
+  {%- if g.print_jobs == 1 %}{% set _ = said.append("1 print job loses its link") %}
+  {%- elif g.print_jobs %}{% set _ = said.append(g.print_jobs ~ " print jobs lose their link") %}{% endif -%}
+  {%- if g.prints_inside == 1 %}{% set _ = said.append("1 print job recorded in it is forgotten at the next print scan") %}
+  {%- elif g.prints_inside %}{% set _ = said.append(g.prints_inside ~ " print jobs recorded in it are forgotten at the next print scan") %}{% endif -%}
+  {%- if said %}<span class="meta going-with">What goes with it: {{ said | join("; ") }}.</span>{% endif -%}
+{%- endmacro %}
+
+{% macro pack(g, folder="") -%}
+{# A pack that goes, in a clean-up step's list: its picture, its name
+   linking to its page, the caller's line (what it holds, its size), and
+   what goes with it. A folder no pack row is for (g none, the Mac
+   leftovers step's) is drawn by its `folder` name, with no link. #}
+<figure class="junk-pack">
+  {% if g and g.picture %}<img src="{{ g.picture }}" alt="{{ g.name }}" loading="lazy">{% else %}<div class="pack-thumb-placeholder">No picture</div>{% endif %}
+  <figcaption>{% if g %}<a href="/packs/{{ g.pack_id }}">{{ g.name }}</a>{% else %}{{ folder }} <span class="meta">Not in the library</span>{% endif %}
+
+    <span class="meta">{{ caller() }}</span>{% if g %}{{ with_it(g) }}{% endif %}</figcaption>
+</figure>
+{% endmacro %}

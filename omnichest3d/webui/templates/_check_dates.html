@@ -1,0 +1,45 @@
+{#
+A clean-up step's dates and what its last check found, said as of then:
+*Checked*, the last look that ran to its end - a stopped one keeps
+nothing - and *Run*, the last action that did, each a time ago, the date
+and time under the pointer (webui/times_ago.py); *Checked and run* when
+the two read the same words. The Extensions step, whose list is the
+index's own, says it is *Up to date*. Never *Nothing to do*: the library
+may have changed since, and the row would not know. A check an earlier
+step's run has made old names that run. The Libraries tab's rows and
+Clean up this library's steps draw them alike. `step` is a
+webui/cleanup.StepState.
+#}
+
+{#- *Checked: 15 days ago · Run: 39 days ago*, *Checked and run: 38 days
+    ago, before Extensions and dates ran*, *Up to date: every file has
+    been read for its extension · Run: 19 days ago*. #}
+{%- macro dates(step) -%}
+{%- set before = (', before ' ~ step.made_old_by ~ ' ran') if step.made_old_by else '' -%}
+{%- set run = (' · Run: ' ~ ago(step.ran_at)) | safe if step.ran_at else '' -%}
+{%- if step.looked_at and step.step.live -%}{{ step.step.live }}{{ run }}
+{%- elif step.looked_at and step.ran_at and ago_words(step.looked_at) == ago_words(step.ran_at) -%}
+Checked and run: {{ ago(step.looked_at, label='Checked: ', also=step.ran_at, also_label='\nRun: ') }}{{ before }}
+{%- elif step.looked_at -%}Checked: {{ ago(step.looked_at) }}{{ before }}{{ run }}
+{%- else -%}Not yet checked{% if step.note %}: {{ step.note }}{% endif %}{{ run }}
+{%- endif -%}
+{%- endmacro -%}
+
+{#- What the last check found, in the past tense, while its step has
+    something to do or was skipped - in the present for a step whose list
+    is the index's own, which is the library now; "" otherwise. #}
+{%- macro found(step) -%}
+{%- set said = (step.line ~ '.') if step.step.live else ('It found ' ~ step.line ~ '.') -%}
+{%- if step.state == 'to do' and step.line -%}{{ said }}
+{%- elif step.state == 'skipped' -%}Skipped.{% if step.line %} {{ said }}{% endif %}
+{%- endif -%}
+{%- endmacro -%}
+
+{#- Its one line in a list of steps: what runs, or its dates and what
+    its last check found. #}
+{%- macro line(step) -%}
+{%- if step.state == 'looking' -%}Checking…
+{%- elif step.state == 'acting' -%}Working…
+{%- else -%}{{ dates(step) }}.{% set said = found(step) %}{% if said %} {{ said }}{% endif %}
+{%- endif -%}
+{%- endmacro -%}

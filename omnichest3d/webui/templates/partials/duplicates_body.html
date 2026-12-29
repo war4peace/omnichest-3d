@@ -1,0 +1,42 @@
+{#
+The step for the copies inside a pack: the folders a pack holds twice, each
+copy beside the place its files stay, a pack's box leaving it out, and
+Remove duplicate copies above them. The list is the preview: the button
+removes what the step shows going and nothing else - the job makes the list
+again and refuses one that is not this one (routes_cleanup._act_route).
+Drawn open under the button.
+
+Its look is the duplicates look, which finds the pairs across packs too:
+the next step's (partials/pairs_body.html). Removing the copies makes that
+step's look old.
+#}
+{% import "_cleanup.html" as c with context %}
+{% call c.frame() %}
+{% if listing is none %}
+<p class="meta job-error" role="status">{{ look_refusal or refusal }}</p>
+{% else %}
+{{ c.look("/admin/libraries/" ~ library.id ~ "/duplicates/look",
+          "Finds the folders each pack holds twice, and the packs and folders another pack holds, from what the library's index knows.",
+          "Checking for duplicates…", "Removing duplicate copies…") }}
+
+{{ c.result('The check', 'The removal') }}
+
+{% if not running %}
+{% include "partials/duplicates_summary.html" %}
+{% if record and not listing.packs %}
+<p class="cleanup-action">No pack in this library holds a folder twice.</p>
+{% endif %}
+{% if listing.packs %}
+<section class="cleanup-list" id="duplicates-copies">
+  <h3>Packs holding a folder twice ({{ '{:,}'.format(listing.packs | length) }})</h3>
+  <p class="meta">Each folder listed goes, and the place holding the same files stays; a pack you leave out keeps both.</p>
+  <div class="duplicates-packs">
+    {% for listed in listing.packs %}
+    {% include "partials/duplicates_pack.html" %}
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endif %}
+{% endif %}
+{% endcall %}

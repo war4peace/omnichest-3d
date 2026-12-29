@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Print folders - OmniChest 3D{% endblock %}
+{% block content %}
+{# Add's and Remove…'s question without JavaScript; with it, the same
+   fragment opens in a pop-up over the Settings page instead. #}
+<p><a href="/admin/settings#setting-print-folders">&laquo; Back to Settings</a></p>
+<h2>{% if adding %}Add print folder?{% else %}Remove print folder?{% endif %}</h2>
+{% include "partials/print_folder_change.html" %}
+{% endblock %}

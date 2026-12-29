@@ -1,0 +1,24 @@
+{#
+A library's thumbnails' button: Pause while they are going, Start once
+they are not, paused or done - this library's alone. Not while it is
+being forgotten: there is nothing to start. Beside the thumbnails' line
+once its import has finished, and with the import's buttons while it has
+not.
+#}
+{% set debt = view.thumbnail_debt %}
+{# The stage draws a Start thumbnails of its own while models are owed
+   (partials/import_stage.html). It does the same, as the thumbnails are
+   not paused then, so only one is drawn. #}
+{% set renders = debt and (debt.owed or (debt.previews_owed and not library.read_only)) and not view.thumbnails_held and not view.backfill_running %}
+{% if view.forgetting or renders %}
+{% elif view.thumbnails_going %}
+<form method="post" action="/admin/libraries/{{ library.id }}/thumbnails/hold" class="inline-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit" class="secondary" title="Pauses this library's thumbnails after the current model, until they are started again">Pause thumbnails</button>
+</form>
+{% else %}
+<form method="post" action="/admin/libraries/{{ library.id }}/thumbnails/start" class="inline-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit" class="secondary" title="Renders this library's thumbnails, after those of any library started before it">Start thumbnails</button>
+</form>
+{% endif %}

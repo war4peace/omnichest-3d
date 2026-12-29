@@ -1,0 +1,61 @@
+{# The pack page's selection bar: what the models ticked in the list are
+   for. One selection per pack page, one tick per model, no "tick all".
+
+   The browser holds the ticks, under this pack's own key (base.html,
+   "data-selection"), because the list is swapped under them by every
+   search, folder click and scrolled-in chunk - and this bar is outside
+   all of those (pack_detail.html), so it is never swapped itself.
+
+   The rows' boxes join this form with `form=` from inside the table, and
+   base.html keeps a hidden `ids` here for every tick that is not on the
+   page right now. Always, not only on submit: a request htmx makes never
+   fires a submit.
+
+   Without JavaScript the count is unknown, so it is hidden, and the
+   buttons act on the boxes ticked on this page. #}
+<div class="selection-bar" data-selection="omnichest.models.{{ pack.id }}">
+  <form id="model-selection" class="selection-form" method="get"
+        action="/packs/{{ pack.id }}/download-selected" data-selection-form>
+    <span class="selection-count"><strong data-selection-count>0</strong> selected</span>
+    {# Beside the count, not at the far end of the bar: on a phone the
+       table makes the list wider than the screen, and the far end of the
+       bar was off it. type="button", so it submits nothing. #}
+    <button type="button" class="selection-clear" data-selection-clear>Clear</button>
+    <button type="submit" class="button" data-selection-min="1" data-selection-max="{{ zip_max }}">Download selected (.zip)</button>
+    <span class="meta selection-over" data-selection-over="{{ zip_max }}" hidden>A ZIP holds up to {{ zip_max }} models.</span>
+  </form>
+  {% if offer and offer.paired %}
+  {# Open the ticked models in one slicer, through the helper - shown to
+     anyone with a paired computer, like each row's Open….
+
+     Outside the form, joined to it by `form=`: the menu that lands in
+     #selection-menu holds a form per slicer, and forms cannot nest.
+     With JavaScript the button fetches that menu WITH the ticks
+     (hx-include), off-screen ones too; without, it is a plain GET to the
+     menu's own page. #}
+  <span class="open-anchor" data-selection-menu>
+    <button type="submit" class="selection-open" form="model-selection"
+            formmethod="get" formaction="/packs/{{ pack.id }}/open-menu"
+            data-selection-min="1" data-selection-max="{{ open_max }}"
+            hx-get="/packs/{{ pack.id }}/open-menu" hx-include="#model-selection"
+            hx-target="#selection-menu" hx-swap="innerHTML">Open&hellip;</button>
+    <span id="selection-menu"></span>
+  </span>
+  <span class="meta selection-over" data-selection-over="{{ open_max }}" hidden>Open takes up to {{ open_max }} at a time.</span>
+  {% endif %}
+  {% if user and user.role == 'admin' and not write_refusal %}
+  {# Delete...: the ticked models, deleted from disk and the library
+     once its pop-up has shown them (base.html, data-fetch-modal fetches
+     the form's GET with the ticks), and the folder the list shows,
+     which the list joins to the form (model_list.html), so the page
+     comes back there. Outside the form, joined to it, like Open…;
+     without JavaScript a plain GET to the same page. #}
+  <button type="submit" class="button danger selection-delete" form="model-selection"
+          formmethod="get" formaction="/packs/{{ pack.id }}/delete-models"
+          data-selection-min="1" data-selection-max="{{ delete_max }}"
+          data-fetch-modal="Delete the selected files?"
+          title="Deletes the selected files from disk and from the library.">Delete&hellip;</button>
+  <span class="meta selection-over" data-selection-over="{{ delete_max }}" hidden>Delete takes up to {{ delete_max }} at a time.</span>
+  {% endif %}
+  <span class="meta needs-no-script">The buttons act on the models selected on this page.</span>
+</div>

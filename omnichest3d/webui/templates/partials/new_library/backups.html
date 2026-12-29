@@ -1,0 +1,33 @@
+{# A step of the setup wizard: the backups of the database. #}
+<p class="setup-lead">The database holds the accounts, tags, marks and prints. A backup copies the database only: your
+  models are not backed up.</p>
+<div class="setup-options">
+  <div class="setup-option">
+    <input type="hidden" name="daily" value="off">
+    <input type="checkbox" id="choice-daily" name="daily" value="on" data-turns-on="choice-hour-row"{% if daily_on %} checked{% endif %}>
+    <div class="setup-daily" id="choice-hour-row">
+      <label for="choice-daily">Back up the database every day at:</label>
+      <select id="choice-hour" name="hour" aria-label="Hour of the daily backup">
+        {% for hour, here in hours %}<option value="{{ hour }}"{% if here %} selected{% endif %}>{{ hour }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+  <div class="setup-option{% if not external %} is-off{% endif %}">
+    {% if external %}<input type="hidden" name="external" value="off">{% endif %}
+    <input type="checkbox" id="choice-external" name="external" value="on"{% if not external %} disabled{% elif external_on %} checked{% endif %}>
+    <label for="choice-external">Also back up to the external folder</label>
+    {% if not external %}
+    <p>Not available: no <i>External backups</i> folder is set (step {{ external_step }}).</p>
+    {% elif external.why %}
+    <p>The external folder is not working. {{ external.why }}</p>
+    {% else %}
+    <p>The external backup is made right after the daily backup. If the daily backup is off, no external backup is made.</p>
+    {% endif %}
+  </div>
+</div>
+<div class="setup-account">
+  <label for="choice-kept">Backups kept:</label>
+  <input type="text" id="choice-kept" class="setup-number-box{% if error %} is-invalid{% endif %}" name="kept" value="{{ kept }}" inputmode="numeric" autocomplete="off"{% if error %} aria-invalid="true"{% endif %}>
+</div>
+{% if error %}<p class="name-cell-error" role="alert">{{ error }}</p>{% endif %}

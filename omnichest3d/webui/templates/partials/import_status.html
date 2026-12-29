@@ -1,0 +1,249 @@
+{% import "_macros.html" as macros %}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{#
+The Libraries page's libraries, one tab each, and the selected one's
+import drawn whole, so that an admin switches between libraries without
+scrolling. The tabs come in the order of what needs the admin
+(routes_admin_libraries._tab); each is a link, so a tab is an address
+(?library=N) and the page works without JavaScript.
+
+Polled every 3s while an import or a forget runs or the thumbnails the
+shown library handed off are rendering, for that same library
+(webui/polling.py); the poll drops out once nothing here can change.
+`current` and `note` come from the worker live; `lines` is what each
+stage said when it finished, and is what survives a restart.
+
+The gate, the tabs and the buttons are in here, polled with the stages,
+rather than above them on the page: they change the moment the import
+does, and outside the polled part they kept what they said when the page
+loaded - "Importing…" on a disabled button, after the import had
+finished.
+#}
+<div {{ polled('import-status', '/admin/libraries/status' ~ ('?library=' ~ view.library.id if view else ''), when=polling) }}>
+{# Said only when they are not open. #}
+{% if intake_refusal %}
+<p class="import-gate import-gate-closed" role="status">Prepare and Run are currently disabled: {{ intake_refusal }}</p>
+{% endif %}
+
+<div class="import-tabs-row">
+  <nav class="import-tabs" aria-label="Libraries">
+    {% for tab in tabs %}
+    <a class="import-tab import-tab-{{ tab.tone }}{% if tab.selected %} is-selected{% endif %}"
+       href="/admin/libraries?library={{ tab.library.id }}"{% if tab.selected %} aria-current="page"{% endif %}>
+      <span class="import-tab-label">{{ tab.library.label }}</span>
+      <span class="import-tab-status"><span class="import-tab-dot" aria-hidden="true"></span>{{ tab.status }}
+        {%- if tab.since %} {{ ago(tab.since) }}{% endif %}</span>
+    </a>
+    {% endfor %}
+  </nav>
+  <a class="button import-tabs-add" href="/admin/libraries/add">Add a library</a>
+</div>
+
+{% if view %}
+{% set library = view.library %}
+<section class="import-library import-panel" id="import-library-{{ library.id }}" aria-label="{{ library.label }}">
+
+<div class="import-panel-facts">
+  <p class="meta">
+    {% set watched = view.watched %}{% include "partials/library_watch_icon.html" %}
+    <code class="import-library-path">{{ library.path }}</code> ·
+    {% if library.set_aside_at %}set aside {{ ago(library.set_aside_at) }}{% elif library.origin == 'environment' %}from <code>OMNICHEST_STL_OUT_PATH</code>{% else %}added
+    {{ ago(library.added_at) }}{% endif %}
+  </p>
+</div>
+
+{% if view.aside %}
+{% include "partials/library_aside.html" %}
+{% else %}
+{% if view.ready and not view.forgetting %}
+{# Added with one press, and ready: until dismissed, here or in the task
+   list. #}
+<div class="library-ready" role="status">
+  <h3><span class="library-ready-mark" aria-hidden="true">✓</span> “{{ library.label }}” is ready</h3>
+  <p>{% if view.ready.packs %}{{ n(view.ready.packs) }} pack{{ '' if view.ready.packs == 1 else 's' }} with {{ n(view.ready.models) }} model{{ '' if view.ready.models == 1 else 's' }}.
+    {%- if view.running %} The tool goes on checking the library in the background{% if not view.thumbnails_held %}, then draws the thumbnails{% endif %}.{% endif %}
+    {%- else %}The library is empty. Packs you download will be filed here.{% endif %}</p>
+  <div class="library-ready-actions">
+    {% if view.ready.packs %}<a class="button" href="{{ view.packs_url }}">Browse the packs</a>{% endif %}
+    <form method="post" action="/admin/libraries/{{ library.id }}/ready/dismiss" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="secondary">Dismiss</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% if not view.forgetting %}{% include "partials/library_added.html" %}{% endif %}
+{% if view.in_line %}
+<div class="library-in-line" role="status">
+  <p><strong>“{{ library.label }}” waits in line.</strong> {{ view.in_line }}</p>
+  <p class="meta">This page can be closed.</p>
+</div>
+{% endif %}
+{% if view.share_away %}
+<div class="library-in-line" role="status">
+  <p><strong>The folder of “{{ library.label }}” is not there.</strong> {{ view.share_away }}{{ '' if view.share_away.endswith('?') else '.' }}</p>
+  <p>The tool waits for the folder and then continues by itself. While the tool waits, nothing in the library is counted as deleted.</p>
+</div>
+{% elif library.unavailable_since %}
+<p class="meta job-error">The folder of this library is missing, first noticed
+  {{ ago(library.unavailable_since) }}. The packs and their tags, marks and thumbnails are kept. Viewers do not
+  see the packs until the folder is back.</p>
+{% elif library.read_only %}
+<p class="meta">This library is read-only. The tool changes nothing in it.</p>
+{% endif %}
+{% if library.forgotten_at and not view.forgetting %}
+{# Its rows were taken out on purpose, and nothing but its own import walks its
+   share again. #}
+<p class="meta import-forgotten">Forgotten
+  {{ ago(library.forgotten_at) }}: its rows are out of the
+  database, and nothing walks its share until it is added again.
+  {%- if view.coverage.packs %} The forget stopped part-way, with {{ n(view.coverage.packs) }}
+  pack{{ '' if view.coverage.packs == 1 else 's' }} left: forget it again to finish.{% endif %}</p>
+{% endif %}
+
+{% if view.wizard_step and view.wizard_step < wizard.done and not view.forgetting and not view.in_line %}
+{# A library coming in by its first reading has a page of its own, which this
+   leads back to until it is in. #}
+<p class="import-wizard-link">Being added step by step: step {{ view.wizard_step }} of {{ wizard_steps | length }},
+  {{ wizard_steps[view.wizard_step] | lower }}{% if view.wizard_step == wizard.thumbnails %}: they wait for your answer{% endif %}.
+  <a href="/admin/libraries/add/{{ library.id }}">Continue on its page</a></p>
+<ol class="import-steps" aria-label="Steps">
+  {% for number, title in wizard_steps.items() %}
+  {% set state = 'done' if view.wizard_step > number else ('open' if view.wizard_step == number else 'closed') %}
+  <li class="import-step import-step-{{ state }}"{% if state == 'open' %} aria-current="step"{% endif %}>
+    <span class="import-step-caption">Step {{ number }} · {{ {'done': 'done', 'open': 'now', 'closed': 'to come'}[state] }}</span>
+    <span class="import-step-title">{{ title }}</span>
+  </li>
+  {% endfor %}
+</ol>
+{% endif %}
+
+{# What the library holds, in charts, once it has been added. #}
+{% macro statistics_link() %}<a href="/admin/libraries/{{ library.id }}/statistics">Statistics</a>{% endmacro %}
+{% set finished = view.latest and view.latest.status == 'finished' and not view.running and not view.forgetting %}
+{% if finished %}
+{# Today's counts, then what changed since the import ("Imported
+   10/9/2026. 12,847 packs" above an import that found 11,787 would read
+   as one contradicting the other). The import's own lines are gone;
+   what it skipped keeps a line, linked. #}
+<p class="import-panel-lead">Today: <strong>{{ n(view.coverage.packs) }} pack{{ '' if view.coverage.packs == 1 else 's' }}</strong>,
+  {% if view.coverage.indexed_packs == view.coverage.packs %}all indexed{% else %}{{ n(view.coverage.indexed_packs) }} indexed{% endif %},
+  holding {{ n(view.coverage.files) }} file{{ '' if view.coverage.files == 1 else 's' }}. {{ statistics_link() }}</p>
+{# What changed since the last refresh finished: the tool keeps no date
+   of a file's arriving or leaving. A library only added says so, alone:
+   the counts begin with its first refresh. #}
+{% if not view.refreshed %}
+<p class="meta import-since">Never refreshed.</p>
+{% elif view.since %}
+<p class="meta import-since">Since the last refresh, {{ ago(view.latest.finished_at) }}: {{ view.since }}.</p>
+{% endif %}
+{% for stage in view.stages if stage.key == 'discover' and stage.skipped_count %}
+<p class="meta import-skipped">Its last reading skipped {{ n(stage.skipped_count) }} item{{ '' if stage.skipped_count == 1 else 's' }}:
+  <a href="/admin/libraries/{{ library.id }}/skipped" target="_blank" rel="noopener">see which, and why</a>.</p>
+{% endfor %}
+{% else %}
+<p class="meta">
+  The index covers <strong>{{ view.coverage.indexed_packs }}</strong> of {{ view.coverage.packs }}
+  pack{{ '' if view.coverage.packs == 1 else 's' }}
+  ({{ n(view.coverage.files) }} file{{ '' if view.coverage.files == 1 else 's' }}).
+  {% if view.refresh and not view.forgetting %}{{ statistics_link() }}{% endif %}
+
+</p>
+{% endif %}
+
+{% if view.gone_running %}
+{# Their forget, running: its line says how far, as every job's does; Stop is
+   the progress control's. #}
+<div class="import-gone">{{ macros.job_line(view.gone_job, 'gone', running='Forgetting the packs missing from the share…', items='Packs') }}</div>
+{% elif view.gone_count and not view.forgetting and not view.gone_running %}
+{# What a reading found gone from the share keeps its row until an admin
+   forgets it, on the page this leads to - which is what looks at the share;
+   this count does not. #}
+<p class="import-gone"><strong>{{ n(view.gone_count) }} pack{{ '' if view.gone_count == 1 else 's' }}</strong>
+  {{ 'is' if view.gone_count == 1 else 'are' }} missing from the share. The tags, marks and prints of
+  {{ 'this pack' if view.gone_count == 1 else 'these packs' }} are kept until you forget {{ 'the pack' if view.gone_count == 1 else 'the packs' }}. <a href="/admin/libraries/{{ library.id }}/gone">See which, and forget them</a></p>
+{% endif %}
+
+{% if not finished and not library.set_aside_at and not view.forgetting and view.thumbnails_held %}
+{# One library's thumbnails held - paused, as the page says - for a
+   library to be cleaned up before a week of rendering. #}
+<p class="meta import-thumbnails-held">Thumbnails are paused for this library.
+  They were paused {{ ago(library.thumbnails_held_at) }}, and a new pack
+  filed into it waits for its thumbnails too.</p>
+{% endif %}
+
+{% if view.latest or view.running %}
+{% if not finished %}
+{# "Adding library", running or not; "Refreshing library" once it has
+   been added. #}
+{% set doing = 'refreshing' if view.refresh else 'adding' %}
+<p>
+  <strong>{{ doing | capitalize }} library</strong>
+  {%- if view.running %} (started {{ ago(import_job.started_at) }})
+  {%- elif view.latest.status == 'paused' %}: paused{% if view.latest.stopped_reason %} ({{ view.latest.stopped_reason }}){% endif %}. Resume {{ doing }} carries on from where it stopped, and a restart leaves it paused.
+  {%- elif view.latest.status == 'review' %}: waits for your review below. Nothing more is read until you answer it.
+  {%- elif view.latest.status == 'running' %}: interrupted. Resume {{ doing }} carries on from where it stopped.
+  {%- elif view.latest.status == 'failed' %}: failed{% if view.latest.stopped_reason %} ({{ view.latest.stopped_reason }}){% endif %}.
+  {%- else %}: {{ view.latest.status }}{% endif %}
+</p>
+{% if view.not_ready and view.running %}
+<p>This page can be closed. The tool continues in the background, and the task list says when the library is ready.
+  Until then, viewers do not see the library.</p>
+{% endif %}
+{% endif %}
+{% elif not library.forgotten_at and not view.in_line %}
+<p class="meta">This library has not been added yet.</p>
+{% endif %}
+
+{# Under a first reading in review, the buttons come after the review:
+   Start thumbnails above it could be pressed before the review was
+   read. #}
+{% if not finished and not view.review %}{% include "partials/import_foot.html" %}{% endif %}
+
+{# The job panels are gone: the progress control shows each running with
+   Stop, and how the last ended; a check's look or action shows in its row
+   and its result in its step; a rename's on the Pack names page. #}
+
+{% if view.latest or view.running %}
+{% if finished %}
+{# A finished import: its thumbnails, which go on in the background. What
+   each other stage came to is not drawn. #}
+<ol class="import-stages">
+{% for stage in view.stages if stage.key == 'thumbnails' %}
+  {% include "partials/import_stage.html" %}
+{% endfor %}
+</ol>
+{# The thumbnails' state with its button beside it. #}
+{% if not library.set_aside_at %}
+<div class="import-thumbnails">
+  {% if view.thumbnails_held %}
+  <p class="meta import-thumbnails-held">Thumbnails are paused for this library.
+    They were paused {{ ago(library.thumbnails_held_at) }}, and a new pack
+    filed into it waits for its thumbnails too.</p>
+  {% endif %}
+  {% include "partials/import_thumbnails_button.html" %}
+</div>
+{% endif %}
+{% if view.checks %}{% include "partials/import_checks.html" %}{% endif %}
+{% include "partials/import_foot.html" %}
+{% else %}
+<ol class="import-stages">
+{% for stage in view.stages %}
+  {% include "partials/import_stage.html" %}
+{% endfor %}
+</ol>
+{% endif %}
+{% if view.review %}
+{% include "partials/import_review.html" %}
+{% include "partials/import_foot.html" %}
+{% endif %}
+{% if view.running and import_job.status == 'failed' and import_job.error %}
+<pre class="job-output job-error">{{ import_job.error }}</pre>
+{% endif %}
+{% endif %}
+{% endif %}
+</section>
+{% else %}
+<p class="meta">No library yet: <a href="/admin/libraries/add">add one</a>.</p>
+{% endif %}
+</div>

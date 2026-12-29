@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% import "_macros.html" as macros %}
+{% block title %}Change technology - OmniChest 3D{% endblock %}
+{% block content %}
+{# The dock's Change technology...: one pack's print technology or many
+   at once, in one transaction. Shaped like Tag...'s page, because it is
+   the same kind of edit: nothing on disk changes, so there is no
+   preview and nothing to confirm. #}
+<p><a href="{{ back }}">&laquo; Back to packs</a></p>
+<h2>Change the technology of {{ packs|length }} pack{{ '' if packs|length == 1 else 's' }}</h2>
+{% if stale %}
+{# The ids the server could not find - deleted or merged away - handed
+   back as stale, as Tag... does: base.html takes them out of the stored
+   selection, so the dock's count stops including them. #}
+<div data-selection="omnichest.selection">
+  <span hidden data-selection-stale="{{ stale|join(' ') }}"></span>
+  <p class="meta">
+    {{ stale|length }} of the packs you had selected {{ 'is' if stale|length == 1 else 'are' }}
+    no longer in the library (merged into something else, or deleted) and
+    {{ 'has' if stale|length == 1 else 'have' }} been taken out of the selection.
+  </p>
+</div>
+{% endif %}
+{% if not packs %}
+<p>Select one or more packs on the <a href="{{ back }}">packs page</a> and press
+   &ldquo;Change technology&hellip;&rdquo;.</p>
+{% else %}
+<p class="meta">
+  The technology belongs to the pack, so nothing moves and nothing is renamed.
+  A model that has a technology of its own keeps it.
+</p>
+<form method="post" action="/admin/packs/technology" class="merge-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  {% for pack_id in pack_ids %}
+  <input type="hidden" name="ids" value="{{ pack_id }}">
+  {% endfor %}
+  <div class="dock-actions">
+    <button type="submit" name="technology" value="resin">Resin</button>
+    <button type="submit" name="technology" value="fdm">FDM</button>
+    <button type="submit" name="technology" value="none">None</button>
+  </div>
+</form>
+<hr class="plate-rule">
+<table class="merge-table">
+  <thead><tr><th>Pack</th><th>Category</th><th>Technology</th></tr></thead>
+  <tbody>
+    {% for pack in packs %}
+    <tr>
+      <td><a href="/packs/{{ pack.id }}">{{ pack.display_name }}</a></td>
+      <td>{{ pack.category or '' }}</td>
+      <td>{{ macros.tech_badge(pack.print_technology) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

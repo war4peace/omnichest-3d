@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Pack names in “{{ library.label }}” - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'libraries' %}
+{% include "admin/_nav.html" %}
+{#
+Every pack the Pack names step's switches rename, or a name was chosen
+for (routes_admin_libraries.pack_names_list), opened in a new tab by the
+step's count. A New name can be edited, and is saved when its box loses
+focus.
+
+By category, one row a pack, what a rename takes out of its name marked
+in Name now (planning/pack_renames.marked_change). Names keep their
+spaces as they are (`white-space: pre-wrap`): a doubled or trailing
+space is what one of the rules removes. A pack keeping its name stays in
+its place, its box light orange when the name is taken. The row's
+pieces are partials/names_list_rows.html's, which a choice redraws.
+#}
+{% import "partials/names_list_rows.html" as rows with context %}
+<h2>Pack names in “{{ library.label }}”</h2>
+<p class="meta">
+  The pack folders in <code>{{ library.path }}</code> that the rules switched on rename, by category, as worked out
+  <time datetime="{{ worked_out }}">{{ worked_out }}</time>. What a rename takes out of a name is marked red.
+  Each new name can be typed over, and a name another pack has turns its box orange: that pack keeps its name.
+</p>
+{% if refusal %}<p class="meta job-error">{{ refusal }}</p>{% endif %}
+{% if names_locked %}<p class="meta job-error" role="status">{{ names_locked }}</p>{% endif %}
+<p class="meta">Rules switched on:
+  {% for rule in listing.rules %}{{ rule_labels[rule] }}{{ '; ' if not loop.last else '.' }}{% else %}none.{% endfor %}</p>
+
+{{ rows.summary(listing) }}
+
+{% if listing.by_category %}
+<nav class="names-list-categories" aria-label="Categories">
+  {% for category, category_rows in listing.by_category %}
+  <a href="#names-list-{{ loop.index }}">{{ category or 'No category' }} <span class="meta">{{ rows.n(category_rows | length) }}</span></a>
+  {% endfor %}
+</nav>
+
+<table class="names-list">
+  <colgroup><col class="names-list-name"><col class="names-list-name"><col></colgroup>
+  <thead><tr><th>Name now</th><th>New name</th><th>Why</th></tr></thead>
+  {% for category, category_rows in listing.by_category %}
+  <tbody id="names-list-{{ loop.index }}">
+    <tr class="names-list-category"><th colspan="3">{{ category or 'No category' }} <span class="meta">{{ rows.n(category_rows | length) }}</span></th></tr>
+    {% for row in category_rows %}
+    <tr data-pack-id="{{ row.pack_id }}">
+      <td class="names-list-old">{{ rows.old_cell(row) }}</td>
+      <td class="names-list-new">{{ rows.name_cell(library, row, csrf_token) }}</td>
+      <td class="meta">{{ rows.why_cell(row, rule_labels) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  {% endfor %}
+</table>
+{% endif %}
+<p><a href="/admin/libraries/{{ library.id }}/names">The rules for the packs of “{{ library.label }}”</a></p>
+<script>
+(function () {
+  // The card this list was opened from counts again when a name is saved
+  // (partials/pack_names_listen.html).
+  var channel = 'BroadcastChannel' in window ? new BroadcastChannel('omnichest-pack-names') : null;
+  function tell(closing) {
+    if (channel) { channel.postMessage({library: {{ library.id }}, closing: closing}); }
+  }
+  document.body.addEventListener('htmx:afterRequest', function (evt) {
+    if (evt.detail.successful && evt.detail.requestConfig.verb === 'post') { tell(false); }
+  });
+  // A box is saved as it is left, and a tab closed with the cursor still
+  // in one never leaves it: what is typed and not saved yet is sent here,
+  // in a request that outlives the page.
+  window.addEventListener('pagehide', function () {
+    var sent = false;
+    document.querySelectorAll('.name-cell-input').forEach(function (box) {
+      if (box.disabled || box.value === box.defaultValue) { return; }
+      fetch(box.form.action, {
+        method: 'POST', body: new URLSearchParams(new FormData(box.form)), keepalive: true, credentials: 'same-origin'
+      }).catch(function () {});
+      sent = true;
+    });
+    if (sent) { tell(true); }
+  });
+})();
+</script>
+{% endblock %}

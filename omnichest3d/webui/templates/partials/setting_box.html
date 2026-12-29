@@ -1,0 +1,18 @@
+{# One number of a line of settings (partials/setting_line.html). It saves
+   on change and answers with itself alone, so what is being typed in the
+   box beside it stays. #}
+{% set base = "setting-" ~ row.slug %}
+<div class="setting-box" id="{{ base }}">
+  <form class="setting-form" method="post" action="/admin/settings/{{ row.slug }}"
+        hx-post="/admin/settings/{{ row.slug }}" hx-trigger="change, submit"
+        hx-target="#{{ base }}" hx-swap="outerHTML" hx-sync="this:replace">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="{{ base }}-value">{{ row.label }}</label>
+    <span class="setting-input">
+      <input type="text" id="{{ base }}-value" name="value" value="{{ shown }}" inputmode="decimal"
+             autocomplete="off"{% if error %} aria-invalid="true" class="is-invalid" aria-describedby="{{ base }}-error"{% endif %}>
+    </span>
+    <noscript><button type="submit">Save</button></noscript>
+  </form>
+  {% if error %}<p class="name-cell-error" id="{{ base }}-error" role="alert">{{ error }}</p>{% endif %}
+</div>

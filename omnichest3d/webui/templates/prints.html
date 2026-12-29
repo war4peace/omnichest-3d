@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% import "_macros.html" as macros %}
+{% block title %}Prints - OmniChest 3D{% endblock %}
+{% block content %}
+{#
+The print archive: what was actually printed, newest first. Its own page
+rather than a facet of /packs, because a job is not a pack - it has a
+duration, a material and a machine, and none of those mean anything to a
+folder full of STLs.
+
+The rows themselves are in partials/print_job_rows.html, because the
+table grows a chunk at a time as it is scrolled and the route answers
+`?chunk=1` with exactly that partial.
+#}
+{# What the page is behind a (?) beside its title; the totals stay under
+   it. An admin also has the print archive scan on the title's row, and
+   its panel under the totals: the (?) says what the scan reads, and
+   where, at its bottom as it was under the Import page's heading. #}
+{% set admin = user.role == 'admin' %}
+<div class="page-head">
+<h2>Prints {% call macros.help('prints-help', 'About prints') %}
+  The sliced files the tool found, and what each file says about its print. Nothing here changes a file.
+  {%- if admin %}
+  <span class="help-para">The scan reads the sliced <code>.gcode</code>, <code>.gcode.3mf</code> and
+  <code>.pwmx</code> files in your print archive: the printer profile, the filament or resin, the layer
+  height, the estimated time and cost, and the picture of the plate. A file that was read before is
+  skipped unless the file has changed.</span>
+  <span class="help-para">Reading from{% for root in print_archive_roots %} <code>{{ root }}</code>{% if not loop.last %},{% endif %}{% endfor %}{% if print_archive_is_the_library %}, your libraries, because
+  no print folder is set. To read another folder, add the folder under Printers on
+  <a href="/admin/settings#setting-print-folders">Admin / Settings</a>{% endif %}.</span>
+  {% endif %}
+{% endcall %}</h2>
+{% if admin %}{% include "partials/print_archive_button.html" %}{% endif %}
+</div>
+{#
+Lives here, not in the scan's panel, which its poll draws again every 3
+s and would wipe it: drawn only by the page load a press's redirect
+brings.
+#}
+{% if busy_notice %}
+<p class="job-busy" role="status">{{ busy_notice }}</p>
+{% endif %}
+<p class="meta">
+  {{ totals.jobs }} job{{ '' if totals.jobs == 1 else 's' }} read from your print archive
+  {%- if totals.jobs %}: {{ total_time }} of printing{% endif %}{#
+     Each material in the unit its own files state, and neither is
+     converted into the other: only 3% of resin jobs carry a weight,
+     while every one of them carries a volume. #}
+  {%- if totals.filament_grams %}, {% if totals.filament_grams >= 1000 %}{{ '%.1f'|format(totals.filament_grams / 1000) }} kg{% else %}{{ '%.0f'|format(totals.filament_grams) }} g{% endif %} of filament{% endif %}
+  {%- if totals.resin_ml %}, {% if totals.resin_ml >= 1000 %}{{ '%.1f'|format(totals.resin_ml / 1000) }} L{% else %}{{ '%.0f'|format(totals.resin_ml) }} ml{% endif %} of resin{% endif %}.{#
+     The unit follows the number rather than the material: one 5.5 ml
+     plate is "6 ml", not "0.0 L". #}
+</p>
+
+{% if admin %}{% include "partials/print_archive_job_status.html" %}{% endif %}
+
+{% if not totals.jobs %}
+<p class="meta">
+  Nothing here yet.{% if admin %} <strong>Scan for prints</strong>, above, reads your sliced
+  <code>.gcode</code>, <code>.gcode.3mf</code> and <code>.pwmx</code> files and lists them here.{% endif %}
+</p>
+{% else %}
+
+{% if waiting %}
+<p class="meta">
+  {{ waiting }} plate object{{ '' if waiting == 1 else 's' }} could be several packs and
+  {{ 'is' if waiting == 1 else 'are' }} waiting for someone to choose. They are marked
+  <strong>?</strong> below.
+</p>
+{% endif %}
+
+{#
+One form, so the three boxes and the search text combine instead of each
+one throwing the others away. Each box submits on change - the rule the
+rest of this WebUI follows, since a control that needs a second click to
+take effect is a control people forget to click - and the Search button
+is the submit for the text box as well as the no-script fallback for all
+three.
+
+Every box is counted inside the OTHER two (routes_prints._facets), so
+choosing Resin leaves the printer box offering resin machines and
+nothing else. Reset clears the three boxes and keeps the search text and
+the order, because "All" is about the boxes.
+#}
+<form class="print-filters" method="get" action="/prints">
+  <input type="hidden" name="sort" value="{{ sort }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search jobs and the objects they printed"
+         aria-label="Search prints" autocomplete="off">
+
+  <label for="technology-select">Technology</label>
+  <select id="technology-select" name="technology" onchange="this.form.requestSubmit()">
+    <option value="">All technologies</option>
+    {% for option in technologies %}
+    <option value="{{ option.value }}" {% if technology == option.value %}selected{% endif %}>{{ option.label }} ({{ option.n }})</option>
+    {% endfor %}
+  </select>
+
+  <label for="filament-select">Filament</label>
+  <select id="filament-select" name="filament" onchange="this.form.requestSubmit()">
+    <option value="">All filaments</option>
+    {% for option in filaments %}
+    <option value="{{ option.value }}" {% if filament == option.value %}selected{% endif %}>{{ option.label }} ({{ option.n }})</option>
+    {% endfor %}
+  </select>
+
+  <label for="printer-select">Printer</label>
+  <select id="printer-select" name="printer" onchange="this.form.requestSubmit()">
+    <option value="">All printers</option>
+    {% for option in printers %}
+    <option value="{{ option.value }}" {% if printer == option.value %}selected{% endif %}>{{ option.label }} ({{ option.n }})</option>
+    {% endfor %}
+  </select>
+
+  <button type="submit">Search</button>
+  <a class="chip" href="{{ reset_url }}" title="Set all three boxes back to All">Reset</a>
+</form>
+
+<p class="meta">{{ matching }} matching.</p>
+
+<table class="print-jobs">
+  <thead>
+    <tr>
+      <th></th>
+      {#
+      Every header sorts by its own column, and the one already sorted
+      reverses instead - the same rule the pack list's sort chips
+      follow. The arrow is the direction the rows really run, which is
+      not the same question as whether the key carries a "-": a name
+      ascends on its first click and a date descends.
+      #}
+      {% for key, label in sort_columns %}
+      {% set active = sort_key == key %}
+      <th class="sortable{% if active %} is-on{% endif %}" scope="col"
+          {% if active %}aria-sort="{{ 'ascending' if sort_direction == 'asc' else 'descending' }}"{% endif %}>
+        <a href="{{ sort_url(key) }}"
+           title="{% if active %}Reverse this order{% else %}Sort by {{ label|lower }}{% endif %}">{{ label }}{% if active %} {{ '↑' if sort_direction == 'asc' else '↓' }}{% endif %}</a>
+      </th>
+      {% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+{% include "partials/print_job_rows.html" %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

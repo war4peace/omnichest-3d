@@ -1,0 +1,53 @@
+{#
+The dock's Show: the packs the selection holds, by category, each linked
+to its page and its category's list. The body of the pop-up the dock's
+button opens (base.html, data-fetch-modal), and of the page the same
+button reaches without JavaScript (selection.html).
+
+The whole of it is a selection scope with no form (base.html): its count
+follows the stored selection, a row's x takes its pack out of it
+(data-selection-remove), and the ids the server could not show are
+handed back as stale, so the dock's count stops including them.
+#}
+<div class="selection-view" data-selection="omnichest.selection">
+  {% if stale %}
+  <span hidden data-selection-stale="{{ stale|join(' ') }}"></span>
+  <p class="meta">
+    {{ stale|length }} of the packs you had selected {{ 'is' if stale|length == 1 else 'are' }}
+    no longer in the library (merged into something else, or deleted) and
+    {{ 'has' if stale|length == 1 else 'have' }} been taken out of the selection.
+  </p>
+  {% endif %}
+  {% if packs %}
+  <div data-selection-any>
+  <p class="selection-view-count">
+    <strong data-selection-count>{{ packs|length }}</strong> selected, by category.
+  </p>
+  <div class="selection-list">
+    <table>
+      <thead>
+        <tr><th>Pack</th><th>Category</th><th class="num">Models</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for pack in packs %}
+        <tr>
+          <td><a href="/packs/{{ pack.row.id }}">{{ pack.row.display_name }}</a></td>
+          <td>{% if pack.row.category %}<a href="{{ pack.category_url }}">{{ pack.row.category }}</a>{% endif %}</td>
+          <td class="num">{{ pack.row.model_count }}</td>
+          <td class="selection-remove-cell">
+            <button type="button" class="selection-remove" data-selection-remove="{{ pack.row.id }}"
+                    aria-label="Remove {{ pack.row.display_name }} from the selection"
+                    title="Remove this pack from the selection">&times;</button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  </div>
+  {% endif %}
+  <p data-selection-empty{% if packs %} hidden{% endif %}>Nothing is selected.</p>
+  <p class="confirm-actions">
+    <a href="{{ back }}" data-modal-dismiss>Close</a>
+  </p>
+</div>

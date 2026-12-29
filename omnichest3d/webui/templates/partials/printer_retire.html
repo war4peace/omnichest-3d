@@ -1,0 +1,11 @@
+{# Retire…: what it means, before it is done. #}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<p>It is no longer contacted, or offered when a model is marked as printed,
+  and moves to <strong>Retired printers</strong> at the bottom of the page.
+  Its prints stay, until you delete them or assign them to another printer.
+  <strong>Use again</strong> brings it back.</p>
+<form method="post" action="/printers/{{ p.id }}/retire" class="confirm-actions" data-modal-form>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit">Retire</button>
+  <a href="/printers/{{ p.id }}" data-modal-dismiss>Cancel</a>
+</form>

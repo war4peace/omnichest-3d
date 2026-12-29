@@ -1,0 +1,40 @@
+{# A step of the wizard: the clean-up. Each step is explained in the open,
+   with what the step does to files beside its name. What becomes of the
+   packs with no model can be chosen only while Junk is checked. #}
+<p class="setup-lead">Large collections gather junk, copies and leftovers. A checked step cleans up automatically
+  while a library is added. A step that is not checked changes nothing: the tool only lists what could be cleaned up,
+  and you decide later.</p>
+{% from "partials/new_library/picture.html" import picture %}
+<figure class="setup-shot">
+  {{ picture("junk", "Four junk files, each with its pack, kind and size, under the button Remove them") }}
+  <figcaption>The Junk page of a library whose Junk step is not checked. Nothing is deleted until the button is pressed.</figcaption>
+</figure>
+{% if read_only %}
+<p class="setup-note"><strong>This share is read-only.</strong> No step changes anything, because the tool cannot
+  change files on a read-only share. The tool lists what could be cleaned up.</p>
+{% else %}
+<p class="setup-note"><strong>Deleted files cannot be restored.</strong> If a step would delete more than a quarter of
+  the library, that step deletes nothing and asks you first. Every change is listed on the Libraries page.</p>
+<input type="hidden" name="cleanup" value="">
+<p><button type="button" class="button secondary" data-checks-all="cleanup" hidden>Select all</button></p>
+{% endif %}
+<div class="setup-options">
+  {% for step in cleanup_steps %}
+  <div class="setup-option{% if read_only %} is-off{% endif %}">
+    <input type="checkbox" id="choice-{{ step.key }}" name="cleanup" value="{{ step.key }}"{% if step.key == 'junk' %} data-turns-on="choice-modelless-row"{% endif %}{% if step.checked %} checked{% endif %}{% if read_only %} disabled{% endif %}>
+    <label for="choice-{{ step.key }}">{{ step.title }}</label>
+    <span class="setup-does{% if 'elete' in step.does %} is-deleting{% endif %}">{{ step.does }}</span>
+    <p>{{ step.help }}</p>
+    {% if step.key == 'junk' %}
+    <div class="setup-option-more{% if read_only %} is-off{% endif %}" id="choice-modelless-row">
+      <label for="choice-modelless">Packs with no model:</label>
+      <select id="choice-modelless" name="modelless"{% if read_only %} disabled{% endif %}>
+        {% for value, name in modelless_choices %}
+        <option value="{{ value }}"{% if value == modelless %} selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>

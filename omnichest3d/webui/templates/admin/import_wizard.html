@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% import "_macros.html" as macros %}
+{% block title %}Admin - Add a library - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'libraries' %}
+{% include "admin/_nav.html" %}
+{# What the page is, in an (i) after its title. #}
+<h2>Add a library{% if library %}: {{ library.label }}{% endif %} {% call macros.help('wizard-about', 'About adding a library', mark='i') %}Five steps, each opening when the
+  one before it is done: its path, a reading of what is there for you to check, the index, its pack names,
+  and its thumbnails when you choose. The page can be left at any step; its section on the
+  <a href="/admin/libraries">Libraries page</a> leads back here until the library is in.{% endcall %}</h2>
+{% if busy_notice %}
+<p class="job-busy" role="status">{{ busy_notice }}</p>
+{% endif %}
+
+{% include "partials/import_wizard_steps.html" %}
+{% if library %}
+{% with listen_url='/admin/libraries/add/' ~ library.id ~ '/status', listen_target='import-wizard' %}{% include "partials/pack_names_listen.html" %}{% endwith %}
+{% endif %}
+{% endblock %}

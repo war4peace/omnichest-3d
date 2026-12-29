@@ -1,0 +1,52 @@
+{#
+The clipboard, for any button carrying data-copy-path: the helper's
+SHA-256 and the server address on My computers.
+
+navigator.clipboard is only defined in a secure context (HTTPS or
+localhost), and this WebUI runs on plain HTTP over the LAN, so on any
+machine that is not the server it is undefined - hence the execCommand
+fallback, and a final prompt() the user can copy from by hand if even
+that is blocked.
+#}
+<script>
+  function omnichestCopyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.left = '-9999px';
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(area);
+      ok ? resolve() : reject(new Error('execCommand copy unavailable'));
+    });
+  }
+  document.addEventListener('click', function (event) {
+    var button = event.target.closest && event.target.closest('[data-copy-path]');
+    if (!button) return;
+    var path = button.dataset.copyPath;
+    if (button.dataset.copyBusy) return;
+    var original = button.textContent;
+    function flash(message) {
+      button.dataset.copyBusy = '1';
+      button.textContent = message;
+      setTimeout(function () {
+        button.textContent = original;
+        delete button.dataset.copyBusy;
+      }, 1500);
+    }
+    omnichestCopyText(path)
+      .then(function () { flash('Copied!'); })
+      .catch(function () {
+        // Nothing could copy for us; hand the path to the user to copy
+        // by hand rather than fail silently.
+        window.prompt('Copy this path:', path);
+      });
+  });
+</script>

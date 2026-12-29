@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Forget a library - OmniChest 3D{% endblock %}
+{% block content %}
+{# Forget this library… without JavaScript; with it, the same fragment
+   opens in a pop-up over the page instead. #}
+<p><a href="/admin/libraries?library={{ library.id }}">&laquo; Back to Libraries</a></p>
+<h2>{% if again %}Read “{{ library.label }}” again?{% elif remove %}Remove library from the tool?{% else %}Forget “{{ library.label }}”?{% endif %}</h2>
+{% include "partials/library_forget_confirm.html" %}
+{% endblock %}

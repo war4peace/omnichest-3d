@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Rename {{ pack.display_name }} - OmniChest 3D{% endblock %}
+{% block content %}
+{% if walk.active %}
+{# Walking a selection, one pack at a time - the same shape the cover
+   picker uses, because a rename needs a name typed for each pack and so
+   cannot be one edit applied to all of them. #}
+<div class="cover-queue">
+  {% if walk.counted %}
+  <span class="cover-queue-position">Pack {{ walk.position }} of {{ walk.total }}</span>
+  {% endif %}
+  <a class="cover-queue-skip" href="{{ skip_url }}">
+    {% if walk.remaining %}Skip &rsaquo;{% else %}Finish{% endif %}
+  </a>
+  <a class="cover-queue-stop" href="{{ walk.back or '/packs' }}">Stop</a>
+</div>
+{% else %}
+<p><a href="/packs/{{ pack.id }}">&laquo; Back to {{ pack.display_name }}</a></p>
+{% endif %}
+
+<h2>Rename this pack</h2>
+{% if refusal %}
+{# Its library cannot be written now - read-only, not there, or set aside -
+   so there is no form to fill in. In a walk, Skip goes on to the next pack. #}
+<p class="error">{{ refusal }}</p>
+{% else %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<p class="meta">
+  The folder of the pack is renamed too. The pack stays in <strong>{{ category }}</strong>, and keeps its
+  tags, marks, thumbnails and printed status.
+</p>
+
+<form method="post" action="/packs/{{ pack.id }}/rename" class="merge-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {%- if walk.active %}
+  <input type="hidden" name="queue" value="{{ walk.remaining|join(',') }}">
+  <input type="hidden" name="qtotal" value="{{ walk.total }}">
+  <input type="hidden" name="back" value="{{ walk.back }}">
+  {%- endif %}
+  <label class="merge-field rename-field">
+    <span>Name</span>
+    <input type="text" name="new_name" value="{{ pack.display_name }}" required autofocus>
+  </label>
+  <button type="submit">Rename</button>
+</form>
+
+<p class="meta">
+  If you download the same archive again, Prepare still recognizes this pack.
+</p>
+{% endif %}
+{% endblock %}

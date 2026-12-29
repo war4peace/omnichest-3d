@@ -1,0 +1,37 @@
+{#
+When a library is looked through by itself: the line saves itself on change and
+answers with itself alone. A choice the line does not show, a month's day beside
+Weekly, is not sent, and keeps its value.
+
+settle:0ms: htmx listens to a line drawn anew only once it has settled, 20 ms
+later, and a choice made by then, with an arrow key held down, was shown and
+not saved.
+#}
+{% import "_macros.html" as macros %}
+{% set chosen = view.schedule %}
+{% set line = "library-" ~ view.library.id ~ "-look" %}
+{% set address = "/admin/libraries/" ~ view.library.id ~ "/settings/look" %}
+<form class="library-line library-hours" id="{{ line }}" method="post" action="{{ address }}" hx-post="{{ address }}"
+      hx-trigger="change, submit" hx-target="#{{ line }}" hx-swap="outerHTML settle:0ms" hx-sync="this:replace">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label class="library-line-name" for="{{ line }}-every">Full look:</label>
+  <select id="{{ line }}-every" name="every">
+    {% for key, words in hours.LOOK_CHOICES.items() %}<option value="{{ key }}"{% if key == chosen.look_every %} selected{% endif %}>{{ words }}</option>{% endfor %}
+  </select>
+  {% if chosen.look_every == "weekly" %}
+  on <select id="{{ line }}-weekday" name="weekday" aria-label="Day of the week">
+    {% for words in hours.WEEKDAYS %}<option value="{{ loop.index0 }}"{% if loop.index0 == chosen.look_weekday %} selected{% endif %}>{{ words }}</option>{% endfor %}
+  </select>
+  {% elif chosen.look_every == "monthly" %}
+  on day <select id="{{ line }}-monthday" name="monthday" aria-label="Day of the month">
+    {% for day in hours.MONTHDAYS %}<option{% if day == chosen.look_monthday %} selected{% endif %}>{{ day }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  {% if chosen.look_every != "never" %}
+  at <select id="{{ line }}-hour" name="hour" aria-label="Hour of the full look">
+    {% for hour in hours.HOURS %}<option value="{{ hour }}"{% if hour == chosen.look_hour %} selected{% endif %}>{{ "%02d:00" | format(hour) }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  {% call macros.help(line ~ "-help", "About the full look", mark="i") %}Compares every file with what the tool knows, and reads the packs that differ. The tool also does this after each start. The hour is by the server's clock.{% if view.watched and view.watched.has_switch %}<span class="help-para">Skipped if the library has been monitored without a break since its last look, because there is nothing to find. The tool does not notice a file copied straight to one of the server's disks instead of the share. Refresh library finds it.</span>{% endif %}{% endcall %}
+  <noscript><button type="submit">Save</button></noscript>
+</form>

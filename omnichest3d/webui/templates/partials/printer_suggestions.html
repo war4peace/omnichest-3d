@@ -1,0 +1,5 @@
+{# What the other printers already say, for a box to suggest
+   (library_db.printer_texts_used). #}
+{% for column, used in suggested.items() %}
+<datalist id="printer-{{ column }}s">{% for text in used %}<option value="{{ text }}"></option>{% endfor %}</datalist>
+{% endfor %}

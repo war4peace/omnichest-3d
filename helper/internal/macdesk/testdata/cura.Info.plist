@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>English</string>
+	<key>CFBundleDisplayName</key>
+	<string>UltiMaker Cura</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>stl</string>
+				<string>obj</string>
+				<string>3mf</string>
+				<string>gcode</string>
+				<string>ufp</string>
+			</array>
+			<key>CFBundleTypeName</key>
+			<string>Model Files</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+		</dict>
+	</array>
+	<key>CFBundleExecutable</key>
+	<string>UltiMaker-Cura</string>
+	<key>CFBundleIconFile</key>
+	<string>cura.icns</string>
+	<key>CFBundleIdentifier</key>
+	<string>nl.ultimaker.cura_UltiMaker_Cura</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>UltiMaker Cura</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>5.14.0</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>UltiMaker Cura</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>cura</string>
+				<string>slicer</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleVersionString</key>
+	<string>5.14.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+</dict>
+</plist>

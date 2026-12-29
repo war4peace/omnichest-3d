@@ -1,0 +1,22 @@
+{#
+A wizard's step in its stepper: its number - a ✓ once done - its title, the
+word a step done ends on, and its body, the caller's. Drawn by Add a library
+(partials/import_wizard_steps.html) and by Clean up this library. `state` is
+'done', 'open' or 'closed'; the step open is the page's current one
+(aria-current). `href`, when given, makes the title a link that opens the
+step. `about`, when given, is what the step is, in an (i) after its title.
+#}
+{% import "_macros.html" as wizard_macros %}
+{% macro step(number, title, state, word='done', href=none, about=none) %}
+<li class="wizard-step wizard-step-{{ state }}" id="wizard-step-{{ number }}"{% if state == 'open' %} aria-current="step"{% endif %}>
+  <h3 class="wizard-step-head">
+    <span class="wizard-step-number" aria-hidden="true">{{ '✓' if state == 'done' else number }}</span>
+    {% if href %}<a href="{{ href }}">{{ title }}</a>{% else %}{{ title }}{% endif %}
+    {%- if about %} {% call wizard_macros.help('wizard-step-about-' ~ number, 'About ' ~ title, mark='i') %}{{ about | safe }}{% endcall %}{% endif %}
+    {%- if state == 'done' and word %}<span class="wizard-step-word">{{ word }}</span>{% endif %}
+  </h3>
+  <div class="wizard-step-body">
+{{ caller() }}
+  </div>
+</li>
+{% endmacro %}

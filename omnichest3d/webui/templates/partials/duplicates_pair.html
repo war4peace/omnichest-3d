@@ -1,0 +1,80 @@
+{#
+One pair on the Duplicates page: both sides with a picture of each, what each holds,
+the side that goes ticked - the admin's pick or the page's proposal - and why. What a
+person did in the side that goes passes to the other. Under both sides' counts, when
+either holds a file twice, how many of its files repeat another of its own: the side
+that goes may count more than the one that stays, of which it is a copy. A pick is
+saved as it is made (cleanup_steps.duplicates.choose_duplicate), this section coming
+back for htmx with, out of band, every other pair on the page whose outcome it changed,
+the tabs and the line above the list. While a removal runs the choices are drawn
+disabled, and one posted anyway is not saved: the pair comes back as it was, saying
+why. A side is drawn going when its button's removal takes it, by this pair's or by
+another's, saying what takes it; what a person did passing over, and pictures moving,
+are said of this pair's own. A pair the look found only once earlier removals are done
+says so, and one a pick has since left waiting says to look again.
+#}
+{% macro picture(side, label) %}
+{% set url = pictures.get((side.pack_id, side.folder)) %}
+{% if url %}<img src="{{ url }}" alt="{{ label }}" loading="lazy" data-preview="{{ url | replace('size=thumb', 'size=full') }}">
+{%- else %}<div class="pack-thumb-placeholder">No picture</div>{% endif %}
+{% endmacro %}
+{% macro row(listed, out_of_band) %}
+{% set pair = listed.pair %}
+{% set settled = listed.settled %}
+<section class="duplicates-pair-row" id="{{ pair_id(pair) }}"{% if out_of_band %} hx-swap-oob="true"{% endif %}>
+  <form method="post" action="/admin/libraries/{{ library.id }}/duplicates/choose"
+        hx-post="/admin/libraries/{{ library.id }}/duplicates/choose" hx-trigger="change, submit"
+        hx-target="#{{ pair_id(pair) }}" hx-swap="outerHTML" hx-sync="this:replace">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="pair" value="{{ pair.key }}">
+    <input type="hidden" name="show" value="{{ show }}">
+    <input type="hidden" name="page" value="{{ page }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <div class="duplicates-pair">
+      {% for which, side in (('first', pair.first), ('second', pair.second)) %}
+      {% set named = listed.pack(side) %}
+      {% set own = listed.going is sameas side %}
+      {% set goes = listed.goes(side) %}
+      <figure class="{{ 'is-going' if goes else 'is-staying' }}">
+        {{ picture(side, named.name) }}
+        <figcaption>
+          <a href="/packs/{{ side.pack_id }}">{{ named.name }}</a>{% if named.category %} <span class="meta">in {{ named.category }}</span>{% endif %}
+          {% if side.folder %}<code>{{ side.folder }}</code>{% endif %}
+          <span class="why">({{ 'goes' if goes else 'stays' }})</span>
+          <span class="meta">{{ '{:,}'.format(side.files) }} file{{ '' if side.files == 1 else 's' }}{% if side.models %}, {{ '{:,}'.format(side.models) }} model{{ '' if side.models == 1 else 's' }}{% endif %} · {{ size(side.size_bytes) }}</span>
+          {% if pair.has_repeats %}<span class="meta">Internal duplicates: {{ '{:,}'.format(side.repeats or 0) }}</span>{% endif %}
+          {% if side.did %}<span class="meta">Added by users: {{ side.did }}{% if own %}. What users added passes to “{{ listed.pack(pair.other(settled.goes)).name }}” when this copy is deleted{% endif %}.</span>{% endif %}
+          {% if side.empties %}<span class="meta">Its pack holds no other model.</span>{% endif %}
+          {% if listed.along(side) %}<span class="meta">{{ listed.along(side) }}.</span>{% endif %}
+          {% if side.alone %}<span class="meta">Only this pack holds its {{ side.alone }}{% if own %}: {{ 'it moves' if side.alone.startswith('1 ') and ',' not in side.alone else 'they move' }} to “{{ listed.pack(pair.other(settled.goes)).name }}”, in a folder “{{ named.stl_out_path.rsplit('/', 1)[-1] }}”, when this pack goes{% endif %}.</span>{% endif %}
+          {% if side.removable %}
+          <label class="duplicates-choice"{% if removing %} title="{{ removing }}"{% endif %}><input type="radio" name="goes" value="{{ which }}"{% if settled.goes == which %} checked{% endif %}{% if removing %} disabled{% endif %}> This {{ 'folder' if side.folder else 'pack' }} goes</label>
+          {% else %}
+          <span class="meta">Never goes: {{ side.stays }}.</span>
+          {% endif %}
+        </figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+    <p class="duplicates-pair-why">
+      <label class="duplicates-choice"{% if removing %} title="{{ removing }}"{% endif %}><input type="radio" name="goes" value=""{% if not settled.goes %} checked{% endif %}{% if removing %} disabled{% endif %}> Both stay</label>
+      {% set proposed = pair.side(pair.proposal) %}
+      <span class="meta">{% if settled.chosen %}Your pick. The page proposed
+        {% if proposed %}that “{{ listed.pack(proposed).name }}”{% if proposed.folder %}’s <code>{{ proposed.folder }}</code>{% endif %} goes, as {{ pair.why }}.
+        {%- else %}both stay: {{ pair.why }}.{% endif %}
+        {%- elif proposed %}Proposed because {{ pair.why }}.{% else %}Nothing proposed: {{ pair.why }}.{% endif %}</span>
+      {% if listed.later and not listed.waits %}<span class="meta">These two are a pair once the removals before them are done.</span>{% endif %}
+      {% if settled.held and not listed.along(pair.side(settled.goes)) %}<span class="meta job-error">{{ listed.name(pair.side(settled.goes)) }} stays this time: {{ settled.held }}.</span>{% endif %}
+      {% if settled.whole %}<span class="meta">{{ settled.whole }}.</span>{% endif %}
+      {% if refused and not out_of_band %}<span class="meta job-error" role="status">Not saved. {{ removing }}</span>{% endif %}
+    </p>
+    <noscript><button type="submit"{% if removing %} disabled{% endif %}>Save</button></noscript>
+  </form>
+</section>
+{% endmacro %}
+{{ row(listed, false) }}
+{% if oob %}
+{% for other in changed %}{{ row(other, true) }}{% endfor %}
+{% include "partials/duplicates_tabs.html" %}
+{% include "partials/duplicates_pairs_summary.html" %}
+{% endif %}

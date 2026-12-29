@@ -1,0 +1,35 @@
+{#
+What adding the library changed, and what waits for the admin
+(webui/after_adding.py). Two boxes until *is ready* is dismissed, then one
+line.
+#}
+{% macro list_links() %}<a href="/admin/libraries/{{ library.id }}/changes">Show every change</a> ·
+  <a href="/admin/libraries/{{ library.id }}/changes.txt">Download the list</a>{% endmacro %}
+{% if view.ready %}
+{% if view.changed %}
+<section class="library-added" aria-labelledby="library-changed-title">
+  <h3 id="library-changed-title">What was changed</h3>
+  <table class="library-added-table"><tbody>
+    {% for line in view.changed %}
+    <tr><th scope="row">{{ line.title }}</th><td>{{ line.said }}</td></tr>
+    {% endfor %}
+  </tbody></table>
+  <p>{{ list_links() }}</p>
+</section>
+{% endif %}
+{% if view.waiting %}
+<section class="library-added" aria-labelledby="library-waiting-title">
+  <h3 id="library-waiting-title">What waits for you</h3>
+  <table class="library-added-table"><tbody>
+    {% for line in view.waiting %}
+    <tr><th scope="row">{{ line.title }}</th><td>{{ line.said }}</td>
+      <td>{% if line.review %}<a href="{{ line.review }}">Review…</a>{% endif %}</td></tr>
+    {% endfor %}
+  </tbody></table>
+</section>
+{% endif %}
+{% elif view.changed %}
+<p class="library-changed">Changed while the library was added:
+  {% for line in view.changed %}{{ line.title }} ({{ line.said }}){{ '' if loop.last else '; ' }}{% endfor %}.
+  {{ list_links() }}</p>
+{% endif %}

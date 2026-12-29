@@ -1,0 +1,13 @@
+{# What one self-saving model control answers its own POST with: itself,
+   and nothing else.
+
+   The macro is the row's, so the control that comes back is the same
+   element the row drew - same wrapper id, same `hx-target` - and the
+   next change saves exactly like the first one did. Rendering the whole
+   row here instead is what made a row grow a second copy of every
+   column per change.
+
+   `with context`, like partials/model_rows.html: the macro reads the
+   pack, the printers, the search and the folder from the context. #}
+{% import "partials/model_row.html" as rows with context %}
+{{ rows.field(model, field) }}

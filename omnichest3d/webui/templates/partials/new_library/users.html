@@ -1,0 +1,32 @@
+{# A step of the setup wizard: accounts for other people. Next with the
+   boxes empty adds none; with one typed, it is added first. #}
+<p class="setup-lead">Create other user accounts. Each account has its own favorites and theme. A
+  <strong>viewer</strong> can browse, search and download. An <strong>admin</strong> can also change the libraries.
+  Accounts can also be created later, under <strong>Admin / Users</strong>.</p>
+{% if accounts %}
+<table class="setup-table">
+  <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col"></th></tr></thead>
+  <tbody>
+  {% for account in accounts %}
+  <tr>
+    <td>{{ account.name }}</td>
+    <td>{{ account.role | capitalize }}</td>
+    <td>{% if account.removable %}<button type="submit" class="secondary" formaction="/setup/users/{{ account.id }}/remove" aria-label="Remove {{ account.name }}">Remove</button>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% if error %}<p class="name-cell-error" role="alert">{{ error }}</p>{% endif %}
+<div class="setup-account">
+  <label for="account-name">Name:</label>
+  <input type="text" id="account-name" name="display_name" value="{{ typed_name or '' }}" autocomplete="off">
+  <label for="account-password">Password:</label>
+  <input type="password" id="account-password" name="password" autocomplete="new-password">
+  <label for="account-role">Role:</label>
+  <select id="account-role" name="role">
+    <option value="viewer">Viewer</option>
+    <option value="admin"{% if typed_role == 'admin' %} selected{% endif %}>Admin</option>
+  </select>
+  <button type="submit" class="secondary" name="go" value="users">Add account</button>
+</div>

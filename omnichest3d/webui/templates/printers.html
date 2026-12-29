@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+{% import "_macros.html" as macros %}
+{% block title %}Printers - OmniChest 3D{% endblock %}
+{% block content %}
+{#
+Every printer as a card, under its area and rack (architecture.md, "The
+Printers page"). One page for every account; what only an admin has on it is
+drawn for an admin.
+
+The page waits for no printer: it is drawn with what is known, and the
+cards load by one request of their own at once, then every five seconds
+(partials/printer_cards.html).
+
+The search box works as the Filaments page's (webui/printer_search.py).
+Typed into, it asks for the page again and puts the answer's cards and
+filters in place of its own, the box left as it is. The filters and the
+states write the box and load the page.
+#}
+{% set admin = user.role == 'admin' %}
+<div class="page-head">
+<h2>Printers {% call macros.help('printers-help', 'About printers') %}
+  What each printer is doing now, and what it printed. This page never
+  changes anything on a printer.
+  <span class="help-para">What a printer printed is read from it when it comes
+  on and when a print ends, and is on its own page.</span>
+{% endcall %}</h2>
+{% if admin %}
+<div class="admin-actions">
+  <a class="button secondary" href="/printers/add" data-fetch-modal="Add a printer">Add printer…</a>
+</div>
+{% endif %}
+</div>
+
+{% if admin %}
+{% if added %}<p class="job-busy" role="status"><a href="/printers/{{ added.id }}">{{ added.name }}</a> is added.</p>{% endif %}
+{% if deleted %}<p class="job-busy" role="status">{{ deleted }} is deleted.</p>{% endif %}
+{% if changed %}<p class="job-busy" role="status" data-unticks>{{ changed }} printer{{ ' is' if changed == 1 else 's are' }} changed.</p>{% endif %}
+{% if retired_now %}<p class="job-busy" role="status" data-unticks>{{ retired_now }} printer{{ ' is' if retired_now == 1 else 's are' }} retired.</p>{% endif %}
+{% endif %}
+
+{% if listing.total or any_retired %}
+<form class="search-bar filament-search" method="get" action="/printers">
+  <div class="search-line">
+    <input type="search" name="q" value="{{ drawn.q }}"
+           placeholder="voron  area:&quot;Hall A&quot; purpose:miniatures state:printing"
+           hx-get="/printers" hx-trigger="keyup changed delay:300ms, search" hx-include="closest form"
+           hx-target="#printer-cards" hx-select="#printer-cards" hx-swap="outerHTML"
+           hx-select-oob="#printer-filters" hx-push-url="true" hx-sync="#printer-cards:replace"
+           autocomplete="off" spellcheck="false" aria-label="Search printers"
+           aria-describedby="printer-search-help">
+    {% if listing.sort != 'name' %}<input type="hidden" name="sort" value="{{ listing.sort }}">{% endif %}
+    {% call macros.help('printer-search-help', 'How to search') %}
+      A word on its own searches the name, area, rack, purpose, brand, model and technology. <code>name:</code> narrows
+      it to the name and matches anywhere in it. These name a value: <code>area:</code> <code>rack:</code>
+      <code>purpose:</code> <code>brand:</code> <code>model:</code> <code>technology:</code> <code>size:</code>
+      <code>state:</code>, and <code>none</code> is what is not given, as in <code>purpose:none</code>. A leading
+      <code>!</code> turns a term around; <code>*</code> stands for any run of characters, <code>?</code> for one; a
+      quoted value is one term.
+    {% endcall %}
+  </div>
+</form>
+
+{#  The filters, each a form of its own, so a choice sends its key alone
+    and leaves a term it cannot show in another key as typed. One with a
+    single value to offer is left out. #}
+<div id="printer-filters" class="filter-selects filament-controls">
+  {% for control in listing.controls %}
+  {% set picked = control.picked(query) %}
+  <form class="filter-category" method="get" action="/printers">
+    <input type="hidden" name="q" value="{{ drawn.q }}">
+    {% if listing.sort != 'name' %}<input type="hidden" name="sort" value="{{ listing.sort }}">{% endif %}
+    <label for="printer-{{ control.key }}-select">{{ control.label }}</label>
+    <select id="printer-{{ control.key }}-select" name="{{ control.key }}" autocomplete="off" onchange="this.form.requestSubmit()">
+      {% if picked is none %}<option value="" selected disabled>As typed</option>{% endif %}
+      <option value=""{% if picked == '' %} selected{% endif %}>All</option>
+      {% for option in control.options %}
+      <option value="{{ option.written }}"{% if picked == option.value %} selected{% endif %}>{{ option.shown }} ({{ option.count }})</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="needs-no-script">Go</button>
+  </form>
+  {% endfor %}
+  <a class="chip" href="{{ reset_url }}" title="Show all printers">Reset</a>
+</div>
+{% endif %}
+
+{% include "partials/printer_cards.html" %}
+<noscript><p class="meta">Load the page again to see what each printer is doing now.</p></noscript>
+
+<div id="printer-about" hidden></div>
+<script>
+{#
+What the page needs of a script. A folded group stays folded, and a ticked
+printer ticked, while the printers are searched, sorted and drawn again and
+when the page is come back to, in this tab. The box follows the search the
+printers were drawn for. And a card's (i) shows what the server says of its
+printer, fetched when the pointer rests on it and asked again while it is
+open; the pointer can go down onto it, so a link in it can be followed.
+
+Back, after a search typed on the page, puts an earlier page in its place
+and runs this again in the same window, where its listeners still are.
+#}
+(function () {
+  if (window.omnichestPrintersPage) { return; }
+  window.omnichestPrintersPage = true;
+  function kept(key, otherwise) {
+    try { return JSON.parse(sessionStorage.getItem(key)) || otherwise; } catch (e) { return otherwise; }
+  }
+  function keep(key, value) { try { sessionStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* this load only */ } }
+
+  // A group is open until it is folded, and the retired printers folded
+  // until they are opened.
+  var FOLDED = 'printers-folded', RETIRED = 'printers-retired-open';
+  function fold() {
+    var names = kept(FOLDED, []);
+    document.querySelectorAll('details.printer-group[data-fold]').forEach(function (el) {
+      if (names.indexOf(el.getAttribute('data-fold')) >= 0) { el.open = false; }
+    });
+    var retired = document.getElementById('retired-printers');
+    if (retired && kept(RETIRED, false)) { retired.open = true; }
+  }
+  document.addEventListener('toggle', function (evt) {
+    var group = evt.target.getAttribute && evt.target.getAttribute('data-fold');
+    if (!group || !evt.target.isConnected) { return; }
+    var names = kept(FOLDED, []).filter(function (name) { return name !== group; });
+    if (!evt.target.open) { names.push(group); }
+    keep(FOLDED, names);
+  }, true);
+  // By the press, not by how it stands: a search that finds nobody but the
+  // retired draws them open.
+  document.addEventListener('click', function (evt) {
+    var summary = evt.target.closest && evt.target.closest('#retired-printers > summary');
+    if (summary) { keep(RETIRED, !summary.parentNode.open); }
+  });
+
+  // The ticks, by the printers' ids. A printer that is no longer in use
+  // loses its own; one out of sight, found by another search, keeps it,
+  // goes along in the form's `also`, and is counted apart.
+  var TICKED = 'printers-ticked';
+  function ticked() {
+    var form = document.getElementById('printers-ticked');
+    var ids = kept(TICKED, []);
+    if (!form) { return ids; }
+    var inUse = form.getAttribute('data-in-use').split(',');
+    return ids.filter(function (id) { return inUse.indexOf(id) >= 0; });
+  }
+  function boxes() { return Array.prototype.slice.call(document.querySelectorAll('.printer-list input[name="printer"]')); }
+  function drawTicks() {
+    var form = document.getElementById('printers-ticked');
+    if (!form) { return; }
+    var ids = ticked(), shown = [];
+    boxes().forEach(function (box) { shown.push(box.value); box.checked = ids.indexOf(box.value) >= 0; });
+    document.querySelectorAll('.printer-list input[data-ticks]').forEach(function (box) {
+      var all = box.getAttribute('data-ticks').split(',');
+      var on = all.filter(function (id) { return ids.indexOf(id) >= 0; }).length;
+      box.checked = on === all.length;
+      box.indeterminate = on > 0 && on < all.length;
+    });
+    var hidden = ids.filter(function (id) { return shown.indexOf(id) < 0; });
+    form.elements.also.value = hidden.join(',');
+    form.querySelectorAll('button').forEach(function (button) { button.disabled = !ids.length; });
+    form.querySelector('.meta').textContent = !ids.length ? 'Select printers to change several at once.'
+      : ids.length + (ids.length === 1 ? ' printer' : ' printers') + ' selected' + (hidden.length ? ', ' + hidden.length + ' not shown here' : '') + '.';
+    form.querySelector('.printer-untick').hidden = !ids.length;
+  }
+  function tick(changed, on) {
+    var ids = ticked().filter(function (id) { return changed.indexOf(id) < 0; });
+    keep(TICKED, on ? ids.concat(changed) : ids);
+    drawTicks();
+  }
+  document.addEventListener('change', function (evt) {
+    var box = evt.target;
+    if (!box.matches || !box.matches('.printer-list input[type="checkbox"]')) { return; }
+    tick(box.hasAttribute('data-ticks') ? box.getAttribute('data-ticks').split(',') : [box.value], box.checked);
+  });
+  document.addEventListener('click', function (evt) {
+    if (!evt.target.closest || !evt.target.closest('.printer-untick')) { return; }
+    evt.preventDefault();
+    keep(TICKED, []);
+    drawTicks();
+  });
+
+  // A page the browser puts back from memory is drawn as it was left. If
+  // this tab chose another view, grouping or time since, the account says
+  // that one now, so the page is read again, as the Filaments page's is.
+  var DRAWN = 'printers-drawn';
+  function cards() { return document.getElementById('printer-cards'); }
+  function remember() { if (cards()) { keep(DRAWN, cards().getAttribute('data-drawn')); } }
+  function outOfDate() { return cards() && kept(DRAWN, null) && kept(DRAWN, null) !== cards().getAttribute('data-drawn'); }
+  var entry = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+  if (entry && entry.type === 'back_forward' && outOfDate()) { window.location.reload(); return; }
+  window.addEventListener('pageshow', function (evt) {
+    if (!evt.persisted) { return; }
+    if (outOfDate()) { window.location.reload(); } else { drawTicks(); }
+  });
+  document.addEventListener('htmx:historyRestore', function () {
+    if (outOfDate()) { window.location.reload(); return; }
+    hide();
+    fold();
+    drawTicks();
+  });
+  document.addEventListener('htmx:afterSwap', function (evt) {
+    if (!evt.detail.target || evt.detail.target.id !== 'printer-cards' || !cards()) { return; }
+    remember();
+    fold();
+    drawTicks();
+    var box = document.querySelector('.search-bar input[name="q"]');
+    if (!box) { return; }
+    // The attribute is what a page put back by Back shows in the box. What
+    // is being typed there is left alone by the poll, whose element this
+    // is or was.
+    var drawn = cards().getAttribute('data-search');
+    var asker = evt.detail.requestConfig && evt.detail.requestConfig.elt;
+    box.setAttribute('value', drawn);
+    if (asker && asker !== box && asker.id !== 'printer-cards' && box.value !== drawn) { box.value = drawn; }
+  });
+  document.addEventListener('omnichest:redrawn', function () { fold(); drawTicks(); });
+  if (document.querySelector('[data-unticks]')) { keep(TICKED, []); }
+  remember();
+  fold();
+  drawTicks();
+
+  // The printer the (i) is open on, or null: the card it belongs to may be
+  // drawn again under it, so it is found by its id each time.
+  var id = null, hiding = 0, asking = 0, request = 0, said = null;
+  function panel() { return document.getElementById('printer-about'); }
+  function mark() { return id === null ? null : document.querySelector('.printer-about-mark[data-printer="' + id + '"]'); }
+  function place() {
+    var at = mark(), about = panel();
+    if (!at) { hide(); return; }
+    var box = at.getBoundingClientRect(), width = about.offsetWidth, height = about.offsetHeight;
+    var above = box.bottom + height + 12 > window.innerHeight && box.top > height + 12;
+    about.style.left = Math.max(8, Math.min(box.left - 12, window.innerWidth - width - 12)) + 'px';
+    about.style.top = (above ? box.top - height - 6 : Math.min(box.bottom + 6, Math.max(8, window.innerHeight - height - 8))) + 'px';
+  }
+  function hide() { id = null; panel().hidden = true; clearTimeout(asking); clearTimeout(hiding); hiding = 0; }
+  function ask() {
+    var asked = id, mine = ++request;
+    clearTimeout(asking);
+    fetch('/printers/' + asked + '/about', { headers: { 'HX-Request': 'true' }, credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.text() : null; })
+      .catch(function () { return null; })
+      .then(function (html) {
+        if (id !== asked || mine !== request) { return; }
+        if (html === null) { hide(); return; }
+        if (html !== said) {
+          said = html;
+          panel().innerHTML = html;
+          localizeTimes(panel());
+        }
+        panel().hidden = false;
+        place();
+        asking = setTimeout(ask, 5000);
+      });
+  }
+  function show(button) {
+    clearTimeout(hiding);
+    hiding = 0;
+    var wanted = button.getAttribute('data-printer');
+    if (wanted === id) { return; }
+    hide();
+    id = wanted;
+    said = null;
+    ask();
+  }
+  function leave() { if (id !== null && !hiding) { hiding = setTimeout(hide, 200); } }
+  document.addEventListener('mouseover', function (evt) {
+    var button = evt.target.closest && evt.target.closest('.printer-about-mark');
+    if (button) { show(button); }
+    else if (panel().contains(evt.target)) { clearTimeout(hiding); hiding = 0; }
+    else { leave(); }
+  });
+  document.addEventListener('focusin', function (evt) {
+    var button = evt.target.closest && evt.target.closest('.printer-about-mark');
+    if (button) { show(button); } else if (!panel().contains(evt.target)) { leave(); }
+  });
+  document.addEventListener('keydown', function (evt) { if (evt.key === 'Escape') { hide(); } });
+  window.addEventListener('scroll', function () { if (id !== null && !panel().hidden) { place(); } }, { passive: true });
+}());
+</script>
+{% endblock %}

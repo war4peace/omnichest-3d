@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% import "_macros.html" as macros %}
+{% import "partials/pack_names_about.html" as names_about %}
+{% block title %}Admin - Pack names: {{ library.label }} - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'libraries' %}
+{% include "admin/_nav.html" %}
+{# A library's pack names on a page of its own, for any imported library at
+   any time: the wizard's step 4 card, without Skip. #}
+<h2>Pack names: {{ library.label }} {% call macros.help('pack-names-about', 'About pack names', mark='i') %}{{ names_about.about(false) }}{% endcall %}</h2>
+<p class="meta"><a href="/admin/libraries?library={{ library.id }}">Back to its section of the Libraries page</a></p>
+{# Why Rename did not start: a taken slot, or no room. #}
+{% if busy_notice %}
+<p class="job-busy" role="status">{{ busy_notice }}</p>
+{% endif %}
+{% include "partials/pack_names.html" %}
+{% with listen_url='/admin/libraries/' ~ library.id ~ '/names/card', listen_target='pack-names' %}{% include "partials/pack_names_listen.html" %}{% endwith %}
+{% endblock %}

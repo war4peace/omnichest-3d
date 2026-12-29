@@ -1,0 +1,65 @@
+{% import "_macros.html" as macros %}
+{#
+One chunk of the print archive: the rows, and the sentinel that fetches
+the next chunk. Its own partial because the route returns exactly this
+for `?chunk=1`, which htmx swaps in place of the sentinel that asked -
+landing the new rows inside the table body.
+#}
+{% for job in jobs %}
+    <tr>
+      <td class="thumb-cell">
+        {% if job.row.has_preview %}
+        {# Same floating hover panel every other thumbnail on the site
+           uses - data-preview IS the wiring (base.html). #}
+        <a href="/prints/{{ job.row.id }}" data-preview="/print-previews/{{ job.row.id }}">
+          <img src="/print-previews/{{ job.row.id }}" alt="" loading="lazy">
+        </a>
+        {% else %}
+        <div class="no-thumb" title="This job was sliced without a preview image"></div>
+        {% endif %}
+      </td>
+      <td class="path-cell">
+        <a href="/prints/{{ job.row.id }}">{{ job.name }}</a>
+        {{ macros.tech_badge(job.row.technology) }}
+        {% if job.row.ambiguous_objects %}<span class="badge badge-reason" title="{{ job.row.ambiguous_objects }} object{{ '' if job.row.ambiguous_objects == 1 else 's' }} could come from several packs">?</span>{% endif %}
+        {% if job.row.object_names %}<div class="meta">{{ job.row.object_names }}</div>{% endif %}
+      </td>
+      <td>{{ job.row.printer_profile or '' }}</td>
+      <td class="num-cell">{{ job.duration or '' }}</td>
+      <td>{{ job.row.filament_type or '' }}</td>
+      <td class="num-cell">
+        {#
+        Grams for filament, millilitres for resin: that is what each
+        file states, and neither is converted into the other. A resin
+        job that states both, as ChituBox's may, shows both.
+        #}
+        {% if job.row.material_g %}{{ '%.0f'|format(job.row.material_g) }} g{% endif %}
+        {% if job.row.technology == 'resin' and job.row.material_cm3 %}
+        <span class="meta">{{ '%.0f'|format(job.row.material_cm3) }} ml</span>
+        {% endif %}
+        
+      </td>
+      {#
+      The date, not the moment. `localizeTimes()` in base.html rewrites
+      this into the browser's own format, and `data-date` asks it for
+      the date half only - the server-rendered text is already trimmed
+      the same way, so a browser with no JS sees a date too.
+      #}
+      <td class="date-cell"><time datetime="{{ job.row.modified_at }}" data-date
+             style="visibility:hidden">{{ job.row.modified_at[:10] }}</time></td>
+    </tr>
+{% endfor %}
+{% if next_url %}
+{# The sentinel IS the no-JS pager, exactly as it is at the end of the
+   pack grid and the model list: htmx fires it when it scrolls into view
+   and swaps the row for the next chunk plus a new sentinel. With no JS
+   it stays a plain link to the next page. One element, both
+   behaviours. #}
+<tr class="scroll-more-row">
+  <td colspan="7">
+    <a class="scroll-more" href="{{ next_page_url }}"
+       hx-get="{{ next_url }}" hx-trigger="revealed"
+       hx-target="closest tr" hx-swap="outerHTML">Show more</a>
+  </td>
+</tr>
+{% endif %}

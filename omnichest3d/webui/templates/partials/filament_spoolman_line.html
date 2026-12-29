@@ -1,0 +1,19 @@
+{# The Filaments page's line about Spoolman (webui/routes_filaments.py).
+   Drawn with the page, then asking for itself at the heartbeat's pace, so
+   it changes while the list stays as it was read: *Spoolman stopped
+   answering at 14:02.* while the heartbeat counts it as not answering,
+   with the moment the list was read when there is one; then *Spoolman
+   answers again.* with a Refresh link that does what the button does. A
+   page whose own read failed while the heartbeat counted Spoolman as
+   answering says why, which stands until Refresh unless the heartbeat
+   then counts Spoolman as not answering. Nothing while Spoolman answers
+   and the page has said nothing. #}
+<div {{ polled('spoolman-line', line_url, '30s') }} class="spoolman-line">
+  {% if said in ('down', 'problem') %}
+  <p class="spoolman-note" role="status">
+    {%- if said == 'down' %}Spoolman stopped answering at <time datetime="{{ stopped }}" data-clock>{{ stopped }}</time>.{% else %}{{ problem }}{% endif %}
+    {%- if read %} The list shows what it held at <time datetime="{{ read }}" data-clock>{{ read }}</time>.{% endif %}</p>
+  {% elif said == 'back' %}
+  <p class="spoolman-note is-back" role="status">Spoolman answers again. <a href="{{ refresh_url }}">Refresh</a></p>
+  {% endif %}
+</div>

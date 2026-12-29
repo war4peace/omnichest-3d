@@ -1,0 +1,9 @@
+{# When a place's daily copy was last made or skipped, the last paragraph
+   of its setting's (i). `place` is here or external, `status` its
+   DailyStatus. With `oob`, the answer to partials/database_daily.html's
+   own asking puts it in place. #}
+{% set what = "external daily backup" if place == "external" else "daily backup" %}
+<span class="help-para" id="daily-said-{{ place }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {%- if status.done_at %}Last {{ what }}: <time datetime="{{ status.done_at }}">{{ status.done_at }}</time>.{% elif status.on %}No {{ what }} yet.{% endif %}
+  {%- if status.unchanged_at %} Skipped on <time datetime="{{ status.unchanged_at }}">{{ status.unchanged_at }}</time>: nothing had changed.{% endif -%}
+</span>

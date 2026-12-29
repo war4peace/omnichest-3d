@@ -1,0 +1,42 @@
+{#
+My computers' helper tabs: a click on a tab opens its platform's download
+and hides the others, with no reload, each kept in its place unseen so the
+box keeps its height; Left and Right, Home and End move between the tabs
+and open the one reached, as the pattern for tabs has them, so only the
+open tab is in the Tab order. Listened for on the document, so it is the
+same whenever the page is drawn.
+#}
+<script>
+  (function () {
+    function open(tab) {
+      var list = tab.closest('[role="tablist"]');
+      list.querySelectorAll('[role="tab"]').forEach(function (other) {
+        var chosen = other === tab;
+        other.setAttribute('aria-selected', chosen ? 'true' : 'false');
+        other.classList.toggle('is-selected', chosen);
+        if (chosen) { other.removeAttribute('tabindex'); } else { other.setAttribute('tabindex', '-1'); }
+        var panel = document.getElementById(other.getAttribute('aria-controls'));
+        if (panel) { panel.classList.toggle('is-open', chosen); }
+      });
+    }
+    function tabOf(event) {
+      return event.target.closest && event.target.closest('.helper-tabs [role="tab"]');
+    }
+    document.addEventListener('click', function (event) {
+      var tab = tabOf(event);
+      if (tab) { open(tab); }
+    });
+    document.addEventListener('keydown', function (event) {
+      var tab = tabOf(event);
+      if (!tab) return;
+      var tabs = Array.prototype.slice.call(tab.closest('[role="tablist"]').querySelectorAll('[role="tab"]'));
+      var at = tabs.indexOf(tab);
+      var to = {ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1}[event.key];
+      if (to === undefined) return;
+      event.preventDefault();
+      var next = tabs[(to + tabs.length) % tabs.length];
+      open(next);
+      next.focus();
+    });
+  })();
+</script>

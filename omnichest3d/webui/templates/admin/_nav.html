@@ -1,0 +1,17 @@
+{# Every admin page, so that none is reachable only by typing its URL.
+   Import brings downloads into the libraries, Libraries manages them,
+   and Logs comes last. The printers are not here: their one page is in
+   the site menu, an admin's parts with it. #}
+<nav class="admin-nav" aria-label="Admin sections">
+  <a href="/admin/import"{% if here == 'import' %} class="is-here"{% endif %}>Import</a>
+  <a href="/admin/libraries"{% if here == 'libraries' %} class="is-here"{% endif %}>Libraries</a>
+  <a href="/admin/categories"{% if here == 'categories' %} class="is-here"{% endif %}>Categories</a>
+  {# Tags are not admin-only - every account has this page, with less on
+     it - but an admin arriving at Categories is looking for the other
+     half of the same question. #}
+  <a href="/tags"{% if here == 'tags' %} class="is-here"{% endif %}>Tags</a>
+  <a href="/admin/users"{% if here == 'users' %} class="is-here"{% endif %}>Users</a>
+  <a href="/admin/database"{% if here == 'database' %} class="is-here"{% endif %}>Database</a>
+  <a href="/admin/settings"{% if here == 'settings' %} class="is-here"{% endif %}>Settings</a>
+  <a href="/admin/logs"{% if here == 'logs' %} class="is-here"{% endif %}>Logs</a>
+</nav>

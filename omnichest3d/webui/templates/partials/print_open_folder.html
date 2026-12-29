@@ -1,0 +1,13 @@
+{#
+Open folder on a print: its file, selected in its folder, on this
+browser's computer. Shown to anyone with a paired computer. The answer
+comes into `answer`, the id of an empty element beside it: one for each
+row of a printer's prints, so it is read where it was asked for.
+#}
+{% macro open_folder(print_job_id, answer, csrf_token) %}
+<form class="inline-form" method="post" action="/prints/{{ print_job_id }}/open-folder"
+      hx-post="/prints/{{ print_job_id }}/open-folder" hx-target="#{{ answer }}" hx-swap="innerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit" class="button">Open folder</button>
+</form>
+{% endmacro %}

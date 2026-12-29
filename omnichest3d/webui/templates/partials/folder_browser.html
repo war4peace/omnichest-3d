@@ -1,0 +1,39 @@
+{# Browse… (webui/routes_folders.py): one folder's folders inside the
+   container. A folder's name opens it and Up the one above, inside the
+   pop-up (base.html, data-modal-form); the last button posts the folder
+   shown, as the box's own button would. Without JavaScript the same
+   fragment is a page (admin/folder_browser.html). #}
+<span hidden data-modal-title>Choose a folder</span>
+<p class="folder-browser-at"><code>{{ at }}</code></p>
+{% if note %}<p class="name-cell-error" role="alert">{{ note }}</p>{% endif %}
+{% if not_mapped %}
+<p class="meta">This folder is inside the container itself, not in a mapped folder.</p>
+{% endif %}
+<form method="get" action="/admin/folders" class="folder-browser" data-modal-form>
+  <input type="hidden" name="purpose" value="{{ purpose }}">
+  {% if choices %}<input type="hidden" name="choices" value="{{ choices }}">{% endif %}
+  {% if up %}<button type="submit" name="at" value="{{ up }}" class="folder-browser-up">Up</button>{% endif %}
+  {% if error %}
+  <p class="name-cell-error" role="alert">{{ error }}</p>
+  {% elif folders %}
+  <ul class="folder-browser-list">
+    {% for folder in folders %}
+    <li><button type="submit" name="at" value="{{ folder.path }}">{{ folder.name }}</button></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="meta">No folder inside it.</p>
+  {% endif %}
+</form>
+{% if more %}<p class="meta">And {{ '{:,}'.format(more) }} more, not shown: type the path.</p>{% endif %}
+{% if hidden %}
+<p class="meta">{{ '{:,}'.format(hidden) }} folder{{ '' if hidden == 1 else 's' }} with a name this page cannot show
+  {{- ' is' if hidden == 1 else ' are' }} left out.</p>
+{% endif %}
+<form method="post" action="{{ post }}" class="confirm-actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="path" value="{{ at }}">
+  {% if choices %}<input type="hidden" name="choices" value="{{ choices }}">{% endif %}
+  <button type="submit">{{ use }}</button>
+  <a href="{{ back }}" data-modal-dismiss>Cancel</a>
+</form>

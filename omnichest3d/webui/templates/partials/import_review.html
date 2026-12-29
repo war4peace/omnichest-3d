@@ -1,0 +1,103 @@
+{#
+The review after a library's first reading: what discovery found, for the
+admin to say whether the path was the right one before a day of indexing.
+`review` is execution/import_review.summary's. Part of the Libraries page's
+polled section, and of the library's wizard, whose Start Indexing returns
+there (`back`); drawn by the same view each poll, the packs it picks out
+stay the same from poll to poll. Its words and buttons are few: "Library
+pre-check", the counts in one line, Start Indexing, Refresh and Cancel.
+#}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{% set review = view.review %}
+<div class="import-review">
+  <h4>Library pre-check</h4>
+  <p>
+    Found: <strong>{{ n(review.packs) }} pack{{ '' if review.packs == 1 else 's' }}</strong>
+    with <strong>{{ n(review.models) }} model{{ '' if review.models == 1 else 's' }}</strong>
+    {%- if review.models %} ({{ view.review_size }}){% endif %}.
+    {%- if review.took %} Pre-check time: {{ review.took }}.{% endif %}
+  </p>
+  {% if review.subpath_hint %}
+  <p class="import-review-hint" role="note">{{ review.subpath_hint }}</p>
+  {% endif %}
+  <div class="import-review-columns">
+    <section>
+      <h5>Its categories: the folders at its top level</h5>
+      {% if review.categories %}
+      {# Every category, in a scroll box of its own, with its size. #}
+      <div class="import-review-categories">
+        <table class="import-review-table">
+          <thead><tr><th>Category</th><th class="num">Size</th><th class="num">Packs</th><th class="num">Models</th><th>Also in</th></tr></thead>
+          <tbody>
+            {% for category, packs, models, _ in review.categories %}
+            <tr>
+              <td>{{ category or '' }}</td>
+              <td class="num">{{ view.review_sizes[category] }}</td>
+              <td class="num">{{ n(packs) }}</td>
+              <td class="num">{{ n(models) }}</td>
+              <td>{{ review.held_elsewhere.get(category, []) | join(', ') }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="meta">No pack folders at all: a library holds packs in category folders, two levels down.</p>
+      {% endif %}
+    </section>
+    <section>
+      <h5>Sample pack names</h5>
+      <ul class="import-review-sample">
+        {% for name, path in review.sample %}
+        <li>{{ name }} <code>{{ path }}</code></li>
+        {% endfor %}
+      </ul>
+      {% if review.skipped_count %}
+      {# The count is the link to the page beside it, which lists every
+         one, with why; by kind, in words, for a reading made since they
+         are kept. #}
+      <h5>Skipped: <a href="/admin/libraries/{{ library.id }}/skipped" target="_blank" rel="noopener"
+        title="Every skipped entry, with why">{{ n(review.skipped_count) }}</a></h5>
+      {% if review.skipped_kinds %}<p class="meta">{{ review.skipped_kinds | join('; ') }}.</p>{% endif %}
+      {% if review.skipped_count > review.skipped | length %}
+      <p class="meta">First {{ review.skipped | length }} skipped</p>
+      {% endif %}
+      <ul class="import-review-sample">
+        {% for item in review.skipped %}<li><code>{{ item }}</code></li>{% endfor %}
+      </ul>
+      {% if review.skipped_count > review.skipped | length %}
+      <p class="meta">and {{ n(review.skipped_count - review.skipped | length) }} more.</p>
+      {% endif %}
+      {% endif %}
+    </section>
+  </div>
+  <div class="import-review-actions">
+    <form method="post" action="/admin/libraries/{{ library.id }}/review/index" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+      {# What the three buttons do is in their tooltips: no line under them
+         guesses how long indexing takes. #}
+      <button type="submit"{% if running %} disabled{% endif %}
+        title="This action indexes your models into the library. The larger the library is, the longer it takes to complete. This process can be safely paused and resumed.">Start Indexing</button>
+    </form>
+    {# Refresh (first called Read it again): the share changed since it
+       was read - a cleanup - so the reading is forgotten and done again.
+       Its pop-up says so before anything goes. #}
+    <a class="button secondary" href="/admin/libraries/{{ library.id }}/forget?again=1{% if back %}&amp;back={{ back | urlencode }}{% endif %}"
+       data-fetch-modal="Read “{{ library.label }}” again?"
+       title="This action will re-read the source path, if you changed the target library structure (move/rename files and packs, clean up, rename, etc.)">Refresh</a>
+    {# Cancel: a forget, which also takes a library added on the page
+       off the list - its path was the mistake. Its pop-up shows what
+       goes. #}
+    <a class="button danger" href="/admin/libraries/{{ library.id }}/forget?remove=1"
+       data-fetch-modal="{% if library.origin == 'page' %}Remove library from the tool?{% else %}Forget “{{ library.label }}”?{% endif %}"
+       title="This action cancels the library pre-check.
+       {%- if library.origin == 'page' %} The library is removed from the tool.{% endif %} Your data will not be touched.">Cancel</a>
+    {# A library the environment names stays listed: only the variable takes
+       it off. #}
+    {% if library.origin == 'environment' %}
+    <span class="meta">This library is named in <code>OMNICHEST_STL_OUT_PATH</code>: if the path is wrong, cancel it and
+      change the variable.</span>
+    {% endif %}
+  </div>
+</div>

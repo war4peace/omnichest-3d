@@ -1,0 +1,128 @@
+{#
+The Archives step: its look, and what the look found each archive inside
+the library's packs to be - a copy of what the library holds, one holding
+files it lacks, one that does not open, one kept as it is
+(execution/archives_in_packs.py) - and its one button, which extracts the
+archives holding files the library lacks, removes the copies and deletes
+the packs that go with an archive that does not open
+(execution/archives_action.py). Drawn by the page, by its own poll
+(routes_cleanup._body_route) while its look or its action runs or waits for
+the slot, and in Clean up this library.
+
+Its frame, its look's line, its progress and its result are every step's
+(_cleanup.html): its look starts by itself. A pack that goes with an
+archive that does not open is drawn with its picture, as every pack that
+goes is.
+#}
+{% import "_cleanup.html" as c with context %}
+{% import "partials/deletion_macros.html" as gone %}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{% macro plural(count, one, many) %}{{ n(count) }} {{ one if count == 1 else many }}{% endmacro %}
+{% macro archive_cells(a) %}
+<td><a href="/packs/{{ a.archive.pack_id }}">{{ a.pack }}</a></td>
+<td><code>{{ a.archive.path }}</code></td>
+<td class="num">{{ size(a.archive.size_bytes) }}</td>
+{% endmacro %}
+{% call c.frame() %}
+{% call c.look("/admin/libraries/" ~ library.id ~ "/archives/look",
+               "Lists every archive in this library's packs, and which of their files the library already holds. The archives and the packs are not changed.",
+               "Checking the archives…", "Processing the archives…") -%}
+  {%- if listing and listing.changed %}{{ plural(listing.changed, 'archive', 'archives') }} it found {{ 'has' if listing.changed == 1 else 'have' }} changed since, or {{ 'is' if listing.changed == 1 else 'are' }} missing.{% endif %}
+{%- endcall %}
+
+{{ c.result('The check', 'It') }}
+
+{% if not running %}
+{{ c.refusal_line() }}
+{% if record and listing.to_do %}
+<section class="cleanup-action">
+  <p>{{ archives_line }}: {{ size(listing.size_bytes) }}.</p>
+  {% if not refusal %}
+  <form method="post" action="/admin/libraries/{{ library.id }}/archives/remove" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {{ c.back_field() }}
+    <input type="hidden" name="fingerprint" value="{{ listing.fingerprint }}">
+    <button type="submit" class="danger" title="Extracts the archives that hold files the library does not have into their packs, each in a folder named after the archive, then deletes the archives. Deletes the copies, after checking each file in them byte for byte. Deletes the packs that go with an archive that does not open.">{{ act_button }}</button>
+  </form>
+  {% endif %}
+</section>
+{% elif record and not listing.archives %}
+<p class="cleanup-action">No pack in this library holds an archive.</p>
+{% elif record %}
+<p class="cleanup-action">Every archive listed below stays as it is.</p>
+{% endif %}
+
+{% if record and listing.copies %}
+<section class="cleanup-list" id="archives-copies">
+  <h3>Copies of what the library holds ({{ n(listing.copies | length) }})</h3>
+  <p class="meta">Each file in them that is not a picture, a document, a video, a program or junk is in the library already.</p>
+  <table class="report-table archives-table">
+    <thead><tr><th>Pack</th><th>Archive</th><th class="num">Size</th><th>Its files</th><th>Not in the library</th></tr></thead>
+    <tbody>
+      {% for a in listing.copies %}
+      <tr>{{ archive_cells(a) }}<td>{{ a.held_line }}</td><td>{{ a.archive.new_words }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if record and listing.to_open %}
+<section class="cleanup-list" id="archives-to-open">
+  <h3>Archives to extract ({{ n(listing.to_open | length) }})</h3>
+  <p class="meta">They hold files the library does not have.</p>
+  <table class="report-table archives-table">
+    <thead><tr><th>Pack</th><th>Archive</th><th class="num">Size</th><th>Not in the library</th></tr></thead>
+    <tbody>
+      {% for a in listing.to_open %}
+      {% set others = a.archive.new_files - a.archive.new_models %}
+      <tr>{{ archive_cells(a) }}<td>
+        {%- if a.archive.new_models %}{{ plural(a.archive.new_models, 'model', 'models') }}{% if others %} and {{ plural(others, 'other file', 'other files') }}{% endif %}
+        {%- else %}{{ a.archive.new_words }}{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if record and listing.broken %}
+{% set goes = listing.broken | selectattr('pack_goes') | list %}
+{% set stays = listing.broken | rejectattr('pack_goes') | list %}
+<section class="cleanup-list" id="archives-broken">
+  <h3>Archives that do not open ({{ n(listing.broken | length) }})</h3>
+  {% if goes %}
+  <p class="meta">Apart from the archive, {{ 'the pack holds' if goes | length == 1 else 'each pack holds' }} at most pictures, documents, videos, programs or junk. {{ 'The whole pack' if goes | length == 1 else 'Each of these packs' }} will be deleted.</p>
+  <div class="junk-packs">
+    {% for a in goes %}
+    {% call gone.pack(packs_going[a.archive.pack_id]) %}<code>{{ a.archive.path }}</code> · {{ size(a.archive.size_bytes) }}{% endcall %}
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if stays %}
+  <table class="report-table archives-table">
+    <thead><tr><th>Pack</th><th>Archive</th><th class="num">Size</th><th>Stays</th></tr></thead>
+    <tbody>
+      {% for a in stays %}
+      <tr>{{ archive_cells(a) }}<td>{{ a.stays[:1] | upper }}{{ a.stays[1:] }}.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if record and listing.kept %}
+<section class="cleanup-list" id="archives-kept">
+  <h3>Kept as they are ({{ n(listing.kept | length) }})</h3>
+  <table class="report-table archives-table">
+    <thead><tr><th>Pack</th><th>Archive</th><th class="num">Size</th><th>Why</th></tr></thead>
+    <tbody>
+      {% for a in listing.kept %}
+      <tr>{{ archive_cells(a) }}<td>{{ a.archive.why[:1] | upper }}{{ a.archive.why[1:] }}.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endif %}
+{% endcall %}

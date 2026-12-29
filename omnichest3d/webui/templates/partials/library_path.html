@@ -1,0 +1,25 @@
+{# A new library's folder, typed or browsed to, and its check: the box of
+   *Add a library* and of the last step of *With the wizard…*, which
+   carries its choices (`carried`, and `choices` for Browse…), and of the
+   setup wizard, which names its own `purpose` for Browse… and may have a
+   folder to suggest. #}
+<form method="get" action="{{ action }}" class="library-add-path" id="library-check">
+  {% for name, value in carried.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  <label for="library-path">Folder:</label>
+  <input type="text" id="library-path" name="path" value="{{ checked.typed if checked else (suggested or '') }}"
+         placeholder="/libraries/models" autocomplete="off" spellcheck="false" aria-describedby="library-path-help"
+         {%- if checked and checked.error %} aria-invalid="true" class="is-invalid"{% endif %}{% if not checked %} autofocus{% endif %}>
+  <a class="button secondary" href="/admin/folders?{{ {'purpose': 'library', 'choices': choices} | urlencode if choices else 'purpose=' ~ (purpose or 'library') }}" data-fetch-modal="Choose a folder">Browse…</a>
+  <button type="submit"{% if found and found.can_add %} class="secondary"{% endif %}>{{ 'Check again' if checked else 'Check' }}</button>
+</form>
+{% if checked and checked.error %}<p class="name-cell-error" role="alert">{{ checked.error }}</p>{% endif %}
+<script>
+  // A large folder takes some seconds to check: the button says so.
+  (function () {
+    var form = document.getElementById('library-check');
+    var button = form.querySelector('button');
+    var words = button.textContent;
+    form.addEventListener('submit', function () { button.textContent = 'Checking…'; button.disabled = true; });
+    window.addEventListener('pageshow', function () { button.textContent = words; button.disabled = false; });
+  })();
+</script>

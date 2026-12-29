@@ -1,0 +1,88 @@
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{% import "_check_dates.html" as d %}
+{% import "_macros.html" as checks_macros %}
+{#- A check started from the row, which comes back to this tab. #}
+{% macro look_form(row, label, title='') %}
+          <form method="post" action="{{ row.look }}" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="back" value="/admin/libraries?library={{ library.id }}">
+            <button type="submit" class="secondary"{% if running %} disabled title="Waiting: {{ waiting_for }}"{% elif title %} title="{{ title }}"{% endif %}>{{ label }}</button>
+          </form>
+{%- endmacro %}
+{#
+A library's checks, one row each, in the order Clean up this library takes
+them: the check's name; an (i) saying what it is, in a column of its own so
+that every (i) lines up; its line - when its last check and its last run
+ended well, and what that check found, said as of then, skipped, not looked
+at yet, or its look or action running, drawn as the Prepare tab's line; and
+its button. A look starts from the row and comes back to this tab: it only
+reads. Something to do opens the step in Clean up this library - Review
+them - since what goes is shown before it goes, with Refresh beside it:
+what was found may be days old by then. Worked out from the records each
+time the tab is drawn (cleanup.rows), on every poll too: 0.09 s in a
+library of 900,000 files.
+
+Corrupted files are a row of their own under them, with an
+(i) of their own: nothing is removed, so they are no step.
+#}
+<section class="import-checks" aria-label="Clean-up">
+  <h3>Clean-up</h3>
+  <table class="import-checks-table">
+    <tbody>
+      {% for row in view.checks %}
+      {% set check = row.state %}
+      <tr class="import-check is-{{ check.state | replace(' ', '-') }}">
+        <th scope="row">{{ check.step.title }}</th>
+        <td class="import-check-about">{% call checks_macros.help('check-about-' ~ library.id ~ '-' ~ check.step.key, 'About ' ~ check.step.title, mark='i') %}{{ check.step.about | safe }}{% endcall %}</td>
+        <td class="import-check-line">
+          {%- if check.state in ('looking', 'acting') %}{{ checks_macros.progress_line('check-' ~ check.step.key, 'Checking…' if check.state == 'looking' else 'Working…', row.progress, true) }}
+          {%- else %}{{ d.dates(check) }}
+          {%- set said = d.found(check) %}{% if said %}
+          <div class="import-check-found">{{ said }}</div>{% endif %}
+          {%- endif %}
+        </td>
+        <td class="import-check-button">
+          {% if row.button == 'review' %}
+          {% if row.refresh %}{{ look_form(row, 'Refresh', "Checks again, so what is listed is the library as it is now.") }}{% endif %}
+          <a class="button" href="{{ row.review }}">{{ row.label }}</a>
+          {% elif row.button == 'look' %}
+          {{ look_form(row, row.label) }}
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {#- Greyed while the import's slot is taken, as the rows' buttons are:
+      no step could start. A running step's progress is in its row. #}
+  <p class="import-cleanup">{% if running %}<span class="button" aria-disabled="true" title="Waiting: {{ waiting_for }}">Clean up this library</span>
+    {%- else %}<a class="button" href="/admin/libraries/{{ library.id }}/cleanup"
+    title="Goes through the checks above one at a time, in order. Each shows what it found, and nothing changes until you press its button.">Clean up this library</a>{% endif %}</p>
+
+  {% set corrupted = view.corrupted %}
+  <table class="import-checks-table import-checks-corrupted">
+    <tbody>
+      <tr class="import-check">
+        <th scope="row">Corrupted files</th>
+        <td class="import-check-about">{% call checks_macros.help('check-about-' ~ library.id ~ '-corrupted', 'About Corrupted files', mark='i') %}Model files that are damaged, cut short, empty or no model at all. Nothing is removed: each is marked Corrupted, and so is its pack.{% endcall %}</td>
+        <td class="import-check-line">
+          {%- if view.checking %}
+          {{ checks_macros.job_line(view.checks_job, 'check-corrupted', running='Checking the models drawn before files were checked…', items='Models') }}
+          {%- else %}
+          {%- if corrupted.files %}{{ n(corrupted.files) }} file{{ '' if corrupted.files == 1 else 's' }} in {{ n(corrupted.packs) }} pack{{ '' if corrupted.packs == 1 else 's' }} {{ 'is' if corrupted.files == 1 else 'are' }} corrupted: <a href="{{ corrupted.url }}">show them</a>.
+          {%- else %}No corrupted files found.{% endif %}
+          {%- if corrupted.to_check %} {{ n(corrupted.to_check) }} model{{ '' if corrupted.to_check == 1 else 's' }} {{ 'was' if corrupted.to_check == 1 else 'were' }} drawn before files were checked.{% endif %}
+          {%- endif %}
+        </td>
+        <td class="import-check-button">
+          {% if corrupted.to_check and not view.checking %}
+          <form method="post" action="/admin/libraries/{{ library.id }}/corrupted/check" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="secondary"{% if running %} disabled title="Waiting: {{ waiting_for }}"{% else %} title="Reads each of these files to tell whether it is corrupted. Stopped, it keeps what it has read."{% endif %}>Check them</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</section>

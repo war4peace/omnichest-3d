@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Opening - OmniChest 3D{% endblock %}
+{% block head %}
+{#
+Without JavaScript nothing polls, so the page asks again by itself while
+the request is on its way.
+#}
+{% if view and view.pending %}
+<meta http-equiv="refresh" content="2; url=/open-requests/{{ view.id }}{% if back_url %}?back={{ back_url|urlencode }}{% endif %}">
+{% endif %}
+{% endblock %}
+{% block content %}
+<h2>Open on your computer</h2>
+{% include "partials/open_status.html" %}
+<p>
+  {% if back_url %}<a href="{{ back_url }}">Back</a>{% endif %}
+  {% if not computers_link %}{% if back_url %} · {% endif %}<a href="/computers">My computers</a>{% endif %}
+</p>
+{% endblock %}

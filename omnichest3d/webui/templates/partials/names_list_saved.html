@@ -1,0 +1,16 @@
+{#
+What a name chosen on the list of pack renames sends back
+(routes_admin_libraries.choose_pack_name): the box it was typed in, with
+the rest of its row, every other row whose box changed, and the counts
+out of band (partials/names_list_rows.html).
+#}
+{% import "partials/names_list_rows.html" as rows with context %}
+{{ rows.name_cell(library, row, csrf_token, error=error, attempted=attempted, refused=refused) }}
+{{ rows.old_cell(row, oob=True) }}
+{{ rows.why_cell(row, rule_labels, oob=True) }}
+{% for other in changed %}
+{{ rows.name_cell(library, other, csrf_token, oob=True) }}
+{{ rows.old_cell(other, oob=True) }}
+{{ rows.why_cell(other, rule_labels, oob=True) }}
+{% endfor %}
+{{ rows.summary(listing, oob=True) }}

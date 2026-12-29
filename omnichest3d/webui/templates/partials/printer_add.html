@@ -1,0 +1,38 @@
+{#
+Add printer…: the body of its pop-up (base.html, data-fetch-modal), and of
+printer_popup.html without JavaScript. The form answers inside the pop-up
+(data-modal-form): what is wrong is said under its box, and what was typed
+stays, but for the API key.
+#}
+{% macro wrong(key) %}{% if errors[key] %}<span class="error">{{ errors[key] }}</span>{% endif %}{% endmacro %}
+{% include "partials/printer_suggestions.html" %}
+<form method="post" action="/printers/add" class="printer-add" data-modal-form autocomplete="off">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="printer-form">
+    <div class="printer-field"><label>Name<input type="text" name="name" value="{{ typed.name }}" required autofocus></label>{{ wrong('name') }}</div>
+    <div class="printer-field"><label>Technology
+      <select name="printer_type">
+        {% for value, name in technologies %}
+        <option value="{{ value }}"{% if typed.printer_type == value %} selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select></label>{{ wrong('printer_type') }}</div>
+    <div class="printer-field"><label>Area or room<input type="text" name="area" value="{{ typed.area }}" list="printer-areas"></label></div>
+    <div class="printer-field"><label>Rack<input type="text" name="rack" value="{{ typed.rack }}" list="printer-racks" required></label>{{ wrong('rack') }}</div>
+    <div class="printer-field"><label>Brand<input type="text" name="brand" value="{{ typed.brand }}" list="printer-brands"></label></div>
+    <div class="printer-field"><label>Model<input type="text" name="model" value="{{ typed.model }}" list="printer-models"></label></div>
+    <div class="printer-field"><label>Purpose<input type="text" name="purpose" value="{{ typed.purpose }}" list="printer-purposes"></label></div>
+    <div class="printer-field"><span class="printer-size-label">Size, mm</span>
+      <span class="printer-size">
+        <input type="number" step="any" min="0" name="volume_x_mm" value="{{ typed.volume_x_mm }}" aria-label="Size X, mm" placeholder="X">
+        <input type="number" step="any" min="0" name="volume_y_mm" value="{{ typed.volume_y_mm }}" aria-label="Size Y, mm" placeholder="Y">
+        <input type="number" step="any" min="0" name="volume_z_mm" value="{{ typed.volume_z_mm }}" aria-label="Size Z, mm" placeholder="Z">
+      </span>{{ wrong('size') }}</div>
+    <div class="printer-field"><label>Moonraker address<input type="text" name="moonraker_url" value="{{ typed.moonraker_url }}" placeholder="the address Mainsail opens at" spellcheck="false"></label>{{ wrong('moonraker_url') }}</div>
+    <div class="printer-field"><label>API key<input type="password" name="moonraker_key" value="" autocomplete="new-password" placeholder="{{ 'type the key again' if key_again else 'only if Moonraker asks for one' }}"></label></div>
+  </div>
+  <p class="meta">The name and the rack are required.</p>
+  <div class="confirm-actions">
+    <button type="submit">Add printer</button>
+    <a href="/printers" data-modal-dismiss>Cancel</a>
+  </div>
+</form>

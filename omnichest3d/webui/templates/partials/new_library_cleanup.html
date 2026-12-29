@@ -1,0 +1,54 @@
+{#
+The clean-up steps for new libraries: a check box for each, with what the
+step does. Saves on change and answers with itself. What becomes of the
+packs with no model is saved by a form of its own, under this one, and
+can be chosen only while Junk is checked.
+#}
+{% import "_macros.html" as macros %}
+<div class="setting new-cleanup" id="setting-new-library-cleanup">
+  <p class="new-cleanup-lead"><span class="setting-label">Clean up a library when it is added:</span>
+    {% call macros.help("new-library-cleanup-help", "About the clean-up of a new library", mark="i") %}Large collections gather
+    junk, copies and leftovers. A checked step cleans up automatically while a library is added. A step that is not
+    checked changes nothing: the tool only lists what could be cleaned up, and you decide later. Default: no step is
+    checked.{% endcall %}</p>
+  <form method="post" action="/admin/settings/new-library-cleanup" hx-post="/admin/settings/new-library-cleanup"
+        hx-trigger="change[target.type=='checkbox'], submit" hx-target="#setting-new-library-cleanup" hx-swap="outerHTML"
+        hx-sync="this:replace">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <table class="naming-rules-table">
+      <thead><tr><th scope="col" colspan="2">Step</th><th scope="col">What the step does</th></tr></thead>
+      <tbody>
+      {% for step in cleanup_steps %}
+      {% set id = "cleanup-step-" ~ step.key %}
+      <tr>
+        <td><span class="naming-rule"><input type="checkbox" id="{{ id }}" name="value" value="{{ step.key }}"{% if step.checked %} checked{% endif %}>
+          <label for="{{ id }}">{{ step.title }}</label></span></td>
+        <td>{% call macros.help(id ~ "-help", "About " ~ step.title, mark="i") %}{{ step.help }}{% endcall %}</td>
+        <td>{{ step.does }}</td>
+      </tr>
+      {% if step.key == 'junk' %}
+      <tr class="new-cleanup-sub{% if not step.checked %} is-off{% endif %}">
+        <td colspan="3"><label for="new-library-modelless-value">Packs with no model:</label>
+          <select id="new-library-modelless-value" name="value" form="new-library-modelless"{% if not step.checked %} disabled{% endif %}>
+            {% for value, name in modelless_choices %}
+            <option value="{{ value }}"{% if value == modelless %} selected{% endif %}>{{ name }}</option>
+            {% endfor %}
+          </select></td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+      </tbody>
+    </table>
+    <noscript><button type="submit">Save</button></noscript>
+    {% set every = cleanup_steps | rejectattr('checked') | list | length == 0 %}
+    <button type="submit" class="secondary" name="value" value="{{ 'none' if every else 'all' }}">{{ 'Clear all' if every else 'Select all' }}</button>
+  </form>
+  <form id="new-library-modelless" method="post" action="/admin/settings/new-library-modelless"
+        hx-post="/admin/settings/new-library-modelless" hx-trigger="change from:#new-library-modelless-value, submit"
+        hx-target="#setting-new-library-cleanup" hx-swap="outerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <noscript><button type="submit">Save the choice for packs with no model</button></noscript>
+  </form>
+  <p class="new-cleanup-note"><strong>Deleted files cannot be restored.</strong> If a step would delete more than a quarter of the
+    library, that step deletes nothing and asks you first. Every change is listed on the Libraries page.</p>
+</div>

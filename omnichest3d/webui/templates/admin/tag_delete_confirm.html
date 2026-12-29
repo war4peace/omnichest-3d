@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ tag.name }} - OmniChest 3D{% endblock %}
+{% block content %}
+<h2>Delete the tag &ldquo;{{ tag.name }}&rdquo;?</h2>
+{% if carried %}
+<p>
+  {{ carried }} pack{{ 's' if carried != 1 }} carr{{ 'y' if carried != 1 else 'ies' }} this tag, and
+  {{ 'they' if carried != 1 else 'it' }} will lose it for every account, not just yours.
+  The packs themselves are not touched: nothing moves, nothing is deleted from disk.
+</p>
+{% else %}
+<p>Nothing carries this tag, so deleting it removes a name and nothing else.</p>
+{% endif %}
+<p class="meta">
+  This is the one tag action that cannot be undone with the control beside it.
+  If the name is simply wrong, <a href="/tags">rename it</a> instead. The packs keep their tag.
+</p>
+<form method="post" action="/tags/{{ tag.id }}/delete">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit" class="danger">Delete this tag everywhere</button>
+</form>
+<p><a href="/tags">Cancel</a></p>
+{% endblock %}

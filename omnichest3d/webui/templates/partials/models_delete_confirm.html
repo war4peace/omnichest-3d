@@ -1,0 +1,62 @@
+{#
+The selection bar's Delete...: the ticked models, read back before
+anything goes - each with its picture, its name, the folder it is in and
+its size, then what goes with them. The body of the pop-up the bar's
+button opens (base.html, data-fetch-modal), and of the page the same
+button reaches without JavaScript (admin/models_delete_confirm.html).
+#}
+{% import "partials/deletion_macros.html" as gone %}
+{% set count = models|length %}
+{% set back = "/packs/%d" % pack.id ~ ("?folder=" ~ folder|urlencode if folder else "") %}
+<span hidden data-modal-title>Delete {{ count }} file{{ '' if count == 1 else 's' }}?</span>
+{% if refusal %}
+{# Its library cannot be written now: said before anything is pressed. #}
+<p class="error">{{ refusal }}</p>
+<p class="confirm-actions"><a href="{{ back }}" data-modal-dismiss>Close</a></p>
+{% elif over %}
+<p>Delete takes up to {{ max_delete }} files at a time, and {{ requested }} are selected.</p>
+<p class="confirm-actions"><a href="{{ back }}" data-modal-dismiss>Close</a></p>
+{% elif not models %}
+<p>None of the selected models is in this pack anymore.</p>
+<p class="confirm-actions"><a href="{{ back }}" data-modal-dismiss>Close</a></p>
+{% elif every %}
+{# A pack with no model left is not what this offers to make. #}
+<p>These are all of the pack&rsquo;s models. Delete the pack instead.</p>
+<p class="confirm-actions">
+  <a class="button danger" href="/packs/{{ pack.id }}/delete/confirm">Delete pack&hellip;</a>
+  <a href="{{ back }}" data-modal-dismiss>Cancel</a>
+</p>
+{% else %}
+{% if stale %}
+<p class="meta">{{ stale }} of the selected models {{ 'is' if stale == 1 else 'are' }} no longer in this pack.</p>
+{% endif %}
+<p>
+  This permanently deletes {{ 'this file' if count == 1 else 'these files' }} on disk and removes
+  {{ 'it' if count == 1 else 'them' }} from the library. It cannot be undone.
+</p>
+<ul class="delete-file-list">
+  {% for m in models %}
+  <li>
+    {{ gone.picture(m) }}
+    <span class="delete-file-name">
+      <strong>{{ m.name }}</strong>
+      {%- if m.row.corrupted_kind %} <span class="badge badge-corrupted" title="{{ corrupted_title(m.row.corrupted_kind, m.row.corrupted_detail) }}">corrupted</span>{% endif %}
+      {% if m.folder %}<span class="meta delete-file-folder">{{ m.folder }}</span>{% endif %}
+    </span>
+    <span class="meta delete-file-size">{{ m.size }}</span>
+  </li>
+  {% endfor %}
+</ul>
+<dl class="delete-summary">
+  <dt>Files</dt>
+  <dd>{{ count }} ({{ model_size }})</dd>
+  {{ gone.what_goes(summary) }}
+</dl>
+<form method="post" action="/packs/{{ pack.id }}/delete-models" class="confirm-actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="folder" value="{{ folder }}">
+  {% for m in models %}<input type="hidden" name="ids" value="{{ m.row.id }}">{% endfor %}
+  <button type="submit" class="danger" data-pending-label="Deleting…">Delete {{ count }} file{{ '' if count == 1 else 's' }}</button>
+  <a href="{{ back }}" data-modal-dismiss>Cancel</a>
+</form>
+{% endif %}

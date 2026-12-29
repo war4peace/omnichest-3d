@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Admin - Libraries - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'libraries' %}
+{% include "admin/_nav.html" %}
+<h2>Libraries</h2>
+{#
+The libraries' tabs are what the page is for: how importing works is the
+manual's to say.
+#}
+{% if busy_notice %}
+<p class="job-busy" role="status">{{ busy_notice }}</p>
+{% endif %}
+
+{% include "partials/import_status.html" %}
+{% if view %}
+{# Library settings… changed what its tab shows, its name or its
+   monitoring's icon: the tab is drawn again under the pop-up. #}
+<span hidden hx-get="/admin/libraries/status?library={{ view.library.id }}" hx-trigger="library-changed from:body"
+      hx-target="#import-status" hx-swap="outerHTML"></span>
+{% endif %}
+{% endblock %}

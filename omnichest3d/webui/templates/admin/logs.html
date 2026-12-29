@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Admin - Logs - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'logs' %}
+{% include "admin/_nav.html" %}
+<h2>Logs</h2>
+
+{#
+The filter form is a real GET form and works with JavaScript off. With
+htmx it swaps only #log-rows, which is what keeps the search box from
+losing focus and its caret on every keystroke.
+
+There is deliberately NO auto-refresh. A viewer polling every few
+seconds would write an access line for each poll into the very file it
+is showing - the noise this page's default filter exists to hide,
+manufactured by the page itself.
+#}
+<form class="log-filters" method="get" action="/admin/logs"
+      hx-get="/admin/logs"
+      hx-target="#log-rows"
+      hx-swap="outerHTML"
+      hx-trigger="change, keyup changed delay:400ms, submit">
+  <label>
+    Level
+    <select name="level">
+      {% for name in levels %}
+      <option value="{{ name }}"{% if name == level %} selected{% endif %}>{{ name }} and above</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="log-search">
+    Search
+    <input type="search" name="q" value="{{ query }}" placeholder="a path, a model name, an exception…">
+  </label>
+  <label class="log-toggle">
+    <input type="checkbox" name="http" value="1"{% if show_http %} checked{% endif %}>
+    Show HTTP requests
+  </label>
+  <button type="submit">Refresh</button>
+</form>
+<p class="meta">
+  {% if log_file %}
+  The log is in <code>{{ log_file }}</code>. Newest lines first, by the server's clock.
+  {% endif %}
+</p>
+
+{% include "partials/log_lines.html" %}
+{% endblock %}

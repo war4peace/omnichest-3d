@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Restarting - OmniChest 3D{% endblock %}
+{% block content %}
+{# The page asks for the server until it answers, then goes on to the
+   Import page. A refresh at a fixed time came back too early: a
+   restored copy is opened before the port is bound, 20 s at 687,087
+   models, and the browser showed its own error page for good. The
+   answer must come from the new start of the server, not the old one,
+   which answers until the exec (webui/restart.py, START_HEADER).
+   Without the cookie, so that a signed-in browser's /login is not sent
+   on to a page without the header. A browser without script keeps the
+   meta refresh, later. #}
+<noscript><meta http-equiv="refresh" content="30;url=/admin/import"></noscript>
+<h2>Restarting&hellip;</h2>
+{% if restoring %}
+<p>The server is starting again on the backup {{ restoring }}: it puts the backup in place and opens it first. This page
+   goes on to the Import page when the server answers, through the sign-in page: everyone signs in again, with
+   the backup's accounts.</p>
+{% else %}
+<p>The server is starting again as a fresh process. This page goes on to the Import page when the server
+   answers.</p>
+{% endif %}
+<p id="restarting-late" hidden>The server has not answered yet. If it does not, <code>server.log</code> will say
+   why.</p>
+<script>
+(function () {
+  var before = {{ start|tojson }};
+  var header = {{ start_header|tojson }};
+  var shown = Date.now();
+  // Two minutes, well past a restore's first open at a million models,
+  // before the page names server.log.
+  var late = 120000;
+  function again() {
+    if (Date.now() - shown >= late) { document.getElementById('restarting-late').hidden = false; }
+    setTimeout(ask, 2000);
+  }
+  function ask() {
+    fetch('/login', {cache: 'no-store', credentials: 'omit'}).then(function (answer) {
+      var start = answer.headers.get(header);
+      if (start && start !== before) { window.location.replace('/admin/import'); return; }
+      again();
+    }, again);
+  }
+  setTimeout(ask, 2000);
+})();
+</script>
+{% endblock %}

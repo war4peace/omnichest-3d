@@ -1,0 +1,59 @@
+{#
+What a chart's slice, or a month of one, is under the pointer
+(templates/_charts.html): its row of the chart's table is marked, and a
+note beside the pointer says the row's numbers, each under its column's
+head. The note takes its words from the table, so the two cannot differ.
+#}
+<script>
+  (function () {
+    var note = null, row = null;
+    function leave() {
+      if (row) { row.classList.remove('is-pointed'); }
+      if (note) { note.remove(); }
+      note = row = null;
+    }
+    // One column's numbers, with the colour its head shows; a head over
+    // two columns says the second in brackets.
+    function line(head, cells) {
+      var p = document.createElement('p');
+      var swatch = head.querySelector('.chart-swatch');
+      if (swatch) { p.appendChild(swatch.cloneNode()); }
+      p.append(head.textContent.trim() + ': ' + cells[0] + (cells.length > 1 ? ' (' + cells[1] + ')' : ''));
+      return p;
+    }
+    function enter(mark) {
+      var chart = mark.closest('.chart');
+      // A chart of months has a table by count and one by space.
+      var table = chart.querySelector(mark.closest('.by-space') ? '.chart-table.by-space' : '.chart-table.by-count')
+        || chart.querySelector('.chart-table');
+      row = table.tBodies[0].rows[mark.dataset.row];
+      row.classList.add('is-pointed');
+      var says = Array.from(row.cells, function (cell) { return cell.textContent.trim(); });
+      note = document.createElement('div');
+      note.className = 'chart-note';
+      note.appendChild(document.createElement('p')).appendChild(document.createElement('strong')).textContent = says[0];
+      var at = 1;
+      Array.from(table.tHead.rows[0].cells).slice(1).forEach(function (head) {
+        note.appendChild(line(head, says.slice(at, at + head.colSpan)));
+        at += head.colSpan;
+      });
+      document.body.appendChild(note);
+    }
+    var over = null;
+    document.addEventListener('pointermove', function (event) {
+      var mark = event.target.closest ? event.target.closest('.chart [data-row]') : null;
+      if (mark !== over) {
+        leave();
+        over = mark;
+        if (mark) { enter(mark); }
+      }
+      if (note) {
+        note.style.left = Math.min(event.clientX + 14, window.innerWidth - note.offsetWidth - 8) + 'px';
+        note.style.top = Math.min(event.clientY + 14, window.innerHeight - note.offsetHeight - 8) + 'px';
+      }
+    });
+    // A scroll moves the chart away and the pointer not at all.
+    document.addEventListener('scroll', function () { leave(); over = null; }, true);
+    document.documentElement.addEventListener('pointerleave', function () { leave(); over = null; });
+  })();
+</script>

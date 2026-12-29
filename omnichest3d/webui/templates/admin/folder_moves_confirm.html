@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Move folders to {{ plan.category }}? - OmniChest 3D{% endblock %}
+{% block content %}
+<p><a href="/packs/{{ pack.id }}">&laquo; Back to {{ pack.display_name }}</a></p>
+<h2>Move folders of &ldquo;{{ pack.display_name }}&rdquo; to {{ plan.category }}?</h2>
+{% include "partials/folder_moves_confirm.html" %}
+{% endblock %}

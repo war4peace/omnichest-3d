@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ account.display_name }} - OmniChest 3D{% endblock %}
+{% block content %}
+<h2>Delete the account &ldquo;{{ account.display_name }}&rdquo;?</h2>
+
+{# Both halves are counted, never assumed. The second list is the reason
+   this page exists at all: "delete this account" reads as though the
+   tags would go with it. #}
+<p>These go, and cannot be brought back:</p>
+<ul>
+  <li>{{ counts.wishlist }} wishlist entr{{ 'ies' if counts.wishlist != 1 else 'y' }}
+    {%- if counts.wishlist %} (the wishlist is shared, so a pack nobody else
+    wished for leaves it){% endif %}</li>
+  <li>{{ counts.favorites }} favorite{{ 's' if counts.favorites != 1 }}</li>
+  <li>{{ counts.computers }} paired computer{{ 's' if counts.computers != 1 }}, and
+    {{ counts.sessions }} signed-in browser{{ 's' if counts.sessions != 1 }}</li>
+  <li>the display name &ldquo;{{ account.display_name }}&rdquo; and its password, freeing the name for reuse</li>
+  {% if counts.hidden_tags %}
+  <li>{{ counts.hidden_tags }} hidden-tag choice{{ 's' if counts.hidden_tags != 1 }},
+    which nobody else could see anyway</li>
+  {% endif %}
+</ul>
+
+{% if counts.tags or counts.tagged_packs %}
+<p>These <strong>stay</strong>, with nobody owning them:</p>
+<ul>
+  {% if counts.tags %}
+  <li>{{ counts.tags }} tag{{ 's' if counts.tags != 1 }} they invented: every pack
+    carrying {{ 'them' if counts.tags != 1 else 'it' }} keeps {{ 'them' if counts.tags != 1 else 'it' }}</li>
+  {% endif %}
+  {% if counts.tagged_packs %}
+  <li>the tags they put on {{ counts.tagged_packs }} pack{{ 's' if counts.tagged_packs != 1 }}</li>
+  {% endif %}
+</ul>
+<p class="meta">
+  An unowned tag can be renamed and deleted by any admin as before, but by no viewer.
+  You can take ownership, or hand it to somebody else, from the <a href="/tags">Tags page</a>.
+</p>
+{% else %}
+<p>They contributed no tags, so nothing survives the account.</p>
+{% endif %}
+
+<p class="meta">
+  To stop this person from signing in, <a href="/admin/users">disable the account</a> instead. A disabled
+  account keeps everything, and can be enabled again.
+</p>
+
+<form method="post" action="/admin/users/{{ account.id }}/delete">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit" class="danger">Delete this account</button>
+</form>
+<p><a href="/admin/users">Cancel</a></p>
+{% endblock %}

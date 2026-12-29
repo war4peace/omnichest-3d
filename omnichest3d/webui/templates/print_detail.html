@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% import "_macros.html" as macros %}
+{% block title %}{{ name }} - Prints{% endblock %}
+{% block content %}
+{#
+One print job. Also the only page in the WebUI that can settle an
+ambiguous plate object, which is why the chooser lives here rather than
+on a queue of its own: the thing a person needs in order to choose is
+the job - its picture, its printer, and what else was on the plate.
+#}
+<p class="meta"><a href="/prints">&larr; Prints</a></p>
+<h2>{{ name }} {{ macros.tech_badge(job.technology) }}</h2>
+<p class="meta">{{ job.path }}</p>
+{% if paired %}
+{% from "partials/print_open_folder.html" import open_folder %}
+{{ open_folder(job.id, 'print-opened', csrf_token) }}
+<div id="print-opened" class="print-opened"></div>
+{% endif %}
+
+<div class="print-detail">
+  {% if has_preview %}
+  <img class="print-preview" src="/print-previews/{{ job.id }}" alt="Plate preview for {{ name }}">
+  {% endif %}
+
+  <table class="print-facts">
+    <tr><th>Sliced</th><td><time datetime="{{ job.modified_at }}" style="visibility:hidden">{{ job.modified_at }}</time></td></tr>
+    {% if job.slicer %}
+    <tr><th>Slicer</th><td>{{ job.slicer }}</td></tr>
+    {% endif %}
+    {% if job.printer_profile or job.printer_model %}
+    <tr><th>Printer profile</th><td>{{ job.printer_profile or '' }}{% if job.printer_model %} <span class="meta">({{ job.printer_model }})</span>{% endif %}</td></tr>
+    {% endif %}
+    {% if duration %}
+    <tr><th>Estimated time</th><td>{{ duration }}</td></tr>
+    {% endif %}
+{#
+    A resin job and an FDM one answer different questions, so they get
+    different rows rather than one set with half of them empty. Nozzle
+    temperature, infill and perimeters do not exist on a machine that
+    cures a whole layer at once; exposure is the setting that decides
+    whether the print works, and it is the resin equivalent.
+
+    The three exposure numbers come out of `setting`, the settings dict,
+    rather than columns of their own: a column here is for what the list
+    page filters, sorts or totals, and these are read on this page only.
+#}
+{% if job.technology == 'resin' %}
+    <tr><th>Resin</th><td>
+      {% if job.material_cm3 %}{{ '%.1f'|format(job.material_cm3) }} ml{% endif %}
+      {% if job.material_g %}{% if job.material_cm3 %} · {% endif %}{{ '%.1f'|format(job.material_g) }} g{% endif %}
+      {% if job.material_cost %}, {{ '%.2f'|format(job.material_cost) }}{% endif %}
+    </td></tr>
+    <tr><th>Layers</th><td>
+      {% if job.layer_height_mm %}{{ job.layer_height_mm }} mm{% endif %}
+      {% if setting.layer_count %} &times; {{ setting.layer_count }} layers{% endif %}
+      {% if setting.height_mm %} <span class="meta">({{ setting.height_mm }} mm tall)</span>{% endif %}
+    </td></tr>
+    <tr><th>Exposure</th><td>
+      {% if setting.exposure_seconds %}{{ setting.exposure_seconds }} s{% endif %}
+      {% if setting.bottom_exposure_seconds %} <span class="meta">({{ setting.bottom_exposure_seconds }} s for the first {{ setting.bottom_layers or '?' }})</span>{% endif %}
+    </td></tr>
+    <tr><th>Screen</th><td>
+      {% if setting.resolution_x %}{{ setting.resolution_x }} &times; {{ setting.resolution_y }}{% endif %}
+      {% if setting.pixel_size_um %} <span class="meta">at {{ setting.pixel_size_um }} µm</span>{% endif %}
+    </td></tr>
+{% else %}
+    <tr><th>Filament</th><td>
+      {% if filaments | length > 1 %}
+      {# A sliced 3MF's filaments, each by its number in its project. #}
+      <ul class="print-filaments">
+        {% for filament in filaments %}
+        <li><span class="swatch" style="background: {{ filament.colour or 'transparent' }}" title="{{ filament.colour }}"></span>
+          {{ filament.material }}<span class="meta"> {{ filament.name }}</span></li>
+        {% endfor %}
+      </ul>
+      {% if job.material_g %}{{ '%.1f'|format(job.material_g) }} g in all{% endif %}
+      {% else %}
+      {{ job.filament_type or '' }}
+      {% if job.filament_colour %}<span class="swatch" style="background: {{ job.filament_colour }}" title="{{ job.filament_colour }}"></span>{% endif %}
+      {% if job.material_g %}{% if job.filament_type %} · {% endif %}{{ '%.1f'|format(job.material_g) }} g{% endif %}
+      {% endif %}
+      {% if job.material_cost %}, {{ '%.2f'|format(job.material_cost) }}{% endif %}
+    </td></tr>
+    {% if project %}
+    <tr><th>Project</th><td><a href="/packs/{{ project.pack_id }}/models/{{ project.id }}/view#colours">{{ project.relative_path.rsplit('/', 1)[-1] }}</a>
+      <span class="meta">Its colors are among the project's color templates.</span></td></tr>
+    {% endif %}
+    {# A slicer leaves out what it was not told, and a row with no value says
+       nothing. #}
+    {% if job.layer_height_mm or job.nozzle_mm %}
+    <tr><th>Layer / nozzle</th><td>{% if job.layer_height_mm %}{{ job.layer_height_mm }} mm{% endif %}{% if job.nozzle_mm %} on a {{ job.nozzle_mm }} mm nozzle{% endif %}</td></tr>
+    {% endif %}
+    {% if job.infill_percent is not none %}
+    <tr><th>Infill</th><td>{{ job.infill_percent }}%{% if job.infill_pattern %} {{ job.infill_pattern }}{% endif %}</td></tr>
+    {% endif %}
+    {% if job.supports is not none %}
+    <tr><th>Supports</th><td>{{ 'yes' if job.supports else 'no' }}</td></tr>
+    {% endif %}
+    {% if job.nozzle_temp_c or job.bed_temp_c %}
+    <tr><th>Temperatures</th><td>{% if job.nozzle_temp_c %}{{ job.nozzle_temp_c }}&deg;C nozzle{% endif %}{% if job.bed_temp_c %}{% if job.nozzle_temp_c %}, {% endif %}{{ job.bed_temp_c }}&deg;C bed{% endif %}</td></tr>
+    {% endif %}
+{% endif %}
+  </table>
+</div>
+
+<h3>On the plate</h3>
+{% if job.technology == 'resin' %}
+{#
+   Not "nothing was on the plate" - the file cannot say. By the time a
+   `.pwmx` is written the models are 4,000 monochrome bitmaps and their
+   names are gone, so there is nothing to list and nothing to link to a
+   pack. Said out loud, because an empty table under this heading would
+   read as an answer.
+#}
+<p class="meta">
+  A resin job is rasterized layers: the file records no object names, so there is
+  nothing here to match against your library. The picture above is the whole of
+  what it says was on the plate.
+</p>
+{% else %}
+{% if not job.objects_complete %}
+<p class="meta">
+  This job's object list may be incomplete: the plate is larger than the
+  window the reader looks at. What is listed was really printed; there may be more.
+</p>
+{% endif %}
+<table class="print-objects">
+  <thead><tr><th>Object</th><th>Copies</th><th>In your library</th></tr></thead>
+  <tbody>
+  {% for object in objects %}
+    <tr>
+      <td class="path-cell">{{ object.row.name }}</td>
+      <td>{{ object.row.copies }}</td>
+      <td>
+        {% if object.pack %}
+        <a href="/packs/{{ object.pack.id }}">{{ object.pack.display_name }}</a>
+        {% if object.row.confirmed_at %}<span class="meta">you chose this</span>{% endif %}
+        {% elif object.hidden %}
+        <span class="meta">no model has this name</span>
+        {% elif object.row.link_state == 'ambiguous' %}
+        <span class="meta">could be several packs</span>
+        {% elif object.row.confirmed_at %}
+        <span class="meta">you said it is not in the library</span>
+        {% else %}
+        <span class="meta">no model has this name</span>
+        {% endif %}
+
+        {% if user.role == 'admin' and (object.candidates or object.row.confirmed_at) %}
+        {# The chooser. Admin-only because it writes a fact the whole
+           household then reads off a model page. "None of these" is a
+           real option, not a cancel: a name matching a thousand packs
+           does not mean one of them is right, and a chooser that can
+           only say yes pushes a person into guessing. #}
+        <form method="post" action="/prints/{{ job.id }}/objects/{{ object.row.id }}/link" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <select name="pack_id" aria-label="Which pack is {{ object.row.name }}?">
+            <option value="0">none of these, not in the library</option>
+            {% for candidate in object.candidates %}
+            <option value="{{ candidate.pack_id }}">{{ candidate.display_name }}{% if candidate.category %} ({{ candidate.category }}){% endif %}</option>
+            {% endfor %}
+          </select>
+          <button type="submit">Set</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{#
+Every time a printer's own history says it ran this file (architecture.md,
+"Print runs"). Including printers that are hidden: hiding takes a
+printer out of the lists, not out of what it printed. The outcome is the
+printer's word for how the FILE ended - "completed" means it reached its
+last line - and never a verdict on the part, which stays the reader's.
+#}
+{% if runs %}
+<h3>Runs</h3>
+<p class="meta">
+  {{ runs|length }} time{{ '' if runs|length == 1 else 's' }} a printer recorded running this file.
+  A printer knows whether a file ran to the end, not whether the part came out.
+</p>
+<table class="print-runs">
+  <thead>
+    <tr><th>Started</th><th>Printer</th><th>Outcome</th><th>Time</th><th>Filament</th></tr>
+  </thead>
+  <tbody>
+  {% for run in runs %}
+    <tr>
+      <td><time datetime="{{ run.row.started_at }}">{{ run.row.started_at[:16]|replace('T', ' ') }}</time></td>
+      <td>{{ run.row.printer_name }}{% if run.row.printed_on %} <span class="meta">printed on {{ run.row.printed_on }}</span>{% endif %}</td>
+      <td>{{ run.outcome }}</td>
+      <td>{{ run.duration or '' }}</td>
+      <td>{% if run.row.filament_mm %}{{ '%.1f'|format(run.row.filament_mm / 1000) }} m{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if settings %}
+<h3>Slicing profile</h3>
+<p class="meta">
+  Every setting the {{ 'file states' if job.technology == 'resin' else 'slicer wrote into the file' }},
+  {{ settings|length }} of them.
+</p>
+<details>
+  <summary>Show the whole profile</summary>
+  <table class="print-settings">
+    {% for key, value in settings %}
+    <tr><th>{{ key }}</th><td>{{ value }}</td></tr>
+    {% endfor %}
+  </table>
+</details>
+{% endif %}
+{% endblock %}

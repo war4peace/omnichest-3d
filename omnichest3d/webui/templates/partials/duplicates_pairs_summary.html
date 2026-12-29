@@ -1,0 +1,26 @@
+{#
+What the pairs' button takes, and the button: the step's action: every side
+going on the three tabs, named. Drawn by the step, and again out of band when a
+pair's pick changes it, since the count and the list's fingerprint change with
+it.
+#}
+<section class="cleanup-action" id="duplicates-pairs-summary"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if pairs and pairs.removing %}
+  <p>{% if pairs.packs %}{{ '{:,}'.format(pairs.packs) }} pack{{ '' if pairs.packs == 1 else 's' }}{% endif %}
+    {%- if pairs.packs and pairs.folders %} and {% endif %}
+    {%- if pairs.folders %}{{ '{:,}'.format(pairs.folders) }} folder{{ '' if pairs.folders == 1 else 's' }}{% endif %}
+    to remove under {{ pair_tabs }}: {{ size(pairs.size_bytes) }}{% if pairs.models %}, {{ '{:,}'.format(pairs.models) }} model{{ '' if pairs.models == 1 else 's' }} among their files{% endif %}.</p>
+  {% if not refusal %}
+  <form method="post" action="/admin/libraries/{{ library.id }}/duplicates/remove-pairs" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <input type="hidden" name="fingerprint" value="{{ pairs.fingerprint }}">
+    <button type="submit" class="danger" title="Removes every pack and folder that {{ pair_tabs }} show going, and nothing else, each one checked again on disk first. What users added to a copy passes to the other copy before the deletion: tags, marks, printed statuses, printers, turns and prints. A pack's pictures and documents that no other pack holds move to the other copy too.">{{ pairs_button }}</button>
+  </form>
+  {% else %}
+  <p class="meta job-error" role="status">{{ refusal }}</p>
+  {% endif %}
+  {% elif pairs and pairs.pairs %}
+  <p>Nothing goes: every pair keeps both.</p>
+  {% endif %}
+</section>

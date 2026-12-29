@@ -1,0 +1,26 @@
+{# A step of the setup wizard: the tool's folders, each looked at as the
+   page is drawn. They are the environment's to change. #}
+{% import "_macros.html" as macros %}
+{% set place = "container" if in_a_container else "server" %}
+<p class="setup-lead">The tool uses these folders. To change a folder, edit the {{ place }}'s settings, restart the
+  {{ place }}, then reload this page and press <i>Check again</i>.{% if setting_up %} Your progress in this wizard is saved.{% endif %}</p>
+<table class="setup-table">
+  <thead><tr><th scope="col">Used for</th><th scope="col">Folder</th><th scope="col">Free</th><th scope="col"></th></tr></thead>
+  <tbody>
+  {% for row in folder_rows %}
+  <tr>
+    <td><strong>{{ row.name }}</strong> {% call macros.help("folder-help-" ~ loop.index, "About " ~ row.name, mark="i") %}{{ row.help }}{% endcall %}</td>
+    {% if row.path %}
+    <td><code>{{ row.path }}</code></td>
+    <td>{{ row.free }}</td>
+    <td class="{{ 'setup-bad' if row.problem else 'setup-ok' }}">{{ '✕ ' ~ row.problem if row.problem else '✓ Ready' }}</td>
+    {% else %}
+    <td class="meta">not set</td>
+    <td></td>
+    <td class="meta">Optional</td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p><a class="button secondary" href="/setup/folders">Check again</a></p>

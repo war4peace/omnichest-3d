@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Change category - OmniChest 3D{% endblock %}
+{% block content %}
+<h2>{{ result.moved|length }} pack{{ '' if result.moved|length == 1 else 's' }} moved into {{ result.category }}</h2>
+{# Reached only when something went wrong on disk. The packs that moved
+   are recorded and need nothing further; the ones that did not are
+   still where they were, with their rows still pointing at them. The
+   selection has deliberately NOT been cleared, so a second attempt
+   needs no re-ticking. #}
+<h3>These did not move</h3>
+<ul class="merge-notes">
+  {% for name, why in result.failed %}
+  <li><strong>{{ name }}</strong>: {{ why }}</li>
+  {% endfor %}
+</ul>
+<p class="meta">
+  Each of these is exactly where it was, and the library still knows where to find it.
+  Your selection is unchanged, so you can try again once the reason above is dealt with.
+</p>
+<p><a href="{{ back }}">&laquo; Back to packs</a></p>
+{% endblock %}

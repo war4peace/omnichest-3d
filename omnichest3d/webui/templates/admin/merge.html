@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Merge packs - OmniChest 3D{% endblock %}
+{% block content %}
+{# Both links to the list go back to the one the packs were ticked on,
+   as a pack page's does (base.html). #}
+<p><a href="/packs" data-back-to-list>&laquo; Back to packs</a></p>
+<h2>Merge {{ packs|length }} pack{{ '' if packs|length == 1 else 's' }} into one</h2>
+{% if refusal %}
+{# Packs from two libraries, or one that cannot be written now: said on the
+   form, before a name is typed. The packs are still listed below, so the
+   reader sees which. #}
+<p class="error">{{ refusal }}</p>
+{% elif error %}
+<p class="error">{{ error }}</p>
+{% endif %}
+{% if vanished %}
+{# The selection lives in the browser and can outlive the packs in it -
+   a merge consumes several ids and makes one. #}
+<p class="meta">
+  {{ vanished }} of the pack{{ '' if vanished == 1 else 's' }} you selected
+  {{ 'is' if vanished == 1 else 'are' }} no longer in the library: merged
+  into something else, or deleted. Press <strong>Clear</strong> in the action
+  panel to start a fresh selection.
+</p>
+{% endif %}
+{% if packs|length < min_packs %}
+<p>Select at least {{ min_packs }} packs on the <a href="/packs" data-back-to-list>packs page</a> and press
+   &ldquo;Merge selected&rdquo;.</p>
+{% else %}
+<p class="meta">
+  Each of these becomes a folder inside the new pack, keeping its own name. Their models,
+  thumbnails, printed status and marks come with them; the packs themselves stop existing.
+</p>
+{% if not refusal %}
+<form method="post" action="/admin/packs/merge/preview" class="merge-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% for pack_id in pack_ids %}
+  <input type="hidden" name="ids" value="{{ pack_id }}">
+  {% endfor %}
+  <label class="merge-field">
+    <span>New pack name</span>
+    <input type="text" name="folder_name" value="{{ folder_name }}" required autofocus>
+  </label>
+  <label class="merge-field">
+    <span>Category</span>
+    <select name="category">
+      {% if category not in categories %}<option value="">Choose a category</option>{% endif %}
+      {% for name in categories %}
+      <option value="{{ name }}"{% if name == category %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="merge-field">
+    <span>&hellip; or a new one</span>
+    <input type="text" name="new_category" placeholder="leave empty to use the category above">
+  </label>
+  <button type="submit">Continue</button>
+</form>
+{% endif %}
+<hr class="plate-rule">
+<table class="merge-table">
+  <thead>
+    <tr><th>Pack</th><th>Category</th><th class="num">Models</th><th class="num">Thumbnails</th><th>Cover</th></tr>
+  </thead>
+  <tbody>
+    {% for pack, stat in packs %}
+    <tr>
+      <td><a href="/packs/{{ pack.id }}">{{ pack.display_name }}</a></td>
+      <td>{{ pack.stl_out_path.rsplit('/', 2)[1] }}</td>
+      <td class="num">{{ stat.model_count }}</td>
+      <td class="num">{{ stat.thumbnail_count }}</td>
+      <td>{% if stat.cover_source %}<code>{{ stat.cover_source }}</code>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

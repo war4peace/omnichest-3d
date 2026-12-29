@@ -1,0 +1,114 @@
+{% import "_macros.html" as macros %}
+
+{# The pack list drawn as a list: one row per pack, the facts a card has no
+   room for. Drawn by partials/pack_results.html inside the table, and on
+   its own as a scrolled-in chunk, which is why the rows and the sentinel
+   live here.
+
+   A macro rather than an include, for partials/model_row.html's reason:
+   a chunk calls it fifty times. #}
+{% macro row(pack) %}
+<tr id="pack-row-{{ pack.id }}" data-pack="{{ pack.id }}">
+  {# The card's tick, joined to the dock's form by id - a row appended by
+     scrolling joins with no re-binding, exactly as a card does. #}
+  <td class="select-cell"><label><input class="pack-select" type="checkbox" form="dock-form" name="ids"
+         value="{{ pack.id }}" aria-label="Select {{ pack.display_name }}"{% if pack.write_refusal %} data-write-refusal="{{ pack.write_refusal }}"{% endif %}></label></td>
+  <td class="pack-star-cell">{{ macros.mark_button('favorite', 'pack', pack.id, pack.favorited, csrf_token) }}</td>
+  {# Beside the star, as one sign the star's size. #}
+  <td class="pack-wish-cell">{{ macros.mark_button('wishlist', 'pack', pack.id, pack.wishlisted, csrf_token, compact=true) }}</td>
+  <td class="pack-thumb-cell">
+    {# data-preview is the whole of the hover wiring (base.html): the
+       same large picture a card's thumbnail pops up. Out of the tab
+       order, since the name beside it is the same link. #}
+    <a class="pack-row-thumb" href="/packs/{{ pack.id }}" tabindex="-1" aria-hidden="true"
+       {%- if pack.preview_url %} data-preview="{{ pack.preview_url }}"{% endif %}
+       {%- if pack.preview_video_url %} data-preview-video="{{ pack.preview_video_url }}"{% endif %}>
+      {% if pack.thumbnail_url %}
+      <img src="{{ pack.thumbnail_url }}" alt="" loading="lazy">
+      {% else %}
+      <span class="pack-row-nothumb" title="No preview"></span>
+      {% endif %}
+      {% if pack.preview_video_url %}
+      <span class="pack-thumb-video" aria-label="This pack has a video" title="This pack has a video"></span>
+      {% endif %}
+    </a>
+  </td>
+  <td class="pack-name-cell">
+    {# Two lines at most: the thumbnail's height is the row's, so a
+       95-character name cannot grow it. The whole name is the title. #}
+    <div class="pack-row-name">
+      {{ macros.hidden_badge(pack.hidden, pack.hidden_by_category) }}
+      {{- macros.library_badge(pack.library_away) }}
+      {{- macros.gone_badge(pack.folder_gone) }}
+      {{- macros.review_badge(pack.library_in_review, pack.library_not_ready) }}
+      {{- macros.partial_badge(pack.missing_file_count) }}
+      {{- macros.corrupted_badge(pack.corrupted_count) }}
+      <a href="/packs/{{ pack.id }}" title="{{ pack.display_name }}">{{ pack.display_name }}</a>
+    </div>
+    {# Who wished it, as a card says. #}
+    {% for line in pack.wished %}
+    <div class="pack-wished" title="{{ line.title }}">{{ line.text }}</div>
+    {% endfor %}
+  </td>
+  <td class="num">{{ pack.model_count }}</td>
+  {# Plain links, as the pack page's category line and tag chips are: they
+     replace the search with the one that lists the rest, and a full page
+     load is what keeps the search box saying so. #}
+  <td class="pack-category-cell">
+    {% if pack.category %}
+    <a href="/packs?q={{ ('in:"' ~ pack.category ~ '"')|urlencode }}" title="{{ pack.category }}">{{ pack.category }}</a>
+    {% endif %}
+  </td>
+  <td class="pack-tags-cell">
+    {% if pack.tags %}
+    {# The first few, the matched ones among them (list_packs orders them
+       first); every tag in a pop-up on hover when there are more. The
+       chips are clamped to two lines so the row keeps the thumbnail's
+       height, and the page hides any the clamp would cut and counts it
+       into +N (packs.html, fitTags) - so +N is always the number the
+       reader cannot see. The pop-up hangs BELOW the chips, and shows
+       only while +N does. #}
+    {% set hidden_count = pack.tags|length - tags_shown %}
+    <div class="row-tags"{% if pack.tags|length > 1 %} data-tag-count="{{ pack.tags|length }}"{% endif %}>
+      <div class="row-tags-shown">
+        {% for name in pack.tags[:tags_shown] %}
+        <a class="pack-card-tag{% if name in pack.matched_tags %} is-matched{% endif %}"
+           href="/packs?q={{ ('tag:"' ~ name ~ '"')|urlencode }}" title="{{ name }}">{{ name }}</a>
+        {% endfor %}
+      </div>
+      {% if pack.tags|length > 1 %}
+      <a class="row-tags-more" href="/packs/{{ pack.id }}"
+         aria-label="{{ pack.tags|length }} tags - show them all"{% if hidden_count <= 0 %} hidden{% endif %}>+{{ [hidden_count, 0]|max }}</a>
+      <div class="row-tags-popup" role="tooltip">
+        {% for name in pack.tags %}
+        <a class="pack-card-tag{% if name in pack.matched_tags %} is-matched{% endif %}"
+           href="/packs?q={{ ('tag:"' ~ name ~ '"')|urlencode }}">{{ name }}</a>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </td>
+  {# Unknown until the content index has finished the pack - never a
+     guess, and never 0 (common.pack_size_sql). #}
+  <td class="num pack-size-cell"{% if not pack.size_label %} title="Not indexed yet: the size appears once the content index has read this pack."{% endif %}>
+    {% if pack.size_label %}{{ pack.size_label }}{% endif %}
+  </td>
+  <td class="pack-tech-cell">{{ macros.tech_badge(pack.print_technology) }}</td>
+  <td class="pack-added-cell">{% if pack.added %}<time datetime="{{ pack.added }}" data-date>{{ pack.added[:10] }}</time>{% endif %}</td>
+</tr>
+{% endmacro %}
+{% for pack in packs %}{{ row(pack) }}{% endfor %}
+{% if next_url %}
+{# The sentinel IS the no-JS pager, as at the end of the grid and of a
+   pack's model table: htmx swaps this row for the next rows and a new
+   sentinel, all landing in the table body. It asks as it lands while a
+   place in the list is put back (pack_cards.html says why). #}
+<tr class="scroll-more-row">
+  <td colspan="11">
+    <a class="scroll-more" href="{{ next_page_url }}"
+       hx-get="{{ next_url }}" hx-trigger="{{ 'load' if next_now else 'revealed' }}"
+       hx-target="closest tr" hx-swap="outerHTML">Show more</a>
+  </td>
+</tr>
+{% endif %}

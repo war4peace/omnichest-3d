@@ -1,0 +1,45 @@
+{# The print folders (print_folders.py): the Settings page's Printers
+   section lists them, each with Remove…, whose pop-up says first what
+   leaves the Prints page; Add takes a folder typed or found with Browse….
+   An Add that would take prints off the Prints page is not made: the row
+   says how many, and Add it… opens the same question. The whole row is
+   what Add answers with (webui/routes_folders.py). #}
+{% import "_macros.html" as macros %}
+{% set base = "setting-" ~ row.slug %}
+<div class="setting" id="{{ base }}">
+  <span class="setting-label" id="{{ base }}-label">{{ row.label }}</span>
+  {%- call macros.help(base ~ "-help", "About " ~ row.label, mark="i") %}{{ row.help }}{% endcall %}
+  {% if folders %}
+  <ul class="print-folders" aria-labelledby="{{ base }}-label">
+    {% for folder in folders %}
+    <li>
+      <code>{{ folder.path }}</code>
+      {%- if not folder.there %} <span class="job-error">not there</span>{% endif %}
+      <a href="/admin/settings/print-folders/remove?{{ {'path': folder.path} | urlencode }}"
+         data-fetch-modal="Remove print folder?">Remove…</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="print-folders-none">No folders added.</p>
+  {% endif %}
+  <form class="print-folder-add" method="post" action="/admin/settings/print-folders/add"
+        hx-post="/admin/settings/print-folders/add" hx-target="#{{ base }}" hx-swap="outerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="print-folder-path">Add a folder</label>
+    <input type="text" id="print-folder-path" name="path" value="{{ typed }}" placeholder="/prints"
+           autocomplete="off" spellcheck="false"
+           {%- if error %} aria-invalid="true" class="is-invalid"{% endif %}>
+    <a href="/admin/folders?purpose=print-folder" data-fetch-modal="Choose a folder">Browse…</a>
+    <button type="submit">Add</button>
+  </form>
+  {% if error %}<p class="name-cell-error" role="alert">{{ error }}</p>{% endif %}
+  {% if waiting %}
+  <p class="setting-effect" role="alert">
+    Not added yet: this would take {{ '{:,}'.format(waiting) }} print{{ '' if waiting == 1 else 's' }} off the
+    Prints page.
+    <a href="/admin/settings/print-folders/add?{{ {'path': typed} | urlencode }}"
+       data-fetch-modal="Add print folder?">Add it…</a>
+  </p>
+  {% endif %}
+</div>

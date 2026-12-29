@@ -1,0 +1,162 @@
+{% import "_macros.html" as macros %}
+{% import "_wizard.html" as wizard_frame %}
+{% import "partials/pack_names_about.html" as names_about %}
+{#
+A library's wizard: its five steps, each opening when the one before it is
+done - the fourth, its pack names. `wizard` names the steps the template has
+to tell apart. `step` is routes_admin_libraries.wizard_step's, read from
+what the import recorded, so the page left and come back to finds it where
+it was. Polled every 3s while the import's slot is busy - this library's
+reading or index, or another library's, which its button waits for - and
+while its thumbnails render.
+
+Built from the Libraries page's own parts: its stages
+(partials/import_stage.html), the review, the same forms. Each carries
+`back`, so a button pressed here comes back here.
+#}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{% macro resume_or_pause(view) %}
+{% if view.running %}
+{{ macros.stop_button('import', csrf_token, import_job.cancel_requested, 'Pauses after the current pack. Everything done so far is kept, also through a restart. Resume continues from there.', verb='Pause', back=back) }}
+{% elif view.can_resume %}
+<form method="post" action="/admin/libraries" class="inline-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="folder_id" value="{{ library.id }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  <button type="submit"{% if running %} disabled{% endif %}>{% if running %}Waiting: {{ waiting_for }}{% else %}Resume{% endif %}</button>
+</form>
+<span class="meta">{% if view.latest.status == 'paused' %}{{ (view.latest.stopped_reason or 'paused') | capitalize }}{% elif view.latest.status == 'failed' %}Failed{% if view.latest.stopped_reason %} ({{ view.latest.stopped_reason }}){% endif %}{% else %}Interrupted{% endif %}: Resume carries on from where it stopped.</span>
+{% endif %}
+{% endmacro %}
+<div {{ polled('import-wizard', '/admin/libraries/add/' ~ library.id ~ '/status', when=library and polling) }}>
+{% if step is none %}
+<p>“{{ library.label }}” is not coming in by a first reading: it held packs before, or it has been added
+  already. <a href="/admin/libraries?library={{ library.id }}">Its section of the Libraries page</a> is where it is.</p>
+{% else %}
+{% set stage_of = view.stage_of if view else {} %}
+<ol class="wizard-steps">
+{% for number, title in steps.items() %}
+{% set state = 'done' if step > number else ('open' if step == number else 'closed') %}
+{#- What each step does is in an (i) after its title, whatever its
+   state. A step done says so by its ✓ and its own lines, with no word
+   beside its title, which said "done" over a line saying "Done." #}
+{% set about %}
+{%- if number == 2 %}Reading lists every pack folder in it and adopts each one, without opening a file. Then
+it stops: nothing is indexed, and viewers see none of it, until you have looked at what it found and said
+it is the right library.
+{%- elif number == 3 %}Reads every file's contents, so that a download already in the library is recognized
+however it was packed. Then it picks each pack's cover, and checks the library as each clean-up step does.
+The larger the library is, the longer it takes to complete. It can be paused, and the page left: the
+Libraries page leads back here. Prepare waits until the index is done, and Run until the covers are; the
+stages after them only read, and hold up neither. From the covers on, the pack list is worth browsing.
+{%- elif number == wizard.names %}{{ names_about.about(true) }}
+{%- elif number == wizard.thumbnails %}Paused until you choose: rendering does not start on its own once
+the index is done. The larger the library is, the longer rendering takes.
+{%- endif %}
+{% endset %}
+{% call wizard_frame.step(number, title, state, '', about=(about | trim) or none) %}
+
+  {% if number == 1 %}
+  {# Chosen and checked on Add a library (admin/library_add.html): this step
+     is always done here. #}
+  <p>
+    <strong>{{ library.label }}</strong> <code class="import-library-path">{{ library.path }}</code>,
+    {% if library.unavailable_since %}<span class="job-error">not there since
+      <time datetime="{{ library.unavailable_since }}">{{ library.unavailable_since }}</time>: reading stops at once until it is back</span>
+    {%- elif library.read_only %}read-only: added and browsed, but nothing is written into it, so nothing in it
+    can be moved or deleted from here until the share is writable
+    {%- else %}writable{% endif %}.
+    {% if library.origin == 'environment' %}Named in <code>OMNICHEST_STL_OUT_PATH</code>.{% endif %}
+  </p>
+
+  {% elif number == 2 %}
+  {% if state == 'closed' %}
+  {% elif state == 'open' and view.forgetting %}
+  {# The review's Refresh (first called Read it again): the first reading's rows going, then the
+     reading starts on its own. #}
+  {{ macros.job_line(view.forget_job, 'first-reading', running='Taking its first reading out of the database…', items='Packs') }}
+  <p class="meta">Then the share is read again, as it is now.</p>
+  {% elif state == 'open' and view.review %}
+  {% include "partials/import_review.html" %}
+  {% elif state == 'open' and not view.latest and not view.running %}
+  <form method="post" action="/admin/libraries" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="folder_id" value="{{ library.id }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <button type="submit"{% if running %} disabled{% endif %}>{% if running %}Waiting: {{ waiting_for }}{% else %}Read it{% endif %}</button>
+  </form>
+  {% else %}
+  {% if stage_of.discover %}
+  <ol class="import-stages">{% with stage = stage_of.discover %}{% include "partials/import_stage.html" %}{% endwith %}</ol>
+  {% elif view.running %}
+  <p class="meta">Starting…</p>
+  {% endif %}
+  {% if state == 'open' %}{{ resume_or_pause(view) }}{% endif %}
+  {% endif %}
+
+  {% elif number == 3 %}
+  {% if state == 'closed' %}
+  {% else %}
+  {# Every stage after the reading; Print files only on a library that is part of
+     the print archive. #}
+  <ol class="import-stages">
+    {% for key in ('index', 'covers', 'prints', 'checks', 'corrupted', 'colours') if key in stage_of %}{% with stage = stage_of[key] %}{% include "partials/import_stage.html" %}{% endwith %}{% endfor %}
+  </ol>
+  {% if state == 'open' %}
+  {{ resume_or_pause(view) }}
+  {% endif %}
+  {% endif %}
+
+  {% elif number == wizard.names %}
+  {% if state == 'closed' %}
+  {% elif state == 'open' %}
+  {% include "partials/pack_names.html" %}
+  {% elif view.rename_job and view.rename_job.payload and view.rename_job.payload.result %}
+  {% with names_result = view.rename_job.payload.result %}{% include "partials/pack_names_result.html" %}{% endwith %}
+  {% elif renamed_packs %}
+  <p class="meta">{{ n(renamed_packs) }} pack{{ ' carries' if renamed_packs == 1 else 's carry' }} a new name.
+    This operation can be undone, per-pack, from the pack's page.</p>
+  {% else %}
+  <p class="meta">Skipped <time datetime="{{ view.latest.names_answered_at }}">{{ view.latest.names_answered_at }}</time>:
+    every pack kept its name.</p>
+  {% endif %}
+
+  {% elif number == wizard.thumbnails %}
+  {% if state == 'closed' %}
+  {% elif state == 'open' %}
+  {% set owed = view.thumbnail_debt.owed if view.thumbnail_debt else 0 %}
+  <p><strong>{{ n(owed) }} model{{ '' if owed == 1 else 's' }} pending</strong>, paused until you choose.</p>
+  <div class="wizard-choice">
+    <form method="post" action="/admin/libraries/{{ library.id }}/thumbnails/start" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="back" value="{{ back }}">
+      <button type="submit">Start them now</button>
+    </form>
+    <form method="post" action="/admin/libraries/{{ library.id }}/thumbnails/hold" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="back" value="{{ back }}">
+      <button type="submit" title="Skip this step to browse the library first and clean it up. This could reduce the number of models which are thumbnailed. This process can be initiated any time from the Libraries page. Until then, new packs added to this library get no thumbnails either.">Skip this step</button>
+    </form>
+  </div>
+  {% else %}
+  <ol class="import-stages">{% with stage = stage_of.thumbnails %}{% include "partials/import_stage.html" %}{% endwith %}</ol>
+  {% if view.thumbnails_held %}
+  <form method="post" action="/admin/libraries/{{ library.id }}/thumbnails/start" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <button type="submit">Start them now</button>
+  </form>
+  {% endif %}
+  {% endif %}
+  {% endif %}
+
+{% endcall %}
+{% endfor %}
+</ol>
+{% if step == wizard.done %}
+<p class="wizard-done"><strong>“{{ library.label }}” is in.</strong>
+  <a href="/packs">Browse the packs</a> ·
+  <a href="/admin/libraries?library={{ library.id }}">its section of the Libraries page</a></p>
+{% endif %}
+{% endif %}
+</div>

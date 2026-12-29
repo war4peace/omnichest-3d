@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Admin - Users - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'users' %}
+{% include "admin/_nav.html" %}
+<h2>Users</h2>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<table class="model-list">
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Role</th>
+      <th>Change role</th>
+      <th>Reset password</th>
+      <th>Account</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for u in users %}
+    {# The two guards, mirrored in the page so a button that would be
+       refused is never offered. The server refuses regardless - this is
+       courtesy, not enforcement. #}
+    {% set is_you = u.id == user.user_id %}
+    {% set is_last_admin = u.role == 'admin' and u.status == 'active' and active_admins <= 1 %}
+    <tr{% if u.status == 'disabled' %} class="is-disabled"{% endif %}>
+      <td>
+        {# Self-saving: it posts on change and carries nothing else, so a
+           name can never ride along with a password reset. #}
+        <form method="post" action="/admin/users/{{ u.id }}/name" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="text" name="display_name" value="{{ u.display_name }}"
+                 aria-label="Display name" required
+                 onchange="this.form.requestSubmit()">
+          <button type="submit" class="needs-no-script">Rename</button>
+        </form>
+      </td>
+      <td>
+        {{ u.role }}
+        {% if u.status == 'disabled' %}<span class="badge badge-disabled">disabled</span>{% endif %}
+      </td>
+      <td>
+        {% if is_you %}
+        <span class="meta">(you)</span>
+        {% else %}
+        <form method="post" action="/admin/users/{{ u.id }}/role" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <select name="role">
+            <option value="admin" {% if u.role == 'admin' %}selected{% endif %}>admin</option>
+            <option value="viewer" {% if u.role == 'viewer' %}selected{% endif %}>viewer</option>
+          </select>
+          <button type="submit">Update</button>
+        </form>
+        {% endif %}
+      </td>
+      <td>
+        <form method="post" action="/admin/users/{{ u.id }}/password" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="password" name="new_password" placeholder="new password" required>
+          <input type="password" name="confirm_password" placeholder="confirm" required>
+          <button type="submit">Reset</button>
+        </form>
+      </td>
+      <td>
+        {% if is_you %}
+        <span class="meta">(you)</span>
+        {% elif is_last_admin %}
+        <span class="meta">the last admin</span>
+        {% else %}
+        <form method="post" action="/admin/users/{{ u.id }}/status" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {% if u.status == 'disabled' %}
+          <input type="hidden" name="status" value="active">
+          <button type="submit">Enable</button>
+          {% else %}
+          <input type="hidden" name="status" value="disabled">
+          <button type="submit">Disable</button>
+          {% endif %}
+        </form>
+        <a href="/admin/users/{{ u.id }}/delete/confirm">Delete&hellip;</a>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<p class="meta">
+  A <strong>disabled</strong> account cannot sign in, and its computers are no
+  longer paired. Its tags, favorites and wishlist entries are kept. After the account is enabled
+  again, each computer must be paired again.
+</p>
+
+<hr class="plate-rule">
+<h3>Add user</h3>
+<form method="post" action="/admin/users">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label>Display name<input type="text" name="display_name" required></label>
+  <label>Password<input type="password" name="password" required></label>
+  <label>Confirm password<input type="password" name="confirm_password" required></label>
+  <label>Role
+    <select name="role">
+      <option value="viewer" selected>viewer</option>
+      <option value="admin">admin</option>
+    </select>
+  </label>
+  <button type="submit">Add user</button>
+</form>
+{% endblock %}

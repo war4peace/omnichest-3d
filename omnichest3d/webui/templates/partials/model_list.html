@@ -1,0 +1,123 @@
+{% import "_macros.html" as macros %}
+{# Everything the pack's search box and its folder navigation change,
+   and nothing they do not. The count belongs in here with the rows: it
+   is computed under the filter, so a swap that replaced only the table
+   would leave a number describing a set that is no longer on screen -
+   which is exactly how the library's filter row vanished. #}
+<h3>Models ({% if q or folder is not none %}{{ matching_total }} of {{ model_total }}{% else %}{{ model_total }}{% endif %})</h3>
+{% if q %}
+<p class="meta">
+  matching <code>{{ q }}</code>
+  (<a href="{{ clear_search_url }}" hx-get="{{ clear_search_url }}"
+     hx-target="#pack-models" hx-push-url="true">show all {{ model_total }}</a>)
+</p>
+{% endif %}
+
+{# The folder block is navigation, one level at a time. The reference
+   library's biggest pack holds 39,937 models in 3,679 folders, so a
+   flat list of every folder is a second wall in front of the first one
+   - while its top level is 96 links, each of which narrows the pack by
+   an order of magnitude. #}
+<nav class="folder-nav" aria-label="Folders in this pack">
+  <p class="folder-crumbs">
+    {% for label, crumb in crumbs %}
+    {%- if not loop.last %}
+    <a href="{{ folder_url(crumb) }}" hx-get="{{ folder_url(crumb) }}"
+       hx-target="#pack-models" hx-push-url="true">{{ label }}</a>
+    <span class="crumb-sep">/</span>
+    {%- else %}
+    <span class="crumb-current">{{ label }}</span>
+    {%- endif %}
+    {% endfor %}
+    {% if folder is not none %}
+    <a class="folder-download" href="/packs/{{ pack.id }}/download-folder?folder={{ folder|urlencode }}">Download this folder (.zip)</a>
+    {# The folder shown, and everything in it, deleted once its pop-up has
+       shown what goes: an admin's, where the library can be written. Not
+       at the top - that is Delete pack. #}
+    {% if folder_deletable and user and user.role == 'admin' and not write_refusal %}
+    <a class="folder-delete" href="/packs/{{ pack.id }}/delete-folder?folder={{ folder|urlencode }}"
+       data-fetch-modal="Delete this folder?"
+       title="Deletes this folder and everything in it from disk and from the library.">Delete this folder&hellip;</a>
+    {% endif %}
+    {% endif %}
+  </p>
+  {# The folder the pack's Open folder opens: the button is above,
+     outside this list, and joins this field by its form's id. At the top
+     there is none, and it opens the pack's. #}
+  {% if folder and offer and offer.paired %}
+  <input type="hidden" name="folder" value="{{ folder }}" form="pack-open-folder">
+  {% endif %}
+  {# And the folder the selection bar's Delete... comes back to: the bar
+     is above, outside this list, too. #}
+  {% if folder and user and user.role == 'admin' %}
+  <input type="hidden" name="folder" value="{{ folder }}" form="model-selection">
+  {% endif %}
+  {# Moving folders out of a pack: a box on each of the pack's top-level
+     folders, for an admin, in a selection of their own - the browser keeps
+     it under this pack's key, as it keeps the model ticks under theirs, so
+     a folder click and back loses none. The bar is in here with the
+     folders, swapped with them. Hidden where the library cannot be written,
+     like the page's other movers: the page already says why. #}
+  {% set folder_select = folder_children and not folder and user and user.role == 'admin' and not write_refusal %}
+  {% if folder_select %}
+  <div class="folder-selection" data-selection="omnichest.folders.{{ pack.id }}">
+    <form id="folder-selection" class="selection-form" method="get"
+          action="/packs/{{ pack.id }}/move-folders" data-selection-form>
+      <span class="selection-count"><strong data-selection-count>0</strong> folders selected</span>
+      <button type="button" class="selection-clear" data-selection-clear>Clear</button>
+      <button type="button" class="button secondary needs-script" data-selection-all
+              title="Selects every folder in this list.">Select all folders</button>
+      {# formaction named, not left to the form: a button without one
+         answers formAction with the PAGE's address, which is what
+         base.html's pop-up would fetch. #}
+      <button type="submit" class="button" data-selection-min="1"
+              formmethod="get" formaction="/packs/{{ pack.id }}/move-folders"
+              data-fetch-modal="Move folders to a category"
+              title="Each selected folder becomes a pack of its own in the category you choose. The files beside them stay in this pack.">Move to category&hellip;</button>
+    </form>
+  </div>
+  {% endif %}
+  {% if folder_children %}
+  <ul class="folder-children">
+    {% for child in folder_children %}
+    <li>
+      {% if folder_select %}
+      <input type="checkbox" class="folder-select" name="ids" value="{{ child.name }}"
+             form="folder-selection" aria-label="Select the folder {{ child.name }}">
+      {% endif %}
+      <a href="{{ folder_url(child.path) }}" hx-get="{{ folder_url(child.path) }}"
+         hx-target="#pack-models" hx-push-url="true">{{ child.name }}</a>
+      <span class="folder-count">{{ child.model_count }}</span>
+      ·
+      <a href="/packs/{{ pack.id }}/download-folder?folder={{ child.path|urlencode }}">Download folder (.zip)</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</nav>
+
+{% if not models %}
+<p>{% if q %}No models in this pack match &ldquo;{{ q }}&rdquo;.{% else %}No models in this folder.{% endif %}</p>
+{% else %}
+<table class="model-list">
+  <thead>
+    <tr>
+      {# No box here: there is no "tick all". #}
+      <th class="select-col"></th>
+      <th></th>
+      {% if colours_column %}<th class="colour-col">{{ macros.colour_wheel('Colors') }}</th>{% endif %}
+      <th class="view-col">3D</th>
+      <th>File</th>
+      <th>Tech</th>
+      <th>Printed</th>
+      <th>Marks</th>
+      {# The cell holds Open… as well, but only for somebody who has
+         paired a computer - so the heading says what is under it. #}
+      <th>{% if offer and offer.paired %}Open / download{% else %}Download{% endif %}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% include "partials/model_rows.html" %}
+  </tbody>
+</table>
+{% endif %}

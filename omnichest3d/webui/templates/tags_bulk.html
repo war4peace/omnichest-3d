@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Tag {{ packs|length }} pack{{ '' if packs|length == 1 else 's' }} - OmniChest 3D{% endblock %}
+{% block content %}
+<p><a href="{{ back }}">&laquo; Back to packs</a></p>
+<h2>Tag {{ packs|length }} pack{{ '' if packs|length == 1 else 's' }}</h2>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if stale %}
+{# The ids the server could not show - deleted, merged away, or hidden
+   from this account - handed back as stale, as the dock's Show does
+   (partials/selection_view.html): base.html takes them out of the
+   stored selection, so the dock's count stops including them. #}
+<div data-selection="omnichest.selection">
+  <span hidden data-selection-stale="{{ stale|join(' ') }}"></span>
+  <p class="meta">
+    {{ stale|length }} of the packs you had selected {{ 'is' if stale|length == 1 else 'are' }}
+    no longer in the library (merged into something else, or deleted) and
+    {{ 'has' if stale|length == 1 else 'have' }} been taken out of the selection.
+  </p>
+</div>
+{% endif %}
+{% if not packs %}
+<p>Select one or more packs on the <a href="{{ back }}">packs page</a> and press
+   &ldquo;Tag&hellip;&rdquo;.</p>
+{% else %}
+<p class="meta">
+  {# The two roles do different things here and the page says which,
+     because the difference is invisible afterwards: an admin's removal
+     is gone for everybody, a viewer's is only ever their own view. #}
+  Tags belong to the pack, not to the folder it sits in, so nothing moves and
+  nothing is renamed.
+  {% if is_admin %}
+  Removing takes the tag off these packs <strong>for everyone</strong>.
+  {% else %}
+  Removing hides the tag on these packs <strong>from you</strong>. Everybody
+  else keeps seeing it, and you can bring it back from the pack or the
+  <a href="/tags">Tags page</a>.
+  {% endif %}
+</p>
+<form method="post" action="/tags/bulk" class="merge-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  {% for pack_id in pack_ids %}
+  <input type="hidden" name="ids" value="{{ pack_id }}">
+  {% endfor %}
+  <label class="merge-field">
+    <span>Tag</span>
+    <input type="text" name="name" value="{{ name }}" list="tag-names"
+           placeholder="pick one, or type new ones with a comma between" autofocus autocomplete="off">
+    <datalist id="tag-names">
+      {% for tag in tag_vocabulary %}<option value="{{ tag }}"></option>{% endfor %}
+    </datalist>
+  </label>
+  <div class="dock-actions">
+    <button type="submit" name="action" value="add">Add to these packs</button>
+    <button type="submit" name="action" value="remove">
+      {{ 'Remove from these packs' if is_admin else 'Hide on these packs' }}
+    </button>
+  </div>
+</form>
+<hr class="plate-rule">
+<table class="merge-table">
+  <thead><tr><th>Pack</th><th>Category</th></tr></thead>
+  <tbody>
+    {% for pack in packs %}
+    <tr>
+      <td><a href="/packs/{{ pack.id }}">{{ pack.display_name }}</a></td>
+      <td>{{ pack.category or '' }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

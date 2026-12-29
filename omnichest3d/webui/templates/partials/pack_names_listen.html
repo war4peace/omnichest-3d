@@ -1,0 +1,24 @@
+{#
+The Pack names card kept in step with its list, which opens in another tab:
+the card's count and its Rename button went on saying what they said before
+a name was typed there. The list (admin/pack_names_list.html) says on a
+channel of this site's own pages that a name was saved, and the card is
+drawn again; a second later when the list's tab is closing, its last name on
+its way to the server.
+
+Included once by each page that draws the card, outside what it polls:
+`listen_url` draws `listen_target`, the card or the wizard's steps round it.
+#}
+<script>
+(function () {
+  if (!('BroadcastChannel' in window)) { return; }
+  var channel = new BroadcastChannel('omnichest-pack-names');
+  channel.onmessage = function (evt) {
+    if (!evt.data || evt.data.library !== {{ library.id }}) { return; }
+    setTimeout(function () {
+      if (!document.getElementById('pack-names')) { return; }
+      htmx.ajax('GET', {{ listen_url | tojson }}, {target: {{ ('#' ~ listen_target) | tojson }}, swap: 'outerHTML'});
+    }, evt.data.closing ? 1000 : 0);
+  };
+})();
+</script>

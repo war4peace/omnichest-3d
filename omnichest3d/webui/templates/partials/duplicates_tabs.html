@@ -1,0 +1,13 @@
+{#
+The pairs' three kinds, as tabs, each with how many go: drawn by the step,
+and again out of band when a pair's pick changes what goes. A tab's link
+keeps the step where it is drawn (`place`): its page, or its place in the
+wizard.
+#}
+<nav class="duplicates-tabs" id="duplicates-tabs" aria-label="Duplicates"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% for tab, label in tabs %}
+  <a href="{{ place }}{{ '&' if '?' in place else '?' }}show={{ tab }}"
+     class="duplicates-tab{% if tab == show %} is-selected{% endif %}"{% if tab == show %} aria-current="page"{% endif %}>
+    {{ label }} <span class="meta">{{ '{:,}'.format(counts[tab]) }} go</span></a>
+  {% endfor %}
+</nav>

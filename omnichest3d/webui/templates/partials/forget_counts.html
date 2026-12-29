@@ -1,0 +1,52 @@
+{#
+What a forget takes out of the database, a row each, inside the caller's <dl
+class="delete-summary">: a library's (partials/library_forget_confirm.html) and
+the packs gone from its share (partials/gone_forget_confirm.html). The counts
+are library_db._what_goes's: a person who marked a pack and its models is one
+account, and a print job with plates from several of the packs is one job.
+`whose` names the packs in the Tags row ("its" by default).
+#}
+{% macro accounts(count) %}{{ count }} account{{ '' if count == 1 else 's' }}{% endmacro %}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+  <dt>Packs</dt>
+  <dd>{{ n(summary.pack_count) }}{% if summary.category_count %} in {{ n(summary.category_count) }} categor{{ 'y' if summary.category_count == 1 else 'ies' }}{% endif %}</dd>
+  <dt>Models</dt>
+  <dd>{{ n(summary.model_count) }}{% if summary.model_count %} ({{ model_size }}){% endif %}</dd>
+  <dt>Files indexed</dt>
+  <dd>{{ n(summary.file_count) }}</dd>
+  <dt>Marks</dt>
+  <dd>
+    {%- if summary.favorite_count or summary.wishlist_count -%}
+    {%- if summary.favorite_count -%}
+    {{ n(summary.favorite_count) }} favorite{{ '' if summary.favorite_count == 1 else 's' }} of {{ accounts(summary.favorited_by) }}
+    {%- endif -%}
+    {%- if summary.favorite_count and summary.wishlist_count %}, {% endif -%}
+    {%- if summary.wishlist_count -%}
+    {{ n(summary.wishlist_count) }} wishlist entr{{ 'y' if summary.wishlist_count == 1 else 'ies' }} of {{ accounts(summary.wishlisted_by) }}
+    {%- endif -%}
+    {%- else -%}
+    none
+    {%- endif -%}
+  </dd>
+  <dt>Tags</dt>
+  <dd>
+    {%- if summary.tag_link_count -%}
+    {{ n(summary.tag_link_count) }} on {{ whose | default('its') }} packs, {{ n(summary.tag_count) }} name{{ '' if summary.tag_count == 1 else 's' }} (the names stay for other packs)
+    {%- else -%}
+    none
+    {%- endif -%}
+  </dd>
+  <dt>Covers</dt>
+  <dd>{% if summary.chosen_cover_count %}{{ n(summary.chosen_cover_count) }} chosen by hand{% else %}none chosen by hand{% endif %}</dd>
+  <dt>Thumbnails</dt>
+  <dd>{{ n(summary.thumbnail_count) }}</dd>
+  <dt>Prints</dt>
+  <dd>
+    {%- if summary.print_jobs == 1 -%}
+    1 print job loses its link
+    {%- elif summary.print_jobs -%}
+    {{ n(summary.print_jobs) }} print jobs lose their link
+    {%- else -%}
+    none
+    {%- endif -%}
+  </dd>

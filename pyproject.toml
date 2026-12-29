@@ -1,0 +1,150 @@
+[build-system]
+# 77 is the first that knows `license` as an expression (PEP 639).
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "omnichest3d"
+dynamic = ["version"]
+description = "A self-hosted library manager for 3D-printing models"
+license = "MIT"
+license-files = ["LICENSE", "omnichest3d/rendering/ufbx/LICENSE", "omnichest3d/webui/static/three/LICENSE"]
+# `~=3.14.4`: at least 3.14.4, and within the 3.14 line. Neither of the
+# two obvious alternatives is right here.
+#
+# Not a floor like `>=3.12` - the tool ships as a self-contained Docker
+# image, so it has exactly one interpreter and no reason to advertise
+# support for versions nothing has ever built or tested on.
+#
+# Not an exact pin either: patch drift inside 3.14 is fine, so a base image
+# that has moved to 3.14.7 should just install. What stays deliberate is
+# the MINOR: a 3.15 image has to
+# come with an edit here, because that is where the wheel availability
+# this project depends on actually changes.
+#
+# tests/unit/test_packaging.py checks that the interpreter running the
+# suite satisfies this, so the declaration can never name a Python that
+# does not exist.
+requires-python = "~=3.14.4"
+# Pinned with == rather than floored. A pip install today and one in six
+# months must produce the same image from the same source, which a floor
+# does not give you: `vtk>=9.4` was resolving to 9.7.0, and vtk's
+# renderer output is the thing users actually look at - a minor bump that
+# shifts shading or normals changes every thumbnail in the library with
+# no code change.
+#
+# requirements.txt holds this same list, and tests/unit/test_packaging.py
+# fails if the two disagree. requirements.lock holds the full resolved
+# set including transitives, which is what an image should be built from.
+dependencies = [
+    "numpy-stl==4.0.0",
+    "numpy==2.5.2",
+    "Pillow==12.3.0",
+    # Poster frames for a video cover (architecture.md, "Pack covers").
+    # A manylinux wheel bundling FFmpeg's libraries - no system package,
+    # unlike vtk above. The ffmpeg CLI would be 114 apt packages.
+    "av==18.1.1",
+    # FBX and Blender meshes (architecture.md, "STL reading &
+    # thumbnails"). A cffi binding over the system library libassimp6 -
+    # one apt package, like vtk's libosmesa6 below, and no lock file
+    # records either. assimp-py, the alternative, has no cp314 wheel.
+    "impasse==5.4.2",
+    # The thumbnail 3ds Max saves inside a .max, which is an OLE2
+    # compound file (architecture.md, "STL reading & thumbnails"). Pure
+    # Python, 114 kB, no system package and no transitives - and the
+    # only reader for that container.
+    "olefile==0.47",
+    # Thumbnail rendering (architecture.md, "STL reading & thumbnails").
+    # Needs a headless GL context at runtime: install the system package
+    # libosmesa6 - two apt packages, and no X server required. No lock
+    # file captures that; the apt lines in docs/developer-notes.md are what does.
+    #
+    # vtk requires matplotlib>=2.0.0, which brings fontTools,
+    # kiwisolver, contourpy, cycler and pyparsing with it - ~40 MB that
+    # nothing in omnichest3d/ imports directly.
+    "vtk==9.7.0",
+    "fastapi==0.141.1",
+    # Imported DIRECTLY by webui/routes_auth.py (the awaited login floor
+    # and run_in_threadpool), not merely pulled in by fastapi.
+    # tests/unit/test_packaging.py is what noticed.
+    "anyio==4.14.2",
+    "starlette==1.6.0",
+    # Imported DIRECTLY by webui/routes_helper_api.py, whose helper-state
+    # body is nested (architecture.md, "The helper relay"). The version
+    # fastapi already resolves to in requirements.lock.
+    "pydantic==2.13.5",
+    "uvicorn==0.52.4",
+    "jinja2==3.1.6",
+    # Imported directly by webui/polling.py; jinja2's own, at the lock's version.
+    "MarkupSafe==3.0.3",
+    "python-multipart==0.0.32",
+    "bcrypt==5.0.0",
+]
+
+[project.scripts]
+# Every document in the project cites `omnichest3d <command>`, and cli.py
+# sets prog="omnichest3d". The CLI is deliberately not the tool's front
+# door - the WebUI is - but the name the docs use has to exist.
+omnichest3d = "omnichest3d.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "omnichest3d.version.VERSION" }
+
+[tool.setuptools.packages.find]
+include = ["omnichest3d*"]
+
+[tool.setuptools.package-data]
+omnichest3d = [
+    "naming/data/*.json",
+    "webui/templates/*.html",
+    "webui/templates/partials/*.html",
+    "webui/templates/partials/new_library/*.html",
+    "webui/templates/admin/*.html",
+    # Recursive: the 3D viewer vendors three.js into static/three/ and its
+    # addons/ subfolders. tests/unit/test_packaging.py checks every file
+    # is matched.
+    "webui/static/**/*",
+    # The built helpers, when this checkout has built them
+    # (scripts/build-helper.sh): one folder a platform, windows/, linux/
+    # and darwin/, so a release ships all three built and no one who
+    # installs it compiles anything. Not in the repository, so this glob
+    # matches nothing in a plain source tree.
+    "webui/helper/**/*",
+    # The FBX reader's source, vendored ufbx, and the library
+    # scripts/build-ufbx.sh builds beside it.
+    "rendering/ufbx/*",
+]
+
+
+# Lint only - no `ruff format`: the hand-formatting and comment layout
+# in this codebase are deliberate and stay as written.
+[tool.ruff]
+line-length = 120  # how the code is already written: 436 lines exceed 100, 26 exceed 120
+exclude = [".venv"]
+
+[tool.ruff.lint]
+# F and BLE are not a style preference - the tree already suppresses
+# them BY NAME (10 x `# noqa: BLE001`, 1 x `# noqa: F401`), so a rule set
+# without them would turn eleven deliberate comments into decoration.
+# E, B and C4 are here because they catch defects rather than taste.
+#
+# Deliberately NOT selected:
+#   I  (isort)     - reorders imports across 16 files
+#   UP (pyupgrade) - 20 mechanical rewrites, mostly timezone.utc -> UTC
+# Both are pure reformatting, which this configuration leaves out on
+# purpose. Either can be turned on later as a change of its own.
+select = ["E", "F", "B", "C4", "BLE"]
+ignore = [
+    # `.strip()` with a multi-character string. Every hit is a call to
+    # MarketingStringDB.strip (naming/marketing_strings.py), which strips
+    # marketing SUBSTRINGS and is the whole point of that class - not
+    # str.strip. A name collision ruff cannot see through.
+    "B005",
+]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's entire dependency-injection idiom is a function call in a
+# default argument, which B008 flags 71 times across the WebUI routes.
+# These are evaluated once by FastAPI at import and never mutated - the
+# hazard B008 exists to catch does not apply.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Form", "fastapi.Query", "fastapi.Path"]

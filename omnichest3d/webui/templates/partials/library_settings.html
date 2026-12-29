@@ -1,0 +1,34 @@
+{#
+One library's own settings (webui/routes_library_settings.py): its name,
+the share it is on as computers open it, and in a Docker install whether
+it is watched for changes and when it is looked through and checked. Each
+line saves itself and answers with itself alone. Then Set aside, or Remove
+where it holds no packs: refused, the pop-up is drawn again with why;
+done, the browser goes to the library's tab.
+#}
+{% import "_macros.html" as macros %}
+{% set library = view.library %}
+<div class="library-settings" data-modal-live>
+  {% include "partials/library_name_line.html" %}
+  {% include "partials/library_share_line.html" %}
+  {% if view.schedule %}
+  {% if view.watched %}{% include "partials/library_watch_line.html" %}{% endif %}
+  {% include "partials/library_look_line.html" %}
+  {% include "partials/library_checks_line.html" %}
+  {% endif %}
+  <div class="library-settings-leave">
+    {% if view.from_the_variable %}
+    <p class="meta">This library comes from <code>OMNICHEST_STL_OUT_PATH</code>. To set it aside, take it out of that variable.</p>
+    {% else %}
+    <form class="library-line" method="post" action="/admin/libraries/{{ library.id }}/settings/remove" data-modal-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="secondary">{{ "Set aside" if view.packs else "Remove" }}</button>
+      {% call macros.help("library-" ~ library.id ~ "-leave-help", "About " ~ ("Set aside" if view.packs else "Remove"), mark="i") %}
+        {%- if view.packs %}Takes the library out of use. Its packs keep everything they have, and are hidden from viewers until you bring the library back. Nothing on the share is changed.
+        {%- else %}Takes the library off the list. Nothing on the share is changed.{% endif -%}
+      {% endcall %}
+    </form>
+    {% if view.failed.at == "aside" %}<p class="name-cell-error" role="alert">{{ view.failed.error }}</p>{% endif %}
+    {% endif %}
+  </div>
+</div>

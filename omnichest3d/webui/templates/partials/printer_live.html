@@ -1,0 +1,42 @@
+{% import "_macros.html" as macros %}
+{#
+What one printer is doing (architecture.md, "Live status"), for its page's panel and for its card's (i), from `_live`
+(webui/routes_printers.py).
+
+With Klipper anything but ready, the print is not described at all:
+print_stats then reports `standby` with no file, which reads exactly like
+a healthy idle printer, and saying so would be the one lie these pages
+have to refuse.
+#}
+{% if why_not %}
+<p class="meta">{{ why_not if user.role == 'admin' or state.words == 'Retired' else 'No live status.' }}</p>
+{% else %}
+<p class="printer-state">{{ macros.printer_dot(state) }}<strong>{{ state.words }}</strong>
+  {%- if left %}<span class="printer-left">{{ left }} remaining · ETA <time datetime="{{ eta }}" data-eta>{{ eta[11:16] }} UTC</time></span>{% endif %}</p>
+{% if file_name %}
+<p class="printer-file">
+  {%- if job_id %}<a href="/prints/{{ job_id }}">{{ file_name }}</a>{% else %}{{ file_name }} <span class="meta">(not in the print archive)</span>{% endif %}
+</p>
+{% endif %}
+{% if packs %}
+<p class="meta">From {% for pack in packs %}<a href="/packs/{{ pack.id }}">{{ pack.display_name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+{% endif %}
+{% if active and status.progress is not none %}
+{% set percent = '%.0f'|format(status.progress * 100) %}
+<div class="printer-bar" role="progressbar" aria-valuenow="{{ percent }}" aria-valuemin="0" aria-valuemax="100"><span style="width: {{ percent }}%"></span><b>{{ percent }}%</b></div>
+{% endif %}
+{% if status %}
+{% set said = [] %}
+{% if active and status.current_layer and status.total_layer %}{% set _ = said.append('layer ' ~ status.current_layer ~ ' of ' ~ status.total_layer) %}{% endif %}
+{% if active and elapsed %}{% set _ = said.append(elapsed ~ ' so far') %}{% endif %}
+{% for label, heater in (('nozzle', status.extruder), ('bed', status.bed)) if heater and heater[0] is not none %}
+{% set _ = said.append(label ~ ' ' ~ '%.0f'|format(heater[0]) ~ (' / ' ~ '%.0f'|format(heater[1]) if heater[1] else '') ~ ' °C') %}
+{% endfor %}
+{% if said %}<p class="meta">{% for part in said %}<span class="printer-said">{{ part }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+{% if status.message %}<p class="meta">{{ status.message }}</p>{% endif %}
+{% elif reading and reading.error %}
+<p class="meta">{{ reading.error }}. Asked again every minute.</p>
+{% elif reading and reading.unreachable %}
+<p class="meta">Asked again every minute.</p>
+{% endif %}
+{% endif %}

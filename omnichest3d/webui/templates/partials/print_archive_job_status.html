@@ -1,0 +1,36 @@
+{% import "_macros.html" as macros %}
+{#
+The print archive scan's panel on the Prints page, an admin's, under the totals line
+while the scan runs and after. Drawn as the Prepare tab's line (macros.job_line):
+*Processing…*, then *Items* counting the print files with the bar, and the log under a
+click. Once it has ended, the (i) holds the scan's counts
+(print_archive_panel.summary_html), and what needs the admin is said under the line: a
+folder it could not reach or list, or where it looked and found nothing.
+
+The same line draws a run's reading of the print files in the packs it filed
+(print_archive_panel.RUN_READ), which says so while it runs.
+
+Its own polling target (/admin/print-archive/scan/status) and its own job slot: the
+roots it walks are network mounts the tool does not own, so a stall out there must not
+stall anything else. Its poll is written by polled and stops with the scan. Not run yet
+this session, it says nothing: its button's tooltip says so.
+#}
+{% set job = print_archive_job %}
+{% set running = job and job.status == 'running' %}
+<div {{ polled('print-archive-job-status', '/admin/print-archive/scan/status', when=running) }}>
+{% if job %}
+{{ macros.job_line(job, 'print-archive', summary=print_archive_summary, running='Reading the print files of the new packs…' if print_archive_of_a_run else 'Processing…') }}
+{% if running %}
+{{ macros.stop_button('print-archive', csrf_token, job.cancel_requested, 'it stops after the file it is reading; everything already read is saved.') }}
+{% elif job.status == 'failed' and job.error %}
+<pre class="job-output job-error">{{ job.error }}</pre>
+{% elif print_archive_attention %}
+<pre class="job-output">{{ print_archive_attention | join("\n") }}</pre>
+{% endif %}
+{% endif %}
+</div>
+{#- The poll's last answer, the scan ended: the button it greyed is
+    enabled again. Not on the page's own load, which draws it in place. #}
+{% if redraw and not running %}
+{% with oob = true %}{% include "partials/print_archive_button.html" %}{% endwith %}
+{% endif %}

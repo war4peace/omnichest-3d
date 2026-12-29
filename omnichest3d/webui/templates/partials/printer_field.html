@@ -1,0 +1,83 @@
+{#
+One self-saving box of a printer's (architecture.md,
+"The Printers page").
+
+The shape partials/model_row.html's `field` macro gives a model's
+controls, for the same two rules: a deliberate edit saves itself on
+`change`, and saving it re-renders this cell and nothing beside it - so
+`hx-target` is this element, never the form. The <noscript> Save is the
+no-JS path rather than a hedge: a lone <select> has no implicit
+submission. A saved name also goes into the page's title, out of band.
+
+`field` is also the last part of the route the form posts to, which is
+why the size's boxes are named `volume-x`/`-y`/`-z`.
+
+The API key is never rendered back. The box is always empty and its
+placeholder says only whether a key is set; typing one saves it, and
+"Clear" is its own form, because a box that starts empty cannot fire
+`change` by being left empty.
+#}
+{% set labels = {'area': 'Area or room', 'rack': 'Rack', 'brand': 'Brand', 'model': 'Model', 'purpose': 'Purpose'} %}
+<div class="printer-field" id="printer-{{ field }}">
+<form method="post" action="/printers/{{ p.id }}/{{ field }}"
+      hx-post="/printers/{{ p.id }}/{{ field }}"
+      hx-trigger="change" hx-target="closest .printer-field" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if field == 'name' %}
+  <label>Name
+    <input type="text" name="name" value="{{ typed if typed is not none else p.name }}" required>
+  </label>
+  {% elif field == 'type' %}
+  <label>Technology
+    <select name="printer_type">
+      {% for value, name in technologies %}
+      <option value="{{ value }}"{% if p.printer_type == value %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% elif field in labels %}
+  <label>{{ labels[field] }}
+    <input type="text" name="text" value="{{ typed if typed is not none else (p[field] or '') }}" list="printer-{{ field }}s" autocomplete="off"{% if field == 'rack' %} required{% endif %}>
+  </label>
+  {% elif field.startswith('volume-') %}
+  {% set axis = field[-1] %}
+  {% set mm = p['volume_' ~ axis ~ '_mm'] %}
+  <label>{{ axis|upper }}, mm
+    <input type="number" step="any" min="0" name="mm" aria-label="Size {{ axis|upper }}, mm"
+           value="{{ typed if typed is not none else ('%g'|format(mm) if mm is not none else '') }}">
+  </label>
+  {% elif field == 'moonraker-url' %}
+  <label>Moonraker address
+    <input type="text" name="url" value="{{ typed if typed is not none else (p.moonraker_url or '') }}"
+           placeholder="the address Mainsail opens at" spellcheck="false" autocomplete="off">
+  </label>
+  {% elif field == 'moonraker-key' %}
+  <label>API key
+    <input type="password" name="key" value="" autocomplete="new-password"
+           placeholder="{{ 'only if Moonraker asks for one' if p.moonraker_key is none else 'a key is needed' if key_left_out(p) else 'a key is set' }}">
+  </label>
+  {% elif field == 'monitoring' %}
+  <label>Live status
+    <select name="monitoring">
+      <option value="on"{% if p.monitoring_enabled %} selected{% endif %}>On</option>
+      <option value="off"{% if not p.monitoring_enabled %} selected{% endif %}>Off</option>
+    </select>
+  </label>
+  {% endif %}
+  <noscript><button type="submit">Save</button></noscript>
+</form>
+{% if field == 'moonraker-key' and key_left_out(p) %}
+<span class="error">A backup of the database holds no key. Type this printer's key again.</span>
+{% endif %}
+{% if field == 'moonraker-key' and p.moonraker_key is not none %}
+<form method="post" action="/printers/{{ p.id }}/moonraker-key"
+      hx-post="/printers/{{ p.id }}/moonraker-key"
+      hx-target="closest .printer-field" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="key" value="">
+  <button type="submit" class="secondary">Clear</button>
+</form>
+{% endif %}
+{% if field_error %}<span class="error">{{ field_error }}</span>{% endif %}
+</div>
+{% if renamed %}<span id="printer-title" hx-swap-oob="true">{{ p.name }}</span>{% endif %}

@@ -1,0 +1,16 @@
+{# A step of the setup wizard: the account's theme. A choice shows at
+   once, and is saved as the step is left. #}
+<p class="setup-lead">How the pages look to you. Every account has its own theme, in the menu at the top of each page.</p>
+<div class="setup-themes" role="radiogroup" aria-label="Theme">
+  {% for theme in themes %}
+  <label class="setup-theme">
+    <span class="setup-swatch{% if theme.name == 'dark' %} setup-swatch-dark{% elif theme.name == 'system' %} setup-swatch-system{% endif %}" aria-hidden="true"></span>
+    <span><input type="radio" name="theme" value="{{ theme.name }}"{% if theme.name == theme_of(user) %} checked{% endif %}> {{ theme.label }}</span>
+  </label>
+  {% endfor %}
+</div>
+<script>
+  document.querySelector('.setup-themes').addEventListener('change', function (event) {
+    document.documentElement.dataset.theme = event.target.value;
+  });
+</script>

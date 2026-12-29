@@ -1,0 +1,43 @@
+{# Assign… for a retired printer's prints: which they are, and where they
+   go. No printer is chosen beforehand: they come back only once the other
+   printer is retired too. #}
+<span hidden data-modal-title>{{ title }}</span>
+{% if cannot %}
+<p class="error">{{ cannot }}</p>
+<p class="confirm-actions"><a href="{{ back }}" data-modal-dismiss>Close</a></p>
+{% elif not printers %}
+<p>There is no other {{ printer_technology(p) }} printer to assign them to.</p>
+<p class="confirm-actions"><a href="{{ back }}" data-modal-dismiss>Close</a></p>
+{% else %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form method="post" action="/printers/{{ p.id }}/prints/assign" data-modal-form>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="runs" value="{{ ids }}">
+  <input type="hidden" name="outcome" value="{{ outcome }}">
+  <input type="hidden" name="shown" value="{{ shown }}">
+  <div class="printer-form printer-assign"><div class="printer-field"><label>Printer
+    <select name="to" required autofocus>
+      <option value="">Choose a printer</option>
+      {% for heading, group in printers %}
+      <optgroup label="{{ heading }}">
+        {% for one in group %}
+        <option value="{{ one.id }}"{% if to == one.id|string %} selected{% endif %}>
+          {{- [one.name, printer_made(one), printer_size(one), 'retired' if one.status == 'retired']|select|join(' · ') -}}
+        </option>
+        {% endfor %}
+      </optgroup>
+      {% endfor %}
+    </select></label></div></div>
+<ul class="printer-models">
+  {% for run in runs %}
+  <li><time datetime="{{ run.started_at }}">{{ run.started_at[:16]|replace('T', ' ') }}</time> {{ run.name }}</li>
+  {% endfor %}
+  {% if shown > runs|length %}<li class="meta">and {{ '{:,}'.format(shown - runs|length) }} more</li>{% endif %}
+</ul>
+  <p>Each keeps the name of the printer that printed it.</p>
+  <div class="confirm-actions">
+    <button type="submit">{{ press }}</button>
+    <a href="{{ back }}" data-modal-dismiss>Cancel</a>
+  </div>
+</form>
+{% endif %}

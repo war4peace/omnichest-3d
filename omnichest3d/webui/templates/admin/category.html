@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Change category - OmniChest 3D{% endblock %}
+{% block content %}
+<p><a href="{{ back }}">&laquo; Back to packs</a></p>
+<h2>Change the category of {{ packs|length }} pack{{ '' if packs|length == 1 else 's' }}</h2>
+{% if error %}
+<p class="error">{{ error }}</p>
+{% endif %}
+{% if vanished %}
+{# The selection lives in the browser and can outlive the packs in it -
+   a merge consumes several ids and makes one. #}
+<p class="meta">
+  {{ vanished }} of the pack{{ '' if vanished == 1 else 's' }} you selected
+  {{ 'is' if vanished == 1 else 'are' }} no longer in the library: merged
+  into something else, or deleted. Press <strong>Clear</strong> in the action
+  panel to start a fresh selection.
+</p>
+{% endif %}
+{% if not packs %}
+<p>Select one or more packs on the <a href="{{ back }}">packs page</a> and press
+   &ldquo;Change category&rdquo;.</p>
+{% else %}
+<p class="meta">
+  The folder of each pack moves into the folder of the category. The pack keeps its name,
+  tags, marks, thumbnails and printed status.
+</p>
+<form method="post" action="/admin/packs/category/preview" class="merge-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  {% for pack_id in pack_ids %}
+  <input type="hidden" name="ids" value="{{ pack_id }}">
+  {% endfor %}
+  <label class="merge-field">
+    <span>Category</span>
+    <select name="category">
+      {% if category not in categories %}<option value="">Choose a category</option>{% endif %}
+      {% for name in categories %}
+      <option value="{{ name }}"{% if name == category %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="merge-field">
+    <span>&hellip; or a new one</span>
+    <input type="text" name="new_category" placeholder="leave empty to use the category above" autofocus>
+  </label>
+  <button type="submit">Continue</button>
+</form>
+<hr class="plate-rule">
+<table class="merge-table">
+  <thead><tr><th>Pack</th><th>Category now</th></tr></thead>
+  <tbody>
+    {% for pack in packs %}
+    <tr>
+      <td><a href="/packs/{{ pack.id }}">{{ pack.display_name }}</a></td>
+      <td>{{ pack.category or '' }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

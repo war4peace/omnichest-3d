@@ -1,0 +1,12 @@
+{# A section of a library's statistics page: closed when the page opens,
+   with its main figure on its line. `later` is the address of a section
+   that is counted once the page is drawn, and that takes this one's
+   place. #}
+{% macro section(id, title, line, later='') %}
+<details class="stats-section" id="stats-{{ id }}"{% if later %} hx-get="{{ later }}" hx-trigger="load" hx-swap="outerHTML"{% endif %}>
+  <summary><h3>{{ title }}</h3><span>{{ line }}</span></summary>
+  <div class="stats-body">
+{{ caller() }}
+  </div>
+</details>
+{% endmacro %}

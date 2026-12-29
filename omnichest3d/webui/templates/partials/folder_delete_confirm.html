@@ -1,0 +1,56 @@
+{#
+Delete this folder... in the pack page's folder line: the folder, read
+back before anything goes - where it is, what it holds, the first of its
+models' pictures, and what goes with them. The body of the pop-up the
+link opens (base.html, data-fetch-modal), and of the page the same link
+reaches without JavaScript (admin/folder_delete_confirm.html).
+#}
+{% import "partials/deletion_macros.html" as gone %}
+{% set back = "/packs/%d?folder=%s" % (pack.id, folder|urlencode) %}
+<span hidden data-modal-title>Delete the folder &ldquo;{{ name }}&rdquo;?</span>
+{% if refusal %}
+<p class="error">{{ refusal }}</p>
+<p class="confirm-actions"><a href="{{ back }}" data-modal-dismiss>Close</a></p>
+{% elif every %}
+<p>This folder holds every model of the pack. Delete the pack instead.</p>
+<p class="confirm-actions">
+  <a class="button danger" href="/packs/{{ pack.id }}/delete/confirm">Delete pack&hellip;</a>
+  <a href="{{ back }}" data-modal-dismiss>Cancel</a>
+</p>
+{% else %}
+<p>
+  This permanently deletes the folder and everything in it on disk, and removes its models from the
+  library. It cannot be undone.
+</p>
+<dl class="delete-summary">
+  <dt>Folder</dt>
+  <dd>{{ folder }}</dd>
+  <dt>Models</dt>
+  <dd>{{ summary.model_count }}{% if summary.model_count %} ({{ model_size }}){% endif %}</dd>
+  {% if summary.file_count %}
+  <dt>Files</dt>
+  <dd>{{ summary.file_count }} in all ({{ file_size }})</dd>
+  {% endif %}
+  {{ gone.what_goes(summary) }}
+  {% if cover_in %}
+  <dt>Cover</dt>
+  <dd>In this folder: the pack gets another, if it has one</dd>
+  {% endif %}
+</dl>
+{% if pictures %}
+<ul class="delete-folder-pictures">
+  {% for m in pictures %}
+  <li title="{{ m.row.relative_path }}">{{ gone.picture(m) }}</li>
+  {% endfor %}
+</ul>
+{% if summary.model_count > pictures|length %}
+<p class="meta">Pictures of {{ pictures|length }} of its {{ summary.model_count }} models.</p>
+{% endif %}
+{% endif %}
+<form method="post" action="/packs/{{ pack.id }}/delete-folder" class="confirm-actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="folder" value="{{ folder }}">
+  <button type="submit" class="danger" data-pending-label="Deleting…">Delete folder</button>
+  <a href="{{ back }}" data-modal-dismiss>Cancel</a>
+</form>
+{% endif %}

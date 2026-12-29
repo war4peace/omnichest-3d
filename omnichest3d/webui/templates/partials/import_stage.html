@@ -1,0 +1,56 @@
+{% import "_macros.html" as macros %}
+{#
+One stage of a library's import: its title and its line, and what the
+thumbnails are owed. Drawn by the Libraries page and by the library's
+wizard, with `stage`, `view` (routes_admin_libraries's _library_context) and
+`library`; `back`, on the wizard, returns its buttons there.
+#}
+{# The colour comes from one place (routes_admin_libraries's _stage_view),
+   and so does the line's word (webui/stage_lines.py), so the two cannot
+   disagree. The line is the Prepare tab's (_macros.html's progress_line):
+   the state, the items with their bar, the stage's log under a click, and
+   once it has ended an (i) with what it said. The Thumbnails stage adds
+   the time left after its bar while it draws this library. #}
+{% set line = view.line[stage.key] %}
+<li class="import-stage import-stage-{{ view.views[stage.key].state }}">
+  <p class="import-stage-head"><strong>{{ stage.title }}</strong></p>
+  {% set after %}{% if line.time_left %}{{ line.time_left }}{% if line.finishes_at %}. Estimated completion: {{ macros.moment(line.finishes_at) }}{% endif %}{% endif %}{% endset %}
+  {{ macros.progress_line('stage-' ~ stage.key, line.state, line, line.running, summary=line.summary, after=after, words=line.words) }}
+  {% if line.error %}<pre class="job-output job-error">{{ line.error }}</pre>{% endif %}
+  {% if stage.key == 'thumbnails' and view.thumbnail_debt %}
+  {# Derived, never stored: what the library is still owed, asked when
+     this stage is idle. #}
+  {% set previews_owed = view.thumbnail_debt.previews_owed %}
+  {% if previews_owed %}
+  {# Rendered while the library was read-only: the thumbnail is there,
+     the full-size preview is owed, and a writable library is owed it by
+     the next backfill. #}
+  <p class="meta">{{ '{:,}'.format(previews_owed) }} model{{ ' has no' if previews_owed == 1 else 's have no' }}
+    large picture{% if library.read_only %}, because the library is read-only{% endif %}.
+    {% if library.read_only %}The picture is made once the library is writable.{% elif view.thumbnails_held %}Made once the thumbnails are started.{% else %}Made the next time thumbnails are drawn.{% endif %}</p>
+  {% endif %}
+  {#- Not while the backfill renders another library: it reaches this
+      one in its turn, and its line says so. #}
+  {% if (view.thumbnail_debt.owed or (previews_owed and not library.read_only)) and not view.thumbnails_held and not view.backfill_running %}
+  <form method="post" action="/admin/libraries/{{ library.id }}/thumbnails/start" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+    <button type="submit" title="Renders this library's thumbnails, after those of any library started before it">Start thumbnails</button>
+  </form>
+  {% endif %}
+  {% if view.thumbnail_debt.failed %}
+  <p class="meta">{{ '{:,}'.format(view.thumbnail_debt.failed) }} model{{ ' has' if view.thumbnail_debt.failed == 1 else 's have' }}
+    no thumbnail: <a href="/admin/thumbnails/skipped?library={{ library.id }}">see which, and why</a>.</p>
+  {% endif %}
+  {% endif %}
+  {#- What each stage said is behind its (i), and the thumbnail stage's
+     stored line, written at the hand-off ("Rendering in the
+     background…"), is never shown: true only then (seen on the wizard:
+     "held" under a bar of models rendering). #}
+  {#- What the walk skipped, in a line, rather than discovery's own line
+     naming five of them - and not under a first reading in review, whose
+     review counts and lists them on the same page. #}
+  {% if stage.key == 'discover' and stage.skipped_count and stage.status == 'done' and not view.review %}
+  <p class="meta">{{ '{:,}'.format(stage.skipped_count) }} skipped: <a href="/admin/libraries/{{ library.id }}/skipped" target="_blank" rel="noopener">see which, and why</a></p>
+  {% endif %}
+</li>

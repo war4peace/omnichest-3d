@@ -1,0 +1,186 @@
+{#
+The Extensions and dates step: the files in a library's packs whose name lost
+its extension, and the files whose extension is wrong, each with what its
+content says it is and the name it gets; the files dated in the future, each
+with the date it gets; and the one button for the three. A file the same as
+the one beside it under the name it would get is removed instead. The lists
+are the preview: the button changes what they show and nothing else - the job
+makes the lists again and refuses ones that are not these
+(wrong_extensions.correct_them). Drawn open under the button.
+
+The files without an extension need no look: they are worked out as the step
+is drawn, from the index's rows. Its look is the read, made once, of the
+files the index read before it could tell what they hold, and it waits for
+its button: on Models it was 902,363 files. Stopped, it keeps what it read.
+#}
+{% import "_cleanup.html" as c with context %}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{% macro plural(count, one, many) %}{{ n(count) }} {{ one if count == 1 else many }}{% endmacro %}
+{% macro what(words) %}{{ words[:1] | upper }}{{ words[1:] }}{% endmacro %}
+{% macro archive(look) %}
+  {%- if look %}<br><span class="meta">
+  {%- if not look.opens %}It does not open: it may be cut short, or one part of an archive split in several.
+  {%- elif look.files == 1 %}1 file, {{ 'already' if look.in_library else 'not' }} in the library.
+  {%- elif look.in_library == look.files %}{{ plural(look.files, 'file', 'files') }}, all already in the library.
+  {%- elif look.in_library == 0 %}{{ plural(look.files, 'file', 'files') }}, none of them in the library.
+  {%- else %}{{ plural(look.files, 'file', 'files') }}, {{ n(look.in_library) }} of them already in the library.{% endif %}</span>
+  {%- endif %}
+{% endmacro %}
+{% macro copies_table(rows) %}
+<table class="report-table extensions-table">
+  <thead><tr><th>Pack</th><th>File</th><th>What it is</th><th>The same as</th><th class="num">Size</th></tr></thead>
+  <tbody>
+    {% for f in rows %}
+    <tr>
+      <td><a href="/packs/{{ f.pack_id }}">{{ f.pack }}</a></td>
+      <td><code>{{ f.old }}</code></td>
+      <td>{{ what(f.kind.what if f.kind is defined else f.what) }}</td>
+      <td><code>{{ f.copy_of }}</code>, beside it</td>
+      <td class="num">{{ sizes[(f.pack_id, f.old)] }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+{% call c.frame() %}
+{% if listing is none %}
+<p class="meta job-error" role="status">{{ look_refusal or refusal }}</p>
+{% else %}
+
+<section class="cleanup-look">
+  {% if not running %}
+  <div class="cleanup-look-line">
+    <span>{% if unread %}{{ plural(unread, 'file', 'files') }} in this library {{ 'has' if unread == 1 else 'have' }} not been read for {{ 'its' if unread == 1 else 'their' }} extension yet.
+    {% else %}Every file in this library has been read for its extension.{% endif %}</span>
+    {% if unread and not look_refusal %}
+    <form method="post" action="/admin/libraries/{{ library.id }}/extensions/look" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {{ c.back_field() }}
+      <button type="submit" class="secondary" title="Reads the start of each of them to tell what it is. Stopped, it keeps what it has read.">Check</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+  {{ c.progress('Reading the files…', 'Correcting…') }}
+</section>
+
+{{ c.result('The check', 'The correction') }}
+
+{% if not running %}
+{{ c.refusal_line() }}
+{% if extensions_line %}
+<section class="cleanup-action">
+  <p>{{ extensions_line }}.</p>
+  {% if listing.models or (wrong_listing and wrong_listing.models) %}
+  <span class="meta">
+    {%- if listing.models %}{{ plural(listing.models, 'model', 'models') }} among the files without an extension.{% endif %}
+    {%- if wrong_listing and wrong_listing.models %} {{ plural(wrong_listing.models, 'file', 'files') }} with the wrong extension {{ 'is' if wrong_listing.models == 1 else 'are' }} counted as {{ 'a model' if wrong_listing.models == 1 else 'models' }} now.{% endif %}</span>
+  {% endif %}
+  {% if not refusal %}
+  {% set does = (['Renames'] if renames else []) + (['removes'] if removals else []) + (['sets the dates of'] if redates else []) %}
+  {% set does = (does[:-1] | join(', ') ~ ' and ' ~ does[-1] if does | length > 1 else does[0]) %}
+  <form method="post" action="/admin/libraries/{{ library.id }}/extensions" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {{ c.back_field() }}
+    <input type="hidden" name="fingerprint" value="{{ fingerprint }}">
+    <button type="submit" title="{{ does[:1] | upper }}{{ does[1:] }} what is listed below, and nothing else.">{{ button }}</button>
+  </form>
+  {% endif %}
+</section>
+{% elif unread %}
+<p class="cleanup-action">No file without an extension is in this library.</p>
+{% else %}
+<p class="cleanup-action">No file in this library is without its extension, has the wrong one, or is dated in the future.</p>
+{% endif %}
+{% if listing.unreadable %}
+<p class="meta">{{ plural(listing.unreadable, 'file', 'files') }} without an extension could not be read, and {{ 'is' if listing.unreadable == 1 else 'are' }} not listed; the log says why.</p>
+{% endif %}
+
+{% if listing.to_rename %}
+<section class="cleanup-list" id="extensions-lost">
+  <h3>Files without an extension ({{ n(listing.to_rename | length) }})</h3>
+  <table class="report-table extensions-table">
+    <thead><tr><th>Pack</th><th>File</th><th>What it is</th><th>Will be</th><th class="num">Size</th></tr></thead>
+    <tbody>
+      {% for pack_id, pack, items in listing.by_pack %}
+      {% for f in items %}
+      <tr>
+        <td><a href="/packs/{{ pack_id }}">{{ pack }}</a></td>
+        <td><code>{{ f.old }}</code></td>
+        <td>{{ what(f.kind.what) }}{{ archive(archives.get((f.pack_id, f.old))) }}</td>
+        <td><code>{{ f.new_name }}</code></td>
+        <td class="num">{{ sizes[(f.pack_id, f.old)] }}</td>
+      </tr>
+      {% endfor %}
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% if listing.to_remove %}
+<section class="cleanup-list" id="extensions-lost-copies">
+  <h3>Files without an extension, to remove ({{ n(listing.to_remove | length) }})</h3>
+  {{ copies_table(listing.to_remove) }}
+</section>
+{% endif %}
+{% if wrong_listing and wrong_listing.to_rename %}
+<section class="cleanup-list" id="extensions-wrong">
+  <h3>Files with the wrong extension ({{ n(wrong_listing.to_rename | length) }})</h3>
+  <p class="meta">Up to {{ shown_per_pack }} files of each pack are named here; the button renames every one counted.</p>
+  <table class="report-table extensions-table">
+    <thead><tr><th>Pack</th><th>File</th><th>What it is</th><th>Will be</th><th class="num">Size</th></tr></thead>
+    <tbody>
+      {% for pack_id, pack, items in wrong_listing.by_pack %}
+      {% for f in items[:shown_per_pack] %}
+      <tr>
+        <td><a href="/packs/{{ pack_id }}">{{ pack }}</a></td>
+        <td><code>{{ f.old }}</code></td>
+        <td>{{ what(f.what) }}{{ archive(archives.get((f.pack_id, f.old))) }}</td>
+        <td><code>{{ f.new_name }}</code></td>
+        <td class="num">{{ sizes[(f.pack_id, f.old)] }}</td>
+      </tr>
+      {% endfor %}
+      {% if items | length > shown_per_pack %}
+      <tr class="extensions-more"><td><a href="/packs/{{ pack_id }}">{{ pack }}</a></td><td colspan="4" class="meta">And {{ n(items | length - shown_per_pack) }} more in this pack.</td></tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% if dated and dated.found %}
+<section class="cleanup-list" id="dates-ahead">
+  <h3>Files dated in the future ({{ n(dated.found | length) }})</h3>
+  <p class="meta">Each gets the newest date its pack already has, or today's where the share lets only its owner choose
+    a date. Up to {{ shown_per_pack }} files of each pack are named here; the button corrects every one counted, and the
+    pack's folders dated in the future with them.</p>
+  <table class="report-table extensions-table">
+    <thead><tr><th>Pack</th><th>File</th><th>Dated</th><th>Will be</th><th class="num">Size</th></tr></thead>
+    <tbody>
+      {% for pack_id, pack, items in dated.by_pack %}
+      {% for f in items[:shown_per_pack] %}
+      <tr>
+        <td><a href="/packs/{{ pack_id }}">{{ pack }}</a></td>
+        <td><code>{{ f.relative_path }}</code></td>
+        <td>{% if f.later_than_kept %}After 2262{% else %}<time datetime="{{ f.dated }}" data-date>{{ f.dated[:10] }}</time>{% endif %}</td>
+        <td><time datetime="{{ f.set_to }}" data-date>{{ f.set_to[:10] }}</time></td>
+        <td class="num">{{ sizes[(f.pack_id, f.relative_path)] }}</td>
+      </tr>
+      {% endfor %}
+      {% if items | length > shown_per_pack %}
+      <tr class="extensions-more"><td><a href="/packs/{{ pack_id }}">{{ pack }}</a></td><td colspan="4" class="meta">And {{ n(items | length - shown_per_pack) }} more in this pack.</td></tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% if wrong_listing and wrong_listing.to_remove %}
+<section class="cleanup-list" id="extensions-wrong-copies">
+  <h3>Files with the wrong extension, to remove ({{ n(wrong_listing.to_remove | length) }})</h3>
+  {{ copies_table(wrong_listing.to_remove) }}
+</section>
+{% endif %}
+{% endif %}
+{% endif %}
+{% endcall %}

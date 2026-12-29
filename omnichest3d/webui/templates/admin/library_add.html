@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_macros.html" as macros %}
+{% block title %}Admin - Add a library - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'libraries' %}
+{% include "admin/_nav.html" %}
+{#
+Add a library: the folder, what the check found in it, and the ways to
+add it. Everything is asked before the start, so *Add library* runs to
+the end without a stop. The mock agreed holds these words; no sentence
+says "it" or "one" for a thing it can name.
+#}
+<h2>Add a library</h2>
+{% if busy_notice %}
+<p class="job-busy" role="status">{{ busy_notice }}</p>
+{% endif %}
+<section class="library-add">
+  {% with action="/admin/libraries/add", carried={}, choices="" %}{% include "partials/library_path.html" %}{% endwith %}
+  {% if not found %}
+  <p class="meta" id="library-path-help">Choose the folder that holds your models. <i>Check</i> only reads the
+    folder names and changes nothing.</p>
+  {% else %}
+  {% include "partials/library_found.html" %}
+  <div class="library-add-ways">
+    <form method="post" action="/admin/libraries/add/all" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="path" value="{{ checked.typed }}">
+      <button type="submit"{% if not found.can_add %} disabled{% endif %}>Add library</button>
+    </form>
+    {% if not found.can_add %}
+    <button type="submit" class="secondary" disabled>With the wizard…</button>
+    {% elif asks %}
+    <a class="button secondary" href="{{ wizard_at }}">With the wizard…</a>
+    {% endif %}
+    <form method="post" action="/admin/libraries/add" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="path" value="{{ checked.typed }}">
+      <button type="submit" class="secondary">Step by step…</button>
+    </form>
+    {% call macros.help('library-add-ways', 'About the ways to add a library', mark='i') %}<strong>Add library</strong>
+      adds the library as described under What will happen, without stopping. You can close the page while the library is being added.
+      <strong>With the wizard</strong> lets you change the choices first, for this library only.
+      <strong>Step by step</strong> is the manual way: the tool waits for you after each step.{% endcall %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

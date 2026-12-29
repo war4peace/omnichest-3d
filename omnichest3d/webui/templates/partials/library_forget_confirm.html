@@ -1,0 +1,92 @@
+{#
+Forget this library…: what forgetting a library takes out of the database,
+read back before anything goes - the counts, then its first categories by
+packs, which say which share this is. The body of the pop-up the Libraries
+page's link opens (base.html, data-fetch-modal), and of the page the link
+reaches without JavaScript (admin/library_forget_confirm.html). The counts
+are library_db.forget_summary's: a person who marked a pack and its models
+is one account, and a print job with plates from several of its packs is
+one job.
+#}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+<span hidden data-modal-title>{% if again %}Read “{{ library.label }}” again?{% elif remove %}Remove library from the tool?{% else %}Forget “{{ library.label }}”?{% endif %}</span>
+{% if refusal %}
+<p class="error" role="alert">{{ refusal }}</p>
+{% endif %}
+{% if not summary.pack_count and not summary.import_count %}
+<p>Nothing of “{{ library.label }}” is in the database: there is nothing to forget.</p>
+{% else %}
+{% if again %}
+{# The pre-check's Refresh: for a share changed since it was read. A pack
+   folder moved on the share would otherwise stay recorded where it was,
+   beside its new place, so the reading goes and the share is read from
+   the start. It says nothing of how long that takes: the first reading's
+   time says nothing of the next. #}
+<p>
+  This action re-reads the full current path tree. <strong>Nothing on the share is touched.</strong>
+  Re-reading will generate a fresh review.
+</p>
+{% elif remove %}
+{# The pre-check's Cancel: a library added on the page, taken back out of
+   the tool. #}
+<p>This action removes the library from the tool. <strong>Nothing on the share is touched.</strong></p>
+{% else %}
+{# Forget this library… #}
+<p>
+  This action forgets the library: the tool keeps it listed, and adding it again brings it back.
+  <strong>Nothing on the share is touched.</strong>
+</p>
+{% endif %}
+<dl class="delete-summary">
+{% include "partials/forget_counts.html" %}
+  <dt>Added or refreshed</dt>
+  <dd>{{ n(summary.import_count) }} time{{ '' if summary.import_count == 1 else 's' }}</dd>
+</dl>
+{% if categories %}
+{% if summary.category_count > categories | length %}
+<p class="meta">The {{ categories | length }} largest of {{ n(summary.category_count) }} categories.</p>
+{% endif %}
+{# Its own scroll box, as Delete...'s pack list: the totals above it and
+   the buttons below it stay on screen. #}
+<div class="delete-pack-list">
+  <table>
+    <thead><tr><th>Category</th><th class="num">Packs</th><th class="num">Models</th></tr></thead>
+    <tbody>
+      {% for row in categories %}
+      <tr>
+        <td>{{ row.category or '' }}</td>
+        <td class="num">{{ n(row.pack_count) }}</td>
+        <td class="num">{{ n(row.model_count) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% if remove %}
+<p class="meta">
+  Large libraries take time to be removed from the tool. Meanwhile, you can use the tool normally with
+  other libraries.
+</p>
+{% elif not again %}
+<p class="meta">
+  Large libraries take time to be forgotten. Meanwhile, you can use the tool normally with other libraries.
+  {%- if library.set_aside_at %} Afterward, <strong>Remove</strong> on its tab takes it off the list.
+  {%- elif library.origin == 'page' %} Afterward, <strong>Remove</strong> in its Library settings takes it off the list.{% endif %}
+</p>
+{% endif %}
+{% endif %}
+<form method="post" action="/admin/libraries/{{ library.id }}/forget" class="confirm-actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if remove %}<input type="hidden" name="remove" value="1">{% endif %}
+  {% if again %}<input type="hidden" name="again" value="1">{% endif %}
+  {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+  {% if not refusal and (summary.pack_count or summary.import_count) %}
+  {% if again %}
+  <button type="submit">Read “{{ library.label }}” again</button>
+  {% else %}
+  <button type="submit" class="danger">{% if remove %}Confirm library removal{% else %}Forget “{{ library.label }}”{% endif %}</button>
+  {% endif %}
+  {% endif %}
+  <a href="/admin/libraries?library={{ library.id }}" data-modal-dismiss>Cancel</a>
+</form>

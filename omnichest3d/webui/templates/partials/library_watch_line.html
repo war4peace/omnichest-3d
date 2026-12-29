@@ -1,0 +1,28 @@
+{#
+Whether a library is watched for changes: its switch, which saves itself on
+change and answers with this line alone, and how the watching stands. A library
+that cannot be watched says why in place of the switch.
+#}
+{% import "_macros.html" as macros %}
+{% set library = view.library %}
+{% set watched = view.watched %}
+{% set line = "library-" ~ library.id ~ "-watch" %}
+{% set at = "settings" %}
+{% set address = "/admin/libraries/" ~ library.id ~ "/settings/watch" %}
+<form class="library-line library-hours" id="{{ line }}" method="post" action="{{ address }}" hx-post="{{ address }}"
+      hx-trigger="change, submit" hx-target="#{{ line }}" hx-swap="outerHTML settle:0ms" hx-sync="this:replace">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if watched.has_switch %}
+  <span class="setting-switch">
+    <input type="checkbox" id="{{ line }}-on" name="watched" value="on"{% if watched.switched_on %} checked{% endif %}>
+    <label for="{{ line }}-on" class="library-line-name">Monitor for changes</label>
+  </span>
+  {% include "partials/library_watch_icon.html" %}
+  {% else %}
+  {% include "partials/library_watch_icon.html" %}
+  <span class="meta">{{ watched.words }}</span>
+  {% endif %}
+  {% call macros.help(line ~ "-help", "About monitoring for changes", mark="i") %}When a pack changes, the tool reads it again one minute after the last change. A new folder in a category becomes a pack. A pack moved or renamed on the share keeps its tags, marks and thumbnails. Nothing on the share is changed.<span class="help-para">The tool does not notice a file copied straight to one of the server's disks instead of the share. Refresh library finds it.</span>{% endcall %}
+  {% if watched.has_switch %}<noscript><button type="submit">Save</button></noscript>{% endif %}
+  {% if watched.advice %}<span class="library-hours-advice meta">{{ watched.advice }}</span>{% endif %}
+</form>

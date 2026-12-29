@@ -1,0 +1,121 @@
+# A pack's page
+
+Click a pack's name or thumbnail to open its page. The page shows the cover and
+the tags at the top, and the models below.
+
+![The page of a pack, with its cover, its tags and its models](pictures/pack-page.webp)
+
+## Look at a model
+
+- Press a **thumbnail** to display its large image.
+- Press **3D** to turn the model in your browser. Drag to turn, and scroll to
+  zoom.
+
+The 3D view opens 22 model formats, such as STL, 3MF, OBJ, FBX, Blender and
+CHITUBOX. The page [Model formats](model-formats.md) lists every format, and what
+the tool shows of each. A model that is too large for the 3D view can still be
+downloaded.
+
+*Admins only.* If a model lies on its side, press **Turn X**, **Turn Y** or
+**Turn Z** until it stands, then press **Save**. The thumbnail is drawn again, for
+everyone. The file does not change.
+
+If the pack has many files, type a part of a file or folder name in **Filter this
+pack's files**.
+
+## Download
+
+- **Download** beside a model saves the file.
+- **Download all (.zip)** saves the whole pack, and **Download folder (.zip)**
+  one of its folders.
+- Check up to 200 models and press **Download selected (.zip)** to save just
+  those.
+
+With the helper on your computer, you can also open a model in your slicer from
+this page: see [Opening models in your slicer](slicer.md).
+
+## Mark what you printed
+
+Press **Edit** in the **Printed** column to record whether a print of the model
+was successful or failed, and on which printer. **Edit** also sets the
+technology: resin, FDM or both. Everyone sees these marks.
+
+**☆** marks a model as your favorite, and **+ Wishlist** puts it on the shared
+wishlist.
+
+## Tags
+
+Type a tag in **Add tags**, then press Enter, click outside the box or press
+**Add**. To add several tags at once, type a comma between them.
+
+- **×** hides the tag from your own pages.
+- *Admins only.* **⌫** removes the tag from the pack, for everyone.
+
+## Choose a cover
+
+*Admins only.* The tool uses a picture from the pack's folder as the cover, or the
+picture of a model if the folder has none. To choose another, press **Choose
+cover**, then **Use this** under the picture you want.
+
+If you have just put a picture or a model into the pack's folder, press **Read
+again** first.
+
+## Colors
+
+*For slicer projects: a `.3mf` file saved by Bambu Studio, OrcaSlicer,
+PrusaSlicer and similar programs.*
+
+A project that prints in two or more colors shows a square for each color beside
+its name, and opens in its colors in the 3D view.
+
+### Try other colors
+
+![The 3D view of a project in two colors, with the box to pick another color](pictures/pack-page-colors.webp)
+
+1. Press **3D**, then a color's square above the model.
+2. Pick a color on the wheel, type its code, or choose one of your filaments.
+   The filaments closest to the color come first.
+3. To keep the colors, type a name and press **Save as template**. Everyone can
+   use the template.
+
+A translucent filament is drawn see-through. The **Opacity** slider changes how
+much shows through.
+
+### Find the filaments for a print
+
+*This needs Spoolman: see [Filaments](filaments.md).*
+
+Press the color squares beside the file's name. For each color of the print, the
+pop-up shows:
+
+- **The same color**: filaments you have in stock that look the same.
+- **Close**: the nearest filaments in stock, if none looks the same.
+- **Your pick**: a list of the filaments you have spools of. The recommended
+  filaments come first, then the others, nearest color first. A ⚠ marks each
+  filament that the tool does not recommend, but you can pick any filament.
+
+To see why the tool does not recommend a filament, pick the filament, then rest
+the pointer on the ⚠ beside the list. The usual reasons are:
+
+- The color is not close to the color in the file.
+- The material may not bond well with the other filaments of the same object.
+- All spools of the filament are empty.
+
+Colors that meet on one object are matched in one material, because different
+materials may not bond well together. You can change the material above the list.
+
+**Save as template** keeps your picks. Under **Color templates** you can use a
+template again, and check **Printed** when you have printed with it.
+
+## Rename or delete the pack
+
+*Admins only.* **Rename** and **Change…** (the category) are described in
+[Organizing packs](organizing.md).
+
+**Delete pack** deletes the pack's folder from the disk. The pop-up shows what
+goes with it. **A deleted pack cannot be restored.** To delete single files,
+check them and press **Delete…**.
+
+---
+
+Next page: [Model formats](model-formats.md)

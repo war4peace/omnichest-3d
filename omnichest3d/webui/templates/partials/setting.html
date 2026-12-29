@@ -1,0 +1,76 @@
+{# One setting's row (webui/routes_admin_settings.py): the box, what the
+   value comes to on this machine, and the variable it came from. The
+   whole row is what a change answers with.
+   A switch posts "off" from the hidden input unless the box is ticked,
+   whose "on" comes after it and wins. Ticks post a value each, and the
+   boxes show what is saved, also after a refusal. A box of several lines
+   saves when it is left, as every box does. A row with `tip` has its
+   help behind an (i) beside the box. A tick box does not say that it is
+   at its default, and nor does a row whose (i) names it. A setting that
+   can be turned off has a tick box before its label; unticked, its
+   number is greyed and posts nothing. #}
+{% import "_macros.html" as macros %}
+{% set base = "setting-" ~ row.slug %}
+{% macro tip() %}{% if row.tip %}{% call macros.help(base ~ "-help", "About " ~ row.label.rstrip(":"), mark="i") %}{{ row.help }}{% if daily_said %}{% with place=row.daily, status=daily_said %}{% include "partials/daily_said.html" %}{% endwith %}{% endif %}{% endcall %}{% endif %}{% endmacro %}
+<div class="setting" id="{{ base }}">
+  <form class="setting-form" method="post" action="/admin/settings/{{ row.slug }}"
+        hx-post="/admin/settings/{{ row.slug }}" hx-trigger="change, submit"
+        hx-target="#{{ base }}" hx-swap="outerHTML" hx-sync="this:replace">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if row.kind == 'switch' %}
+    <input type="hidden" name="value" value="off">
+    <span class="setting-switch">
+      <input type="checkbox" id="{{ base }}-value" name="value" value="on"
+             {% if current.value %}checked {% endif %}{% if effect %}aria-describedby="{{ base }}-effect"{% endif %}>
+      <label for="{{ base }}-value" class="setting-label">{{ row.label }}</label>
+      {{ tip() }}
+    </span>
+    {% elif row.kind == 'ticks' %}
+    <span class="setting-label" id="{{ base }}-label">{{ row.label }}</span>
+    <span class="setting-ticks" role="group" aria-labelledby="{{ base }}-label"
+          {% if effect %}aria-describedby="{{ base }}-effect"{% endif %}>
+      {% for value, name in row.choices %}
+      <label><input type="checkbox" name="value" value="{{ value }}"{% if value in current.value %} checked{% endif %}> {{ name }}</label>
+      {% endfor %}
+      {{ tip() }}
+    </span>
+    {% elif row.kind == 'lines' %}
+    <label for="{{ base }}-value" class="setting-label">{{ row.label }}</label>
+    <textarea id="{{ base }}-value" name="value" class="setting-lines{% if error %} is-invalid{% endif %}"
+              rows="{{ [shown.count('\n') + 2, 4] | max }}" cols="36" spellcheck="false" autocomplete="off"
+              {% if error %}aria-invalid="true" {% endif %}{% if effect %}aria-describedby="{{ base }}-effect"{% endif %}>{{ shown }}</textarea>
+    {{ tip() }}
+    {% else %}
+    {% if can_be_off %}
+    <input type="hidden" name="ticked" value="off">
+    <span class="setting-switch">
+      <input type="checkbox" id="{{ base }}-on" name="ticked" value="on"{% if not is_off %} checked{% endif %}>
+      <label for="{{ base }}-on" class="setting-label" id="{{ base }}-label">{{ row.label }}</label>
+    </span>
+    {% else %}
+    <label for="{{ base }}-value" class="setting-label">{{ row.label }}</label>
+    {% endif %}
+    <span class="setting-input">
+      {% set box_class = (['setting-address'] if row.kind == 'address' else ['setting-wide'] if row.wide else []) + (['is-invalid'] if error else []) %}
+      <input type="text" id="{{ base }}-value" name="value" value="{{ shown }}"
+             {% if can_be_off %}aria-labelledby="{{ base }}-label" {% endif %}{% if is_off %}disabled {% endif %}{% if row.kind == 'address' %}inputmode="url" spellcheck="false"{% else %}inputmode="decimal"{% endif %} autocomplete="off"
+             {% if error %}aria-invalid="true" {% endif %}{% if box_class %}class="{{ box_class | join(' ') }}" {% endif %}{% if effect %}aria-describedby="{{ base }}-effect"{% endif %}>
+      {% if row.beside %}{% include row.beside %}{% else %}{{ tip() }}{% endif %}
+    </span>
+    {% endif %}
+    <noscript><button type="submit">Save</button></noscript>
+  </form>
+  {% if error %}<p class="name-cell-error" role="alert">{{ error }}</p>{% endif %}
+  {% if effect %}<p class="setting-effect" id="{{ base }}-effect">{{ effect }}</p>{% endif %}
+  {% if not row.tip %}<p class="meta">{{ row.help }}</p>{% endif %}
+  {% if current.source == 'environment' or (current.source == 'default' and not (row.tip or row.kind in ('switch', 'ticks'))) %}
+  <div class="setting-source">
+    {% if current.source == 'environment' %}
+    Set by <code>{{ row.setting.env }}</code>. A change here replaces it.
+    {% else %}
+    This is the default.
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if row.below %}{% include row.below %}{% endif %}
+</div>

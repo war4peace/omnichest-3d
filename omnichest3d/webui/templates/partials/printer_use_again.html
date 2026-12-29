@@ -1,0 +1,13 @@
+{# Use again…: what comes back with the printer. #}
+<p>It is back among the printers in use, and is offered when a model is
+  marked as printed.</p>
+{% if read_again %}
+<p>Its print history is read when it next comes on. Prints you deleted come
+  back, if the printer still has them.{% if away %} The {{ 'one' if away == 1 else '{:,}'.format(away) }}
+  you assigned to another printer stay{{ 's' if away == 1 }} there.{% endif %}</p>
+{% endif %}
+<form method="post" action="/printers/{{ p.id }}/use-again" class="confirm-actions" data-modal-form>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit">Use again</button>
+  <a href="/printers/{{ p.id }}" data-modal-dismiss>Cancel</a>
+</form>

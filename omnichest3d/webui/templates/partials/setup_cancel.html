@@ -1,0 +1,9 @@
+{# *Cancel configuration*'s question (webui/routes_setup.py). #}
+<span hidden data-modal-title>Cancel configuration?</span>
+<p>Finished steps are saved. The remaining settings keep their default values, and no library is added. The wizard can be
+  opened again from <strong>Admin / Settings</strong>.</p>
+<form method="post" action="/setup/cancel" class="confirm-actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit">Cancel configuration</button>
+  <a href="{{ back }}" data-modal-dismiss>Continue configuration</a>
+</form>

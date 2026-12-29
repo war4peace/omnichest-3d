@@ -1,0 +1,24 @@
+{#
+The print archive scan's button, on the Prints page's heading row, an
+admin's. It says *Scan for prints* while the page lists no print, and
+*Refresh print archive* once it lists one. Drawn with the page, and
+drawn again out of band (`oob`) by the panel's last redraw, the one that
+says the scan has ended (partials/print_archive_job_status.html), which
+enables it again: while the scan runs it is greyed and says why, as it
+is while a run's print files are read, and a scan not yet run this
+session says so in its tooltip.
+#}
+{% set running = print_archive_job and print_archive_job.status == 'running' %}
+{% set state %}{% if running and print_archive_of_a_run %} disabled title="Wait for the print files of the new packs to be read."{% elif running %} disabled title="Wait for the scan to finish."{% elif not print_archive_job %} title="The print archive has not been scanned yet this session."{% endif %}{% endset %}
+<div class="admin-actions" id="print-archive-actions"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <form method="post" action="/admin/print-archive/scan" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {#- Each label written out, so a page's buttons can be read from its
+        template (tests/unit/test_docs.py). #}
+    {% if print_archive_listed %}
+    <button type="submit"{{ state }}>Refresh print archive</button>
+    {% else %}
+    <button type="submit"{{ state }}>Scan for prints</button>
+    {% endif %}
+  </form>
+</div>

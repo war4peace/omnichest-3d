@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Library settings - OmniChest 3D{% endblock %}
+{% block content %}
+{# Library settings… without JavaScript, and where the top bar's warning of
+   too few monitored folders leads; else the same fragment is a pop-up. #}
+<p><a href="/admin/libraries?library={{ view.library.id }}">&laquo; Back to Libraries</a></p>
+<h2>Library settings</h2>
+{% include "partials/library_settings.html" %}
+{% endblock %}

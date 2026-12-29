@@ -1,0 +1,23 @@
+{#
+When a library's clean-up checks run by themselves, as
+library_look_line.html.
+#}
+{% import "_macros.html" as macros %}
+{% set chosen = view.schedule %}
+{% set line = "library-" ~ view.library.id ~ "-checks" %}
+{% set address = "/admin/libraries/" ~ view.library.id ~ "/settings/checks" %}
+<form class="library-line library-hours" id="{{ line }}" method="post" action="{{ address }}" hx-post="{{ address }}"
+      hx-trigger="change, submit" hx-target="#{{ line }}" hx-swap="outerHTML settle:0ms" hx-sync="this:replace">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label class="library-line-name" for="{{ line }}-every">Clean-up checks:</label>
+  <select id="{{ line }}-every" name="every">
+    {% for key, words in hours.CHECKS_CHOICES.items() %}<option value="{{ key }}"{% if key == chosen.checks_every %} selected{% endif %}>{{ words }}</option>{% endfor %}
+  </select>
+  {% if chosen.checks_every != "never" %}
+  at <select id="{{ line }}-hour" name="hour" aria-label="Hour of the clean-up checks">
+    {% for hour in hours.HOURS %}<option value="{{ hour }}"{% if hour == chosen.checks_hour %} selected{% endif %}>{{ "%02d:00" | format(hour) }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  {% call macros.help(line ~ "-help", "About the clean-up checks", mark="i") %}Runs the clean-up checks if the library has changed since they last ran. The checks change nothing. What they find waits for you under Clean-up. The hour is by the server's clock.{% endcall %}
+  <noscript><button type="submit">Save</button></noscript>
+</form>

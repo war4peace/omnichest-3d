@@ -1,0 +1,16 @@
+{# Settings that share one line (webui/routes_admin_settings.py's _Line):
+   the line's label, a box for each, and one (i) for them all. #}
+{% import "_macros.html" as macros %}
+{% set base = "setting-" ~ line.slug %}
+<div class="setting setting-line" id="{{ base }}" role="group" aria-labelledby="{{ base }}-label">
+  <span class="setting-label" id="{{ base }}-label">{{ line.label }}</span>
+  {% for context in boxes %}
+  {% if not loop.first %}<span class="setting-line-bar" aria-hidden="true">|</span>{% endif %}
+  {% with row=context.row, shown=context.shown, error=context.error %}
+  {% include "partials/setting_box.html" %}
+  {% endwith %}
+  {% endfor %}
+  {% call macros.help(base ~ "-help", "About " ~ line.label.rstrip(":"), mark="i") %}
+    {%- for said in line.help %}<span class="help-para">{{ said }}</span>{% endfor -%}
+  {% endcall %}
+</div>

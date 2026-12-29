@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Set up OmniChest 3D{% endblock %}
+{% block content %}
+{# The setup wizard's first step (webui/routes_auth.py), the only one that
+   cannot be skipped. The others are setup_wizard.html's. #}
+<h2>Set up OmniChest 3D</h2>
+<div class="setup">
+  {% with at=0, reached=0, goes="go" %}{% include "partials/new_library/steps.html" %}{% endwith %}
+  <section class="setup-card">
+    <h3>Admin account</h3>
+    <p class="setup-lead">This account can change everything in the tool. Accounts for other people can be created in
+      step 3.</p>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" action="/setup">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="setup-fields">
+        <label for="setup-name">Name:</label>
+        <input type="text" id="setup-name" name="display_name" value="{{ typed }}" autocomplete="username" required autofocus>
+        <label for="setup-password">Password:</label>
+        <input type="password" id="setup-password" name="password" autocomplete="new-password" required minlength="8">
+        <label for="setup-again">Password again:</label>
+        <input type="password" id="setup-again" name="confirm_password" autocomplete="new-password" required minlength="8">
+      </div>
+      <p class="meta">The password needs at least 8 characters.</p>
+      <div class="setup-foot"><button type="submit" class="setup-next">Create account</button></div>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{# Retire… for the ticked printers: which they are, and what it means,
+   before it is done. #}
+{% if cannot %}
+<p class="error">{{ cannot }}</p>
+<p class="confirm-actions"><a href="{{ back }}" data-modal-dismiss>Close</a></p>
+{% else %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% include "partials/printers_ticked.html" %}
+<p>They are no longer contacted, or offered when a model is marked as
+  printed, and move to <strong>Retired printers</strong> at the bottom of the
+  page. Their prints stay. <strong>Use again</strong>, on its own page, brings
+  one back.</p>
+<form method="post" action="/printers/retire" class="confirm-actions" data-modal-form>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="printers" value="{{ ids }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  <button type="submit">{{ title }}</button>
+  <a href="{{ back }}" data-modal-dismiss>Cancel</a>
+</form>
+{% endif %}

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Admin - Delete a backup - OmniChest 3D{% endblock %}
+{% block content %}
+{# The page without JavaScript, or after a refusal; with it, the same
+   partial opens over Admin -> Database (base.html, data-fetch-modal). #}
+<h2>Delete this backup?</h2>
+{% include "partials/database_delete.html" %}
+{% endblock %}

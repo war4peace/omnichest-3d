@@ -1,0 +1,13 @@
+{#
+What the Pack names card does, in the (i) after its title: the wizard's
+step 4 and a library's own Pack names page. The card's own sentence
+moved here, with what its count's list is for: a name typed there is
+saved as its box is left (routes_admin_libraries.choose_pack_name), and
+Rename gives it.
+#}
+{% macro about(in_wizard) -%}
+Its pack folders can be renamed by the rules that name new downloads, each rule switched on or
+off{% if in_wizard %}, or the step skipped{% endif %}. The number of packs to be renamed opens their
+list in a new tab, where any new name can be typed over by hand. A name typed there is saved as soon
+as you leave its box, so the tab can be closed at any time; Rename then gives the pack that name.
+{%- endmacro %}

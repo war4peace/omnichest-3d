@@ -1,0 +1,44 @@
+{#
+Everything a printer printed, on its own page. Its history reads itself
+(webui/printer_history.py); an admin is told when it cannot be read. A
+retired printer's prints have a tick each, for an admin, and the two
+buttons are about the ticked ones or, with none ticked, all that are
+listed.
+#}
+<section id="printer-prints">
+<h3>Prints</h3>
+{% if history_trouble %}<p class="{{ 'error' if p.monitoring_enabled else 'meta' }}">{{ history_trouble }}</p>{% endif %}
+{% if not total_runs %}
+<p class="meta">No recorded prints.</p>
+{% else %}
+<p class="meta">{{ '{:,}'.format(total_runs) }} recorded print{{ '' if total_runs == 1 else 's' }}: {% for _, words, n in outcomes %}{{ '{:,}'.format(n) }} {{ words }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% if ticks %}
+<form class="printer-ticked" id="prints-ticked" method="get" action="/printers/{{ p.id }}/prints/assign" data-all="{{ all_of_them }}">
+  {% if outcome %}<input type="hidden" name="outcome" value="{{ outcome }}">{% endif %}
+  <button type="submit" class="secondary" data-says="Assign {} to another printer…" data-fetch-modal="Assign prints">Assign {{ all_of_them }} to another printer…</button>
+  <button type="submit" class="danger" data-says="Delete {}…" formaction="/printers/{{ p.id }}/prints/delete" data-fetch-modal="Delete prints">Delete {{ all_of_them }}…</button>
+  <a href="/printers/{{ p.id }}" class="printer-untick" hidden>Deselect all</a>
+</form>
+{% elif user.role == 'admin' %}
+<p class="meta">To delete these prints, or assign them to another printer, retire {{ p.name }} first.</p>
+{% endif %}
+{% if outcomes|length > 1 %}
+<form class="print-filters" method="get" action="/printers/{{ p.id }}">
+  <label for="outcome-select">Outcome</label>
+  <select id="outcome-select" name="outcome" onchange="this.form.requestSubmit()">
+    <option value="">All</option>
+    {% for status, words, n in outcomes %}
+    <option value="{{ status }}"{% if outcome == status %} selected{% endif %}>{{ words }} ({{ '{:,}'.format(n) }})</option>
+    {% endfor %}
+  </select>
+  <noscript><button type="submit">Show</button></noscript>
+</form>
+{% endif %}
+<table class="print-runs">
+  <thead><tr>{% if ticks %}<th class="printer-tick"></th>{% endif %}<th scope="col">Started</th><th scope="col">File</th><th scope="col">Folder</th><th scope="col">Outcome</th><th scope="col">Time</th>{% if paired %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+{% include "partials/printer_print_rows.html" %}
+  </tbody>
+</table>
+{% endif %}
+</section>

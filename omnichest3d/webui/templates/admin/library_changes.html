@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Changes in “{{ library.label }}” - OmniChest 3D{% endblock %}
+{% block content %}
+{% set here = 'libraries' %}
+{% include "admin/_nav.html" %}
+{#
+What adding a library changed on its share: each change, the step that made it,
+and why. A page at a time, since a library may hold a hundred thousand packs.
+#}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+<h2>Changes in “{{ library.label }}”</h2>
+{% if total %}
+<p>While the library was added:</p>
+<table class="library-added-table"><tbody>
+  {% for line in changed %}
+  <tr><th scope="row">{{ line.title }}</th><td>{{ line.said }}</td></tr>
+  {% endfor %}
+</tbody></table>
+<p>The old name of a renamed pack can be restored from the pack's page. Deleted files cannot be restored.</p>
+<p><a href="/admin/libraries/{{ library.id }}/changes.txt">Download the list</a></p>
+<table class="report-table library-changes">
+  <thead><tr><th scope="col">Step</th><th scope="col">What was done</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Why</th></tr></thead>
+  <tbody>
+  {% for change in changes %}
+  <tr>
+    <td class="meta">{{ step_titles.get(change.step, change.step) }}</td>
+    <td class="meta">{{ change.kind | capitalize }} {{ 'given a correct date' if change.action == 'dated' else change.action }}</td>
+    <td>{{ change.path }}</td>
+    <td>{% if change.became %}{% if change.pack_id %}<a href="/packs/{{ change.pack_id }}">{{ change.became }}</a>{% else %}{{ change.became }}{% endif %}{% endif %}</td>
+    <td class="meta">{{ change.reason }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if pages > 1 %}
+<p class="library-changes-pages">
+  {% if page > 1 %}<a class="button secondary" href="?page={{ page - 1 }}">← Previous</a>{% endif %}
+  <span class="meta">{{ n(first) }} to {{ n(first + changes | length - 1) }} of {{ n(total) }}</span>
+  {% if page < pages %}<a class="button secondary" href="?page={{ page + 1 }}">Next →</a>{% endif %}
+</p>
+{% endif %}
+{% else %}
+<p>Adding this library changed nothing on the share.</p>
+{% endif %}
+<p><a href="/admin/libraries?library={{ library.id }}">“{{ library.label }}” on the Libraries page</a></p>
+{% endblock %}

@@ -1,0 +1,49 @@
+{#
+Delete Pack's confirmation: what deleting this pack takes with it, read
+back before anything goes. The body of the pop-up the pack page opens
+(base.html, data-fetch-modal), and of the page the same link reaches
+without JavaScript (admin/pack_delete_confirm.html). The pack is
+webui/going.py's Going, as every list of packs going reads one: its
+picture, large, as every delete's pop-up shows what goes; the counts are
+pack_deletion_summary's, so a person who marked the pack and several of
+its models is one person.
+#}
+{% import "partials/deletion_macros.html" as gone %}
+{% if refusal %}
+{# Its library cannot be written now, so it cannot be deleted - said before
+   anything is pressed. #}
+<p class="error">{{ refusal }}</p>
+<p class="confirm-actions"><a href="/packs/{{ pack.id }}" data-modal-dismiss>Close</a></p>
+{% else %}
+<p>
+  {% if folder_gone %}
+  Its folder is already missing from disk, so this only removes the pack from the library.
+  {% else %}
+  This permanently deletes its folder on disk and removes it from the library.
+  {% endif %}
+  It cannot be undone.
+</p>
+{% if going.picture %}
+<figure class="delete-picture">
+  <img src="{{ going.picture }}" alt="{{ going.name }}">
+</figure>
+{% endif %}
+<dl class="delete-summary">
+  <dt>Folder</dt>
+  <dd>{{ folder }}</dd>
+  <dt>Models</dt>
+  <dd>{{ going.model_count }}{% if going.model_count %} ({{ model_size }}){% endif %}</dd>
+  <dt>Tags</dt>
+  <dd>{{ going.tags | join(", ") if going.tags else "none" }}</dd>
+  {{ gone.what_goes(going, "Set on its models", "to it", "in it") }}
+</dl>
+<form method="post" action="/packs/{{ pack.id }}/delete" class="confirm-actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {# The list the pack page was reached from, which only the browser
+     knows: base.html fills it as it fills "« Back to packs", and the
+     delete lands there. #}
+  <input type="hidden" name="back" value="/packs" data-back-to-list>
+  <button type="submit" class="danger">Delete pack</button>
+  <a href="/packs/{{ pack.id }}" data-modal-dismiss>Cancel</a>
+</form>
+{% endif %}

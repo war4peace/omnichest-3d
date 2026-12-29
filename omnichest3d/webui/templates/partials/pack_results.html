@@ -1,0 +1,50 @@
+{% if unrecognized %}
+<p class="search-unrecognized">Not understood, ignored: {{ unrecognized|join(', ') }}</p>
+{% endif %}
+<h2>Packs ({{ total }})</h2>
+{% if not packs %}
+<p>No packs match{% if q %} &ldquo;{{ q }}&rdquo;{% endif %}.</p>
+{% elif view == 'list' %}
+{# A header sorts by its own column and the one already sorted reverses,
+   as the sort chips do and as prints.html's headers do - the same URLs
+   (sort_link), drawn another way. Tags, technology and the controls have
+   no useful order. #}
+{# aria-sort states the real direction: Name and Category read A-Z by
+   default and the three numbers largest or newest first
+   (library_db.search._SORTS), and a leading "-" reverses either. #}
+{% macro sortable(key, label, css='') -%}
+{%- set active = sort.lstrip('-') == key -%}
+<th class="sortable{% if active %} is-on{% endif %}{% if css %} {{ css }}{% endif %}" scope="col"
+    {%- if active %} aria-sort="{{ 'ascending' if sort.startswith('-') != (key in ('name', 'category')) else 'descending' }}"{% endif %}>
+  <a href="{{ sort_link(key) }}" hx-get="{{ sort_link(key) }}" hx-target="#library" hx-replace-url="true"
+     title="{% if active %}Reverse this order{% else %}Sort by {{ label|lower }}{% endif %}">
+    {{- label }}{% if active %} {{ '↑' if sort.startswith('-') else '↓' }}{% endif %}</a>
+</th>
+{%- endmacro %}
+{# data-page-size: how many packs one page holds, so packs.html can count
+   the pages drawn when the reader leaves. #}
+<table class="pack-table" data-page-size="{{ page_size }}">
+  <thead>
+    <tr>
+      <th class="select-cell" scope="col" aria-label="Select"></th>
+      <th class="pack-star-cell" scope="col" aria-label="Favorite"></th>
+      <th class="pack-wish-cell" scope="col" aria-label="Wishlist"></th>
+      <th class="pack-thumb-cell" scope="col" aria-label="Picture"></th>
+      {{ sortable('name', 'Name') }}
+      {{ sortable('models', 'Models', 'num') }}
+      {{ sortable('category', 'Category') }}
+      <th scope="col">Tags</th>
+      {{ sortable('size', 'Size', 'num') }}
+      <th scope="col" title="Print technology - type: in the search box">Type</th>
+      {{ sortable('added', 'Added') }}
+    </tr>
+  </thead>
+  <tbody>
+    {% include "partials/pack_rows.html" %}
+  </tbody>
+</table>
+{% else %}
+<div class="pack-grid" data-page-size="{{ page_size }}">
+  {% include "partials/pack_cards.html" %}
+</div>
+{% endif %}

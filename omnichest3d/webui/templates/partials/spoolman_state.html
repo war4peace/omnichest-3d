@@ -1,0 +1,24 @@
+{# What Spoolman's address answers (webui/routes_admin_settings.py), beside
+   it: a tick with its version and counts behind it, or a cross with why it
+   does not answer, then the (i), with the fields it has. The fields it
+   lacks, and the setup's button, go under the address
+   (spoolman_fields.html). #}
+{% import "_macros.html" as macros %}
+<span class="spoolman-state" id="spoolman-state">
+  {% if problem %}
+  <span class="spoolman-fault">{% call macros.help("spoolman-answer", "Spoolman is not available", mark="✕") %}{{ problem }}{% endcall %}</span>
+  {% elif look %}
+  <span class="spoolman-ok">{% call macros.help("spoolman-answer", "Spoolman answers", mark="✓") %}
+    <a href="{{ address }}/" target="_blank" rel="noopener noreferrer">Spoolman {{ look.version }}</a>:
+    {{ look.filaments }} {{ 'filament' if look.filaments == 1 else 'filaments' }},
+    {{ look.spools }} {{ 'spool' if look.spools == 1 else 'spools' }}.
+  {% endcall %}</span>
+  {% endif %}
+  {% call macros.help("setting-spoolman-help", "About Spoolman's address", mark="i") %}{{ help }}
+    {%- if look and look.fields is none %}<span class="help-para">This version of Spoolman does not support extra fields, so the tool cannot add its own.</span>
+    {%- elif present %}<span class="help-para">Fields already added: {{ present }}.</span>{% endif %}
+  {% endcall %}
+</span>
+{% with answered=true %}
+{% include "partials/spoolman_fields.html" %}
+{% endwith %}

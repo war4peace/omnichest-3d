@@ -1,0 +1,11 @@
+{
+  "version": 4,
+  "entries": [
+    {"pattern": " nom img@hehestl", "match": "substring", "case_sensitive": false},
+    {"pattern": " img nom@hehestl", "match": "substring", "case_sensitive": false},
+    {"pattern": " img@hehestl", "match": "substring", "case_sensitive": false},
+    {"pattern": "@<word>", "match": "at_prefix_token", "case_sensitive": false},
+    {"pattern": "t.me_MOXOMOR_aka", "match": "substring", "case_sensitive": false},
+    {"pattern": "tridrob", "match": "substring", "case_sensitive": false}
+  ]
+}

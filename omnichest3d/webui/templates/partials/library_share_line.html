@@ -1,0 +1,24 @@
+{# The share a library is on, as computers open it, for the helpers: the
+   Linux helper offers to open it when the library is not found, and the
+   Windows one tries it after its mapped drives. Empty, they are told the one
+   the server works out, which the box shows in gray. Saves itself on change
+   and answers with this line alone. #}
+{% import "_macros.html" as macros %}
+{% set library = view.library %}
+{% set line = "library-" ~ library.id ~ "-share" %}
+{% set address = "/admin/libraries/" ~ library.id ~ "/settings/share" %}
+{% set refused = view.failed.at == "share" %}
+<div id="{{ line }}">
+  <form class="library-line" method="post" action="{{ address }}" hx-post="{{ address }}"
+        hx-trigger="change, submit" hx-target="#{{ line }}" hx-swap="outerHTML" hx-sync="this:replace">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="library-line-name" for="{{ line }}-box">Network address:</label>
+    <input type="text" id="{{ line }}-box" name="share"
+           value="{{ view.failed.typed if refused else (library.share_address or '') }}"
+           placeholder="{{ view.worked_out_share or 'smb://server/share' }}" autocomplete="off" spellcheck="false"
+           maxlength="400"{% if refused %} class="is-invalid" aria-invalid="true"{% endif %}>
+    {% call macros.help(line ~ "-help", "About Network address", mark="i") %}Where the helper on your computers finds this library, such as smb://server/share.{% if view.worked_out_share %} If empty, the tool works out the address by itself: {{ view.worked_out_share }}{% endif %}{% endcall %}
+    <noscript><button type="submit">Save</button></noscript>
+  </form>
+  {% if refused %}<p class="name-cell-error" role="alert">{{ view.failed.error }}</p>{% endif %}
+</div>

@@ -1,0 +1,63 @@
+{#
+The step for the packs another pack holds: the pairs across packs, their three
+kinds as tabs, a hundred a page, the side the step proposes ticked and the
+admin's pick saved as it is made; the one button above them removes every side
+going on the three tabs. The list is the preview: the job makes it again and
+refuses one that is not this one (routes_cleanup._act_route).
+
+Its look is the duplicates look, made old by the step before's removal. A
+tab's links keep the step at its place in the wizard (`place`).
+#}
+{% import "_cleanup.html" as c with context %}
+{% call c.frame() %}
+{% if listing is none %}
+<p class="meta job-error" role="status">{{ look_refusal or refusal }}</p>
+{% else %}
+{% call c.look("/admin/libraries/" ~ library.id ~ "/duplicates/look",
+               "Finds the folders each pack holds twice, and the packs and folders another pack holds, from what the library's index knows.",
+               "Checking for duplicates…", "Removing duplicates…") -%}
+  {%- if repeats_unknown %}Refresh to see internal duplicates.{% endif %}
+  {%- if rounds_unknown %} Refresh to see the pairs that only appear once these are deleted.{% endif %}
+{%- endcall %}
+
+{{ c.result('The check', 'The removal') }}
+
+{% if not running %}
+{% include "partials/duplicates_pairs_summary.html" %}
+{% if pairs_record and not pairs.pairs %}
+<p class="cleanup-action">No pack in this library is held by another.</p>
+{% elif not pairs_record and record %}
+<p class="cleanup-action">Refresh to find them: the last check was made before packs were compared by their models alone.</p>
+{% endif %}
+{% if pairs_record and pairs.pairs %}
+{% include "partials/duplicates_tabs.html" %}
+<p class="meta duplicates-intro">
+  {% if show == 'same' %}Packs holding the same files, pictures and documents aside.
+  {%- elif show == 'inside' %}Packs whose every file but their pictures and documents is in a bigger pack: the pack on its own stays, and its copy inside the bigger one goes.
+  {%- else %}Top-level folders whose every file is in another pack.{% endif %}
+  Pick the side that goes, or keep both. What users added to the side that goes passes to the other side; a chosen cover keeps its side.
+</p>
+{% if page_pairs %}
+{% set pairs_last = pairs_first + page_pairs | length - 1 %}
+<section class="cleanup-list" id="duplicates-pairs-{{ show }}">
+  <h3>{% if pages > 1 %}Pairs {{ '{:,}'.format(pairs_first) }}–{{ '{:,}'.format(pairs_last) }} of {{ '{:,}'.format(pairs_total) }}{% else %}Pairs ({{ '{:,}'.format(pairs_total) }}){% endif %}</h3>
+  <div class="duplicates-pairs">
+    {% for listed in page_pairs %}
+    {% include "partials/duplicates_pair.html" %}
+    {% endfor %}
+  </div>
+</section>
+{% else %}
+<p>None of this kind in this library.</p>
+{% endif %}
+{% if pages > 1 %}
+<nav class="duplicates-pages" aria-label="Pages">
+  {% if page > 1 %}<a href="{{ place }}{{ '&' if '?' in place else '?' }}show={{ show }}&page={{ page - 1 }}">Previous</a>{% endif %}
+  <span class="meta">Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a href="{{ place }}{{ '&' if '?' in place else '?' }}show={{ show }}&page={{ page + 1 }}">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% endif %}
+{% endif %}
+{% endif %}
+{% endcall %}

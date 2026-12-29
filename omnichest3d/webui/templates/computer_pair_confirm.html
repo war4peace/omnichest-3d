@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Pair a computer - OmniChest 3D{% endblock %}
+{% block content %}
+{#
+The second step of pairing (architecture.md, "Client computers and API
+keys"): what asked, from where, and any already-paired computer of the
+same name this account may overwrite. Nothing is approved until one of the
+buttons below is pressed; Cancel leaves the request to expire by itself.
+#}
+<h2>Pair this computer?</h2>
+<section class="pair-confirm">
+  <p>A helper asked to be paired as <span class="computer-name">{{ pairing.computer_name }}</span>.</p>
+  <table class="pair-details">
+    <tr><th>Code</th><td class="computer-code">{{ code }}</td></tr>
+    <tr>
+      <th>Asked from</th>
+      <td>{{ pairing.requested_ip or 'an unknown address' }},
+        <time datetime="{{ pairing.created_at }}">{{ pairing.created_at[:16]|replace('T', ' ') }}</time></td>
+    </tr>
+    <tr><th>This browser</th><td>{{ browser_ip or 'an unknown address' }}</td></tr>
+    <tr><th>Your account</th><td>{{ user.display_name }}</td></tr>
+  </table>
+  <p class="meta">
+    Only continue if this is the computer you are setting up and it is showing
+    this code right now. The helper shows which account it was paired with.
+  </p>
+
+  {% if same_named %}
+  <h3>This looks like a computer that is already paired</h3>
+  <p class="meta">
+    Overwriting keeps the entry, its name and its owner, and gives it this
+    computer's new key; the old key stops working as soon as the computer
+    collects the new one.
+  </p>
+  <table class="model-list">
+    <thead>
+      <tr>
+        {% if user.role == 'admin' %}<th>Owner</th>{% endif %}
+        <th>Name</th>
+        <th>Paired</th>
+        <th>Last seen</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for c in same_named %}
+      <tr>
+        {% if user.role == 'admin' %}<td>{{ c.owner_name }}</td>{% endif %}
+        <td>{{ c.name }}</td>
+        <td><time datetime="{{ c.paired_at }}" data-date>{{ c.paired_at[:10] }}</time></td>
+        <td>
+          {% if c.last_seen_at %}
+          <time datetime="{{ c.last_seen_at }}">{{ c.last_seen_at[:16]|replace('T', ' ') }}</time>
+          {% if c.last_seen_ip %}<span class="meta">from {{ c.last_seen_ip }}</span>{% endif %}
+          {% else %}<span class="meta">never</span>{% endif %}
+        </td>
+        <td>
+          <form method="post" action="/computers/pair/confirm" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="user_code" value="{{ code }}">
+            <input type="hidden" name="replace_computer_id" value="{{ c.id }}">
+            <button type="submit">Overwrite this entry</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="meta">Or keep the old entry and add this one beside it, with a number added to its name:</p>
+  {% endif %}
+
+  <form method="post" action="/computers/pair/confirm" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="user_code" value="{{ code }}">
+    <button type="submit">Pair as a new computer</button>
+  </form>
+  <a href="/computers">Cancel</a>
+</section>
+{% endblock %}

@@ -1,0 +1,71 @@
+{# A pack's tags, and the whole of what anybody can do to them here
+   (architecture.md, "Print technology, printed status, marks").
+
+   Three controls, three different meanings, so they are three different
+   words rather than three identical crosses: a viewer HIDES a tag from
+   themselves, an admin REMOVES it from this pack for everyone, and
+   deleting a tag from every pack is not on this page at all - that is
+   tag management, on the Tags page. Nothing here can empty a tag out of
+   the library.
+
+   Every control posts to a route that answers with this file and
+   nothing else, which is this WebUI's standing rule for an edit that
+   saves itself; the part the page swaps is #pack-tag-chips (below). #}
+<div id="pack-tags" class="pack-tags">
+  {# Every form here posts through base.html's tag handler, named by
+     data-tag-target: #pack-tag-chips is the only thing an answer replaces,
+     so the Add box is never swapped - the cursor stays in it, one Enter
+     after another, and a fast typist's next letter is not thrown away with
+     the old box. With JavaScript off each is a plain form, answered with a
+     redirect. #}
+  <div id="pack-tag-chips" class="tag-chips">
+  {% if tag_error %}<p class="error">{{ tag_error }}</p>{% endif %}
+  {% for tag in pack_tags %}
+  <span class="tag-chip"{% if tag.author %} title="added by {{ tag.author }}"{% endif %}>
+    <a href="/packs?q=tag:&quot;{{ tag.name }}&quot;">{{ tag.name }}</a>
+    <form method="post" action="/packs/{{ pack.id }}/tags/{{ tag.id }}/hide" data-tag-target="pack-tag-chips">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="tag-drop" title="Hide this tag from your library"
+              aria-label="Hide {{ tag.name }}">&times;</button>
+    </form>
+    {% if user.role == 'admin' %}
+    <form method="post" action="/packs/{{ pack.id }}/tags/{{ tag.id }}/remove" data-tag-target="pack-tag-chips">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="tag-drop tag-drop-admin"
+              title="Remove this tag from this pack, for everyone"
+              aria-label="Remove {{ tag.name }} for everyone">&#9003;</button>
+    </form>
+    {% endif %}
+  </span>
+  {% endfor %}
+
+  {# The way back from a suppression. A hidden tag is invisible by
+     nature, and without this a reader who hid one a year ago has a
+     library quietly missing a tag and nothing to look at. #}
+  {% for tag in hidden_pack_tags %}
+  <form class="tag-ghost-form" method="post" action="/packs/{{ pack.id }}/tags/{{ tag.id }}/unhide"
+        data-tag-target="pack-tag-chips">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="tag-chip tag-chip-ghost"
+            title="You hid this tag on this pack - show it again">{{ tag.name }}</button>
+  </form>
+  {% endfor %}
+  {# Inside the swapped part, so a name just invented is offered next. #}
+  <datalist id="tag-vocabulary">
+    {% for name in tag_vocabulary %}<option value="{{ name }}"></option>{% endfor %}
+  </datalist>
+  </div>
+
+  <form class="tag-add" method="post" action="/packs/{{ pack.id }}/tags" data-tag-target="pack-tag-chips">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {# The datalist offers what exists, so the common case is picking a
+       name rather than inventing a fourth spelling of it - and typing a
+       new one is still one keystroke away, which is the point of
+       letting a viewer tag at all. No maxlength: a comma between names
+       adds several at once, and each is measured on its own. #}
+    <input type="text" id="pack-tag-input" name="name" list="tag-vocabulary" placeholder="Add tags"
+           title="A comma between names adds several at once"
+           aria-label="Add tags to this pack" autocomplete="off">
+    <button type="submit">Add</button>
+  </form>
+</div>

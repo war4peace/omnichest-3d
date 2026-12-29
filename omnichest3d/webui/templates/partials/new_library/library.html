@@ -1,0 +1,18 @@
+{# The wizard's last step: the folder, what the check found in it and what
+   will happen. #}
+{% if in_setup %}
+<p class="setup-lead"{% if not found %} id="library-path-help"{% endif %}>Choose the folder that holds your models.
+  <i>Check</i> only reads the folder names and changes nothing. After <i>Add library</i> is pressed, this page can be
+  closed: the tool continues in the background, and shows a message when the library is ready.</p>
+{% with action="/setup/library", carried={}, choices="", purpose="first-library" %}{% include "partials/library_path.html" %}{% endwith %}
+{% else %}
+<p class="setup-lead">Check the folder and the choices below. After <i>Add library</i> is pressed, this page can be
+  closed: the tool continues in the background, and shows a message when the library is ready.</p>
+{% with action=address, carried=dict(carried, step=step.key) %}{% include "partials/library_path.html" %}{% endwith %}
+{% endif %}
+{% if found %}{% include "partials/library_found.html" %}{% endif %}
+{% if in_setup %}
+<p class="setup-later">These can be set up at any time: printers on the <a href="/printers">Printers</a> page, Spoolman in
+  <a href="/admin/settings#setting-spoolman">Settings</a>, and the helper, which opens models in the programs on your
+  computer, on the <a href="/computers">Computers</a> page.</p>
+{% endif %}

@@ -1,0 +1,37 @@
+{# Add's and Remove…'s question for a print folder
+   (webui/routes_folders.py): what leaves the Prints page before anything
+   does - how many prints, the links to models made by hand among them, the
+   first of their files. The body of the pop-up (base.html,
+   data-fetch-modal), and of the page reached without JavaScript
+   (admin/print_folder_change.html). #}
+<span hidden data-modal-title>{% if adding %}Add print folder?{% else %}Remove print folder?{% endif %}</span>
+{% if refusal %}
+<p class="name-cell-error" role="alert">{{ refusal }}</p>
+{% else %}
+<p>{% if adding %}Add{% else %}Remove{% endif %} <code>{{ path }}</code>
+  {%- if adding %} to{% else %} from{% endif %} the print folders.</p>
+{% if leaving %}
+<p><strong>{{ '{:,}'.format(leaving) }} print{{ '' if leaving == 1 else 's' }} leave{{ 's' if leaving == 1 }}
+  the Prints page.</strong> {{ why }}</p>
+{% if confirmed %}
+<p>{{ '{:,}'.format(confirmed) }} object{{ '' if confirmed == 1 else 's' }} linked to a model by hand
+  lose{{ 's' if confirmed == 1 }} that link. Reading the file again does not bring it back.</p>
+{% endif %}
+<ul class="print-folder-leaving">
+  {% for file in shown %}<li><code>{{ file }}</code></li>{% endfor %}
+</ul>
+{% if leaving > shown | length %}<p class="meta">And {{ '{:,}'.format(leaving - shown | length) }} more.</p>{% endif %}
+<p>Nothing on the share is touched.</p>
+{% else %}
+<p>No print leaves the Prints page.</p>
+{% endif %}
+{% endif %}
+<form method="post" action="/admin/settings/print-folders/{{ 'add' if adding else 'remove' }}" class="confirm-actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="path" value="{{ path }}">
+  <input type="hidden" name="confirmed" value="1">
+  {% if not refusal %}
+  <button type="submit"{% if leaving %} class="danger"{% endif %}>{% if adding %}Add{% else %}Remove{% endif %}</button>
+  {% endif %}
+  <a href="/admin/settings#setting-print-folders" data-modal-dismiss>Cancel</a>
+</form>

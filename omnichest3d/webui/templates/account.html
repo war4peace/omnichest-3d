@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}My account - OmniChest 3D{% endblock %}
+{% block content %}
+<h2>My account</h2>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{# .job-busy, as on My computers: nothing went wrong, so not .error. #}
+{% if notice %}<p class="job-busy" role="status">{{ notice }}</p>{% endif %}
+
+<table class="model-list">
+  <tbody>
+    <tr><th>Name</th><td>{{ account.display_name }}</td></tr>
+    <tr><th>Role</th><td>{{ account.role }}</td></tr>
+    <tr><th>Account made</th><td><time datetime="{{ account.created_at }}" data-date>{{ account.created_at[:10] }}</time></td></tr>
+    <tr>
+      <th>Computers</th>
+      <td>{{ computers }} paired (<a href="/computers">My computers</a>)</td>
+    </tr>
+  </tbody>
+</table>
+
+<hr class="plate-rule">
+<h3>Change my password</h3>
+<form method="post" action="/account/password">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label>Current password<input type="password" name="current_password" required autocomplete="current-password"></label>
+  <label>New password<input type="password" name="new_password" required autocomplete="new-password"
+                            minlength="{{ min_password_length }}"></label>
+  <label>Confirm new password<input type="password" name="confirm_password" required autocomplete="new-password"
+                                    minlength="{{ min_password_length }}"></label>
+  <button type="submit">Change password</button>
+</form>
+<p class="meta">
+  At least {{ min_password_length }} characters.
+  {% if other_sessions %}
+  Changing it signs out the {{ other_sessions }} other browser{{ 's' if other_sessions != 1 }}
+  signed in as you; this one stays.
+  {% else %}
+  Changing it signs out every other browser signed in as you; this one stays.
+  {% endif %}
+  Your paired computers are not affected: they hold their own keys, not your password.
+</p>
+
+{# Not a gap: an account is the household's record of who wished for
+   what, so closing one is an admin's action, not a personal one (ruling
+   1). An admin reads a different sentence because for them the page
+   exists, and what they still cannot do is reach their OWN account from
+   it. #}
+{% if user.role == 'admin' %}
+<p class="meta">
+  Accounts are renamed, disabled and deleted on <a href="/admin/users">Admin / Users</a>. You cannot disable
+  or delete your own account.
+</p>
+{% else %}
+<p class="meta">
+  Only an admin can rename, disable or delete an account, including yours.
+</p>
+{% endif %}
+{% endblock %}

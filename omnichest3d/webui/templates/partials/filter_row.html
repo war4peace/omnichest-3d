@@ -1,0 +1,174 @@
+{# Every control here WRITES the search box rather than living beside
+   it (`link()` rewrites one key of `q` and hands back a URL), so there
+   is exactly one description of what is being filtered. Two filter
+   systems that can disagree is how a box reading `type:resin` ends up
+   next to a dropdown reading `fdm`. #}
+{# Positive `in:` only. A box reading `in:!"Star Wars"` has not selected
+   Star Wars in this dropdown - it has ruled it out - and marking the
+   option selected would be the dropdown disagreeing with the box, which
+   is the one thing this row exists not to do. #}
+{% set active_categories = parsed.categories | rejectattr('negated') | map(attribute='text') | map('lower') | list %}
+{% set active_libraries = parsed.libraries | rejectattr('negated') | map(attribute='text') | map('lower') | list %}
+{# data-list-sort: the order this list was drawn in. packs.html compares
+   it with the order the session last chose when a page comes back from
+   the browser's memory rather than from the server. data-search: the
+   search it was drawn for, which packs.html puts in the search box after
+   a chip or a letter swaps this in. #}
+<div class="filter-row" data-list-sort="{{ sort }}" data-list-view="{{ view }}" data-search="{{ q }}">
+  <div class="filter-selects">
+  {# Which library: to look at one alone, say to see what should move to
+     another. Once the reader sees two - a viewer does not see a library
+     whose every pack is hidden from them; `library:` in the box, as
+     Category's is `in:`, and its own form for the same reason as
+     Category's - one form for both would write the other's key too, and a
+     box reading `in:!"Star Wars"` would lose it. #}
+  {% if library_options %}
+  <form class="filter-category" method="get" action="/packs">
+    <input type="hidden" name="q" value="{{ q }}">
+    <label for="library-select">Library</label>
+    <select id="library-select" name="library" onchange="this.form.requestSubmit()">
+      <option value="">All libraries</option>
+      {% for name, count in library_options %}
+      <option value="{{ name }}" {% if name|lower in active_libraries %}selected{% endif %}>
+        {{ name }} ({{ count }})
+      </option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="needs-no-script">Go</button>
+  </form>
+  {% endif %}
+  <form class="filter-category" method="get" action="/packs">
+    <input type="hidden" name="q" value="{{ q }}">
+    <label for="category-select">Category</label>
+    {# The one control that cannot be a link: one library has 59
+       categories. It posts its own parameter, which /packs folds into `q`
+       and redirects, so the URL that results is the canonical one. #}
+    <select id="category-select" name="category" onchange="this.form.requestSubmit()">
+      <option value="">All categories</option>
+      {% for name, count in facets.categories %}
+      <option value="{{ name }}" {% if name|lower in active_categories %}selected{% endif %}>
+        {{ name }} ({{ count }})
+      </option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="needs-no-script">Go</button>
+  </form>
+  {# Whether the card shows a picture: some packs can never get one.
+     `preview:` in the box. No counts beside the choices: asking every
+     pack whether it has a picture costs every page load what only this
+     filter needs. #}
+  {% set chosen_preview = {True: 'yes', False: 'no'}.get(parsed.preview, '') %}
+  <form class="filter-category" method="get" action="/packs">
+    <input type="hidden" name="q" value="{{ q }}">
+    <label for="preview-select">Preview</label>
+    <select id="preview-select" name="preview" onchange="this.form.requestSubmit()">
+      {% for value, label in (('', 'With or without'), ('yes', 'With a preview'), ('no', 'No preview')) %}
+      <option value="{{ value }}"{% if chosen_preview == value %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="needs-no-script">Go</button>
+  </form>
+  </div>
+
+  <div class="filter-chips">
+    <a class="chip{% if parsed.favorite %} is-on{% endif %}"
+       href="{{ link('fav', none if parsed.favorite else 'yes') }}"
+       hx-get="{{ link('fav', none if parsed.favorite else 'yes') }}"
+       hx-target="#library" hx-push-url="true">★ Favorites</a>
+    {# Beside its twin: `wish:yes` in the box, what the header's Wishlist
+       link opens. Everyone's wishes, not the reader's alone - the wishlist
+       is shared. #}
+    <a class="chip{% if parsed.wishlist %} is-on{% endif %}"
+       href="{{ link('wish', none if parsed.wishlist else 'yes') }}"
+       hx-get="{{ link('wish', none if parsed.wishlist else 'yes') }}"
+       hx-target="#library" hx-push-url="true"
+       title="Packs on the wishlist, which every account shares">Wishlist</a>
+    {# `selected_technology`, not `technologies`: a box reading
+       `type:!resin` has ruled resin out rather than picked it, so the
+       chip stays dark and clicking it writes the plain `type:resin`.
+       Same rule as the category dropdown above. #}
+    {% for value, label in technology_chips %}
+    <a class="chip{% if parsed.selected_technology == value %} is-on{% endif %}"
+       href="{{ link('type', none if parsed.selected_technology == value else value) }}"
+       hx-get="{{ link('type', none if parsed.selected_technology == value else value) }}"
+       hx-target="#library" hx-push-url="true">{{ label }}</a>
+    {% endfor %}
+    {% for value, label in printed_chips %}
+    <a class="chip{% if parsed.selected_status == value %} is-on{% endif %}"
+       href="{{ link('status', none if parsed.selected_status == value else value) }}"
+       hx-get="{{ link('status', none if parsed.selected_status == value else value) }}"
+       hx-target="#library" hx-push-url="true">{{ label }}</a>
+    {% endfor %}
+    {# Packs holding no model file at all - a folder of images, to delete or
+       to merge into the pack it is the cover of. `hasmodels:no` in the box,
+       since `models:` is one letter off `model:`, the file-name search. #}
+    {% set no_models = parsed.has_models is false %}
+    <a class="chip{% if no_models %} is-on{% endif %}"
+       href="{{ link('hasmodels', none if no_models else 'no') }}"
+       hx-get="{{ link('hasmodels', none if no_models else 'no') }}"
+       hx-target="#library" hx-push-url="true">No models</a>
+    {# Packs holding a model file found damaged, cut short, empty or
+       holding no model - `corrupted:yes` in the box. #}
+    {% set corrupted = parsed.corrupted is true %}
+    <a class="chip{% if corrupted %} is-on{% endif %}"
+       href="{{ link('corrupted', none if corrupted else 'yes') }}"
+       hx-get="{{ link('corrupted', none if corrupted else 'yes') }}"
+       hx-target="#library" hx-push-url="true">Corrupted</a>
+  </div>
+
+  <div class="list-controls">
+    {# How the list is drawn, kept on the account. It travels as the sort
+       does: these are the only links that name a view, and the address they
+       leave behind does not. A group of its own beside Sort, not inside it
+       - it is a second control, not an order. #}
+    <div class="view-chips">
+      <span class="filter-label">View</span>
+      {% for value, label in view_chips %}
+      <a class="chip{% if view == value %} is-on{% endif %}" href="{{ view_link(value) }}"
+         hx-get="{{ view_link(value) }}" hx-target="#library" hx-replace-url="true"
+         {%- if view == value %} aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </div>
+
+    <div class="sort-chips">
+      <span class="filter-label">Sort</span>
+      {% for key, label in sort_chips %}
+      {% set active = sort.lstrip('-') == key %}
+      {# The one link that names a sort, because it is the one that chooses
+         it. It replaces the address rather than adding a step to history -
+         a sort is a preference, not a place to go back to - and the server
+         takes the sort out of the address it puts there. #}
+      <a class="chip{% if active %} is-on{% endif %}" href="{{ sort_link(key) }}"
+         hx-get="{{ sort_link(key) }}" hx-target="#library" hx-replace-url="true"
+         title="{% if active %}Reverse this order{% else %}Sort by {{ label|lower }}{% endif %}">
+        {{ label }}{% if active %} {{ '↑' if sort.startswith('-') else '↓' }}{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+
+  {# Empty buckets are greyed rather than dropped: a strip that changes
+     width as you filter cannot be aimed at. Every pack lands in exactly
+     one of these - "#" holds every initial that is not an ASCII letter,
+     which on a library of 1.2 million files is 390 names starting with
+     a digit or punctuation and five starting with a letter from another
+     script. #}
+  <nav class="alpha-strip" aria-label="Filter by initial">
+    {# `starts:!M` lights nothing, not even All: the strip is a
+       single-select over the letters and has no way to draw "every
+       letter but M", so it says nothing rather than something wrong. #}
+    <a class="alpha{% if not parsed.starts %} is-on{% endif %}" href="{{ link('starts', none) }}"
+       hx-get="{{ link('starts', none) }}" hx-target="#library" hx-push-url="true">All</a>
+    {% for letter, count in letters %}
+    {% if count %}
+    <a class="alpha{% if parsed.selected_start == letter %} is-on{% endif %}"
+       href="{{ link('starts', none if parsed.selected_start == letter else letter) }}"
+       hx-get="{{ link('starts', none if parsed.selected_start == letter else letter) }}"
+       hx-target="#library" hx-push-url="true"
+       title="{{ count }} pack{{ 's' if count != 1 }}">{{ letter }}</a>
+    {% else %}
+    <span class="alpha is-empty" title="no packs">{{ letter }}</span>
+    {% endif %}
+    {% endfor %}
+  </nav>
+</div>

@@ -1,0 +1,256 @@
+{% import "_macros.html" as macros %}
+{% import "partials/open_menu.html" as openmenu %}
+
+{# A model's thumbnail cell. While the thumbnails running now will draw
+   the model (routes_library._drawing_now, `drawing`), the cell asks for
+   itself every few seconds (routes_library.model_thumb_cell), and the
+   answer that carries the picture asks no more. Without it, a model
+   drawn after Read again would show no picture until the page was
+   loaded again. Its id is written while it asks, and on the answer
+   (`answering`), so the answer finds the cell it replaces. #}
+{% macro thumb_cell(model) %}
+{% set waiting = drawing is defined and model.id in drawing and not model.thumbnailed %}
+<td class="thumb-cell"{% if waiting or answering is defined %} {{ polled('thumb-' ~ model.id, thumb_url(model.id), when=waiting) }}{% endif %}>
+    {% if model.corrupted_kind %}
+    {# Found corrupted: its picture is its sound part, which showed it as
+       sound, so neither it nor the full-size preview is offered. #}
+    {{ macros.denied_icon("This file is corrupted, so its picture is not shown.", "thumb-denied") }}
+    {% elif model.thumbnailed %}
+    {# With the moment the model was drawn, so a model drawn again - an
+       orientation saved, its file changed - is a new address. #}
+    {% set full_size = versioned("/packs/" ~ pack.id ~ "/preview/" ~ model.id, model.thumbnail_generated_at) %}
+    {# data-preview turns on the same floating panel the cards use (the
+       hover script in base.html is delegated, so the attribute IS the
+       wiring). Deliberately the same URL as the href: at 40 px a model
+       thumbnail says almost nothing, and the hover shows exactly what
+       clicking would open.
+
+       data-image-modal opens that large picture in a floating modal over
+       the list rather than on its own page (base.html). The href stays,
+       so with JavaScript off the picture still opens on its own page. #}
+    <a href="{{ full_size }}" data-preview="{{ full_size }}"
+       data-image-modal="{{ full_size }}" data-image-title="{{ model.relative_path }}">
+      {# lazy, like the cards: a chunk is 200 rows and the heaviest pack
+         in one library holds 2,049 of them, whose thumbnails weigh 85
+         MB. Nothing below the fold is worth fetching before it is
+         scrolled to. #}
+      <img src="{{ versioned('/thumbnails/' ~ model.id, model.thumbnail_generated_at) }}" alt="" loading="lazy">
+    </a>
+    {% else %}
+    {# No thumbnail, and for step/stp/obj/lys/chitubox/scad there never can be
+       one - execution/thumbnailing.py has no renderer for them. Showing a
+       placeholder beats a broken <img> plus a wasted 404 per row (one real
+       pack holds 326 .lys files). #}
+    <div class="no-thumb" title="No preview available"></div>
+    {% endif %}
+</td>
+{% endmacro %}
+
+{# One model row, in one of its two states.
+
+   Imported `with context` by the two templates that draw rows, so
+   everything the row needs about the current view - the pack, the
+   printers, the search, the folder, the two URL builders - comes from
+   the context rather than through eight positional arguments.
+
+   The row is the swap unit for editing: its id is what the Edit link
+   targets and what a full-page save comes back to. A macro rather than
+   an include because a chunk calls it 200 times and an include
+   re-resolves its template on every call. #}
+{% macro row(model) %}
+{% set editing = editing == model.id %}
+<tr id="model-{{ model.id }}"{% if editing %} class="is-editing"{% endif %}>
+  {# The tick that puts this model in the pack page's selection
+     (partials/model_selection.html). `form=` joins it to the bar's form
+     from here, so it submits with it without the table sitting inside a
+     form - the rows hold forms of their own, and forms cannot nest. The
+     browser keeps the ticks (base.html), so a row arriving from a search
+     or a scroll comes back ticked. The label is the bigger target. #}
+  <td class="select-cell"><label><input class="model-select" type="checkbox" form="model-selection" name="ids"
+         value="{{ model.id }}" aria-label="Select {{ model.relative_path }}" autocomplete="off"></label></td>
+  {{ thumb_cell(model) }}
+  {# The colours its print uses, between the thumbnail and the 3D view:
+     a column only where a file in the folder shown has colours
+     (routes_library.pack_detail's `colours_column`). #}
+  {% if colours_column %}
+  {% set colours = colours_of.get(model.id) %}
+  <td class="colour-cell">{% if colours %}{{ macros.colours_mark(colours, 'colours-' ~ model.id, '/packs/' ~ pack.id ~ '/models/' ~ model.id ~ '/colours') }}{% endif %}</td>
+  {% endif %}
+  {# The 3D view, its own column between the thumbnail and the file name.
+     A button, not a link: it opens a floating preview over the list
+     (viewer.js openModal, wired by the delegate in pack_detail.html)
+     rather than a page the reader must back out of. A warned model
+     carries its message as a tooltip and to the modal; one over the limit
+     is a greyed, unclickable "3D"; a corrupted one the denied icon; a
+     format with no mesh route leaves the cell empty. #}
+  <td class="view-cell">
+    {%- set view = viewer_state(model) %}
+    {%- if view.viewable %}
+    {# data-viewer-orientation is the saved correction (empty = none), so
+       every viewer's 3D preview draws the model turned. What the view's
+       Colors and Plate boxes need, and for an admin the save URL that
+       turns on the Turn/Reset/Save controls (viewer.js), is
+       macros.viewer_print's. #}
+    <button type="button" class="row-view" data-viewer-modal="{{ mesh_url(model.id) }}"
+            data-viewer-size="{{ model.size_bytes }}" data-viewer-name="{{ model.relative_path }}"
+            data-viewer-orientation="{{ model.orientation or '' }}"
+            {{- macros.viewer_print(pack, model, colours_of.get(model.id) if colours_column else none, csrf_token, user.role == 'admin') }}
+            {%- if view.status == 'large' %} data-viewer-warning="{{ view.message }}" title="{{ view.message }}"{% endif %}>3D</button>
+    {%- elif view.status == 'corrupted' %}
+    {{ macros.denied_icon(view.message, "view-denied") }}
+    {%- elif view.status == 'too_large' %}
+    <span class="row-view-off" title="{{ view.message }}">3D</span>
+    {%- endif %}
+  </td>
+  {# Found damaged, cut short, empty or holding no model: how, on hover. #}
+  <td class="path-cell">
+    {%- if model.corrupted_kind %}<span class="badge badge-corrupted" title="{{ corrupted_title(model.corrupted_kind, model.corrupted_detail) }}">corrupted</span> {% endif -%}
+    {{ model.relative_path }}</td>
+  {% if editing %}
+  <td class="tech-cell" id="tech-cell-{{ model.id }}">{{ field(model, 'print-technology') }}</td>
+  <td class="printed-cell" id="printed-cell-{{ model.id }}">
+    {{ field(model, 'printed-status') }}
+    {{ field(model, 'printer') }}
+  </td>
+  {% else %}
+  <td class="tech-cell" id="tech-cell-{{ model.id }}">{{ macros.tech_badge(model.print_technology) }}</td>
+  <td class="printed-cell" id="printed-cell-{{ model.id }}">
+    {% if model.printed_status != 'none' %}
+    <span class="badge badge-printed-{{ model.printed_status }}">{{ model.printed_status }}</span>
+    {% endif %}
+    {% if model.printer_name %}<span class="printer-name">{{ model.printer_name }}</span>{% endif %}
+    {# What the print archive says, BESIDE the status rather than in it.
+       A .gcode proves a plate was sliced and almost certainly run; it
+       says nothing about whether the print came out, and a failed one
+       leaves the same file behind as a good one. So this is evidence a
+       person reads, and Successful/Failed stays theirs to set. #}
+    {% if model.print_job_count %}
+    <a class="printed-evidence" href="/prints?q={{ model.relative_path.rsplit('/', 1)[-1]|urlencode }}"
+       title="This model is on the plate of {{ model.print_job_count }} job(s) in your print archive">printed {{ model.print_job_count }}&times;</a>
+    {% endif %}
+    {# A real link with JavaScript off - it opens the same row on a full
+       page load - and an htmx swap of this one row with it on. This is
+       what removes roughly 80,000 elements from the biggest real pack:
+       a row carries its controls only while it is being edited. #}
+    <a class="row-edit" href="{{ edit_url(model.id) }}"
+       hx-get="{{ row_url(model.id) }}"
+       hx-target="#model-{{ model.id }}" hx-swap="outerHTML">Edit</a>
+  </td>
+  {% endif %}
+  <td class="marks-cell">
+    {{ macros.mark_button('favorite', 'model', model.id, model.favorited, csrf_token) }}
+    {{ macros.mark_button('wishlist', 'model', model.id, model.wishlisted, csrf_token) }}
+  </td>
+  <td>
+    {# "Open in ..." (architecture.md, "The helper relay"). The link is
+       here only for somebody who has paired a computer, so the page is
+       exactly what it always was for everybody else, and it swaps the
+       row the way Edit does rather than carrying a menu per row - which
+       is the same 80,000 elements all over again.
+
+       The link keeps its place whether the menu is open or shut, and
+       only its word changes: the menu itself floats out of the flow, so
+       the column's width and the row's height never move.
+
+       With JavaScript off both hrefs are real links to this pack page,
+       one carrying `open=` and one not, so the menu opens and closes on
+       a full page load. #}
+    {% if offer and offer.paired %}
+    {# The span is what the panel hangs from, and it has to be a span:
+       `position: relative` on a <td> is not a reliable containing block,
+       and the panel escaped to the right edge of the PAGE. One element
+       per row buys a menu that opens where it was asked for. #}
+    <span class="open-anchor">
+      {% if opening == model.id %}
+      {# Same word open or shut - it is a menu button, not a toggle.
+         Only the URL flips, so that with JavaScript off the second
+         click is what closes it. #}
+      <a class="mark-toggle row-open active" href="{{ close_link_url(model.id) }}"
+         hx-get="{{ close_url(model.id) }}"
+         hx-target="#model-{{ model.id }}" hx-swap="outerHTML">Open&hellip;</a>
+      {{ openmenu.menu(pack, model, offer, csrf_token, corrupted=model.corrupted_kind is not none, floating=True) }}
+      {% else %}
+      <a class="mark-toggle row-open" href="{{ open_link_url(model.id) }}"
+         hx-get="{{ open_url(model.id) }}"
+         hx-target="#model-{{ model.id }}" hx-swap="outerHTML">Open&hellip;</a>
+      {% endif %}
+    </span>
+    {% endif %}
+    <a href="/packs/{{ pack.id }}/download/{{ model.id }}">Download</a>
+    {# No upright copy of a corrupted file. #}
+    {% if model.orientation and not model.corrupted_kind %}
+    <a class="download-upright" href="/packs/{{ pack.id }}/download/{{ model.id }}?upright=1"
+       title="Download a binary-STL copy turned to the saved orientation">Upright</a>
+    {% endif %}
+  </td>
+</tr>
+{% endmacro %}
+
+{# One self-saving control - and the unit its own save comes back as.
+
+   Everything that makes the three controls save themselves lives here
+   once; only the <select> inside differs. The wrapper is what makes the
+   second half of that true: `hx-target` is this element, the POST
+   answers with this macro and nothing else, and so saving one control
+   re-renders that control alone. It is partials/printer_field.html's
+   shape, for the same two rules.
+
+   That wrapper is what the POST answers with. Were the form to target
+   `closest td` and get the whole row, every change would swap one <td>
+   for a <tr>'s worth of cells, and the row would grow another copy of
+   every column.
+
+   No Save button with JavaScript on: a value a person changed is a
+   deliberate act, and this WebUI's standing rule is that a deliberate
+   edit does not need confirming.
+
+   The <noscript> button is not a hedge: a lone <select> has no implicit
+   form submission the way a lone text box does, so without it a reader
+   with JavaScript off could open the controls and never save one.
+   `q` and `folder` ride along because that path is a real redirect, and
+   it has to come back to the view the row was found in.
+
+   The <select> carries an id so htmx puts the focus back where it was
+   after the swap: the control that just saved is the one a keyboard
+   user is still standing on. #}
+{% macro field(model, action) %}
+{% set select_id = "model-" ~ model.id ~ "-" ~ action ~ "-select" %}
+<div class="model-field" id="model-{{ model.id }}-{{ action }}">
+<form class="inline-form" method="post"
+      action="/packs/{{ pack.id }}/models/{{ model.id }}/{{ action }}"
+      hx-post="/packs/{{ pack.id }}/models/{{ model.id }}/{{ action }}"
+      hx-trigger="change" hx-target="closest .model-field" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="q" value="{{ q }}">
+  {% if folder is not none %}<input type="hidden" name="folder" value="{{ folder }}">{% endif %}
+  {% if action == 'print-technology' %}
+  <select id="{{ select_id }}" name="print_technology" aria-label="Print technology">
+    <option value="" {% if not model.print_technology %}selected{% endif %}>(unset)</option>
+    <option value="resin" {% if model.print_technology == 'resin' %}selected{% endif %}>resin</option>
+    <option value="fdm" {% if model.print_technology == 'fdm' %}selected{% endif %}>fdm</option>
+    <option value="both" {% if model.print_technology == 'both' %}selected{% endif %}>both</option>
+  </select>
+  {% elif action == 'printed-status' %}
+  <select id="{{ select_id }}" name="status" aria-label="Printed status">
+    <option value="none" {% if model.printed_status == 'none' %}selected{% endif %}>none</option>
+    <option value="successful" {% if model.printed_status == 'successful' %}selected{% endif %}>successful</option>
+    <option value="failed" {% if model.printed_status == 'failed' %}selected{% endif %}>failed</option>
+  </select>
+  {% elif action == 'printer' %}
+  <select id="{{ select_id }}" name="printer_id" aria-label="Printer">
+    <option value="">(no printer)</option>
+    {# Those in use, under their areas and racks, and the one this model
+       already names, retired or not (webui/printer_view.py, picker). #}
+    {% for place, there in printer_choices(printers, model.printer_id) %}
+    {% if place %}<optgroup label="{{ place }}">{% endif %}
+    {% for printer in there %}
+    <option value="{{ printer.id }}" {% if model.printer_id == printer.id %}selected{% endif %}>{{ printer.name }}</option>
+    {% endfor %}
+    {% if place %}</optgroup>{% endif %}
+    {% endfor %}
+  </select>
+  {% endif %}
+  <noscript><button type="submit">Save</button></noscript>
+</form>
+</div>
+{% endmacro %}

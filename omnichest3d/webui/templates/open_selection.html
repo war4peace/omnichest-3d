@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% import "partials/open_menu.html" as openmenu %}
+{# The selection's menu without JavaScript: the bar's Open… is then a
+   plain GET here with whatever is ticked on the page, and this lists
+   those models above the same menu the bar floats. A choice posts to
+   open-selected, whose answer is its own small page. #}
+{% block title %}Open the selected models - OmniChest 3D{% endblock %}
+{% block content %}
+<p><a href="/packs/{{ pack.id }}">&laquo; Back to {{ pack.display_name }}</a></p>
+<h2>Open the selected models</h2>
+{% if selected.models %}
+<ul class="selection-list">
+  {% for model in selected.models %}<li>{{ model.relative_path }}</li>{% endfor %}
+</ul>
+{% endif %}
+{{ openmenu.selection_menu(pack, selected, slicers, offer, problem, computers_link, csrf_token) }}
+{% endblock %}

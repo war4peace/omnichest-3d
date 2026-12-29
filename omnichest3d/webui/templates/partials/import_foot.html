@@ -1,0 +1,51 @@
+{% import "_macros.html" as macros %}
+{#
+A library's buttons, in one row at its tab's foot: its adding's - Add library, Resume
+adding or Add library…, and Pause while it runs, or once it has been added its refresh's,
+Refresh library and Resume refreshing - then Rename packs… once it is imported, Library
+settings…, and Forget this library…. Its thumbnails' button is here while its import has
+not finished, and beside the thumbnails' line once it has. Under a first reading's review,
+after the review, so Start thumbnails is not met before the review is read. `finished` and
+`view` are partials/import_status.html's.
+#}
+{% if not library.set_aside_at %}
+<div class="import-panel-actions import-foot{% if finished or view.review %} import-panel-actions-end{% endif %}">
+  {# A first reading in review is answered in its review, and never read again
+     past it. #}
+  {% if view.in_line %}
+  <form method="post" action="/admin/libraries/{{ library.id }}/line/leave" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="secondary">Remove from the line</button>
+  </form>
+  {% elif view.wizard_step and not view.latest and not running and not view.forgetting %}
+  {# Never read: the ways to add it are Add a library's. #}
+  <a class="button" href="/admin/libraries/add?{{ {'path': library.path} | urlencode }}">Add library…</a>
+  {% elif not view.review %}
+  <form method="post" action="/admin/libraries" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="folder_id" value="{{ library.id }}">
+    <button type="submit"{% if running %} disabled{% endif %}{% if finished %} class="secondary"{% endif %}>
+      {%- if view.running %}{{ 'Refreshing…' if view.refresh else 'Adding…' }}{% elif view.forgetting %}Forgetting…{% elif running %}Waiting: {{ waiting_for }}{% elif view.can_resume %}{{ 'Resume refreshing' if view.refresh else 'Resume adding' }}{% elif view.latest %}Refresh library{% else %}Add library{% endif -%}
+    </button>
+  </form>
+  {% endif %}
+  {% if view.running %}
+  {{ macros.stop_button('import', csrf_token, import_job.cancel_requested, 'Pauses after the current pack. Everything done so far is kept, also through a restart. Resume continues from there.', verb='Pause') }}
+  {% endif %}
+  {% if not finished and not view.in_line %}{% include "partials/import_thumbnails_button.html" %}{% endif %}
+  {% if finished and view.coverage.packs and not (view.wizard_step and view.wizard_step < wizard.done) %}
+  {# Any imported library's pack names, at any time. #}
+  <a class="button secondary" href="/admin/libraries/{{ library.id }}/names">Rename packs…</a>
+  {% endif %}
+  {# Its name, its address and the rest that is its own. #}
+  <a class="button secondary" href="/admin/libraries/{{ library.id }}/settings"
+     data-fetch-modal="Library settings">Library settings…</a>
+  {% if (view.latest or view.coverage.packs) and not running and not view.review %}
+  {# Its rows out of the database, nothing off its share. The pop-up says
+     what goes, and what refuses it, before anything does (base.html,
+     data-fetch-modal). #}
+  <a class="button secondary import-panel-forget" href="/admin/libraries/{{ library.id }}/forget"
+     data-fetch-modal="Forget “{{ library.label }}”?">Forget this library…</a>
+  {% endif %}
+</div>
+{% endif %}

@@ -1,0 +1,49 @@
+# Pinned with ==, not floored. A pip install today and one in six months
+# must produce the same image from the same source.
+#
+# This file is the DIRECT runtime dependencies, and pyproject.toml's
+# [project.dependencies] holds the same list - tests/unit/test_packaging.py
+# fails if the two disagree. requirements.lock holds the full resolved set
+# including transitives, and is what an image should be built from.
+numpy-stl==4.0.0
+numpy==2.5.2
+Pillow==12.3.0
+# Needs the system package libosmesa6 for headless rendering. No lock file
+# captures a system package; the apt lines in docs/developer-notes.md are
+# what does. vtk also pulls matplotlib>=2.0.0 (and fontTools, kiwisolver,
+# contourpy, cycler, pyparsing) - ~40 MB nothing here imports directly.
+vtk==9.7.0
+fastapi==0.141.1
+# Imported DIRECTLY by webui/routes_auth.py (the awaited login floor and
+# run_in_threadpool), not just pulled in by fastapi - so they are
+# declared here rather than relied on as somebody else's transitive.
+# tests/unit/test_packaging.py is what noticed.
+anyio==4.14.2
+starlette==1.6.0
+# Imported directly by webui/routes_helper_api.py (the helper relay's
+# nested request body); the version fastapi resolves to in the lock.
+pydantic==2.13.5
+uvicorn==0.52.4
+jinja2==3.1.6
+# Imported directly by webui/polling.py (a polled element's attributes,
+# written as markup jinja2 does not escape again); the version jinja2
+# resolves to in the lock.
+MarkupSafe==3.0.3
+python-multipart==0.0.32
+bcrypt==5.0.0
+# Poster frames for a pack whose cover arrived as a video
+# (architecture.md, "Pack covers"). A manylinux wheel that bundles
+# FFmpeg's own libraries, so it adds NO system package - the alternative,
+# the ffmpeg CLI, wants 114 apt packages here and no lock file records
+# one of them.
+av==18.1.1
+# FBX and Blender meshes (architecture.md, "STL reading & thumbnails").
+# A cffi binding over the system library libassimp6 - one apt package,
+# the same shape as vtk's libosmesa6 above and no lock file records
+# either. assimp-py, the alternative, has no cp314 wheel.
+impasse==5.4.2
+# The thumbnail 3ds Max saves inside a .max, which is an OLE2 compound
+# file (architecture.md, "STL reading & thumbnails"). Pure Python, 114
+# kB, no system package and no transitives of its own - the only reader
+# for that container, and .max is 897 of one library's models.
+olefile==0.47

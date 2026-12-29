@@ -1,0 +1,31 @@
+{#
+One chunk of a printer's prints, and the sentinel that fetches the next:
+the Prints page's way (partials/print_job_rows.html). Without JavaScript
+the sentinel is a link to the next page.
+#}
+{% from "partials/print_open_folder.html" import open_folder %}
+{% for run in runs %}
+<tr>
+  {% if ticks %}<td class="printer-tick"><input type="checkbox" name="run" value="{{ run.row.id }}" form="prints-ticked" autocomplete="off" aria-label="Select {{ run.name }}"></td>{% endif %}
+  <td class="date-cell"><time datetime="{{ run.row.started_at }}">{{ run.row.started_at[:16]|replace('T', ' ') }}</time></td>
+  <td class="path-cell">
+    {%- if run.row.print_job_id %}<a href="/prints/{{ run.row.print_job_id }}">{{ run.name }}</a>
+    {%- else %}{{ run.name }} <span class="meta">(not in the print archive)</span>{% endif %}
+    {%- if run.row.printed_on %} <span class="meta">printed on {{ run.row.printed_on }}</span>{% endif %}
+    {%- if paired and run.row.print_job_id %}<div id="print-opened-{{ run.row.id }}" class="print-opened"></div>{% endif -%}
+  </td>
+  <td class="path-cell">{{ run.folder }}</td>
+  <td>{{ run.outcome }}</td>
+  <td class="num-cell">{{ run.duration }}</td>
+  {% if paired %}<td>{% if run.row.print_job_id %}{{ open_folder(run.row.print_job_id, 'print-opened-' ~ run.row.id, csrf_token) }}{% endif %}</td>{% endif %}
+</tr>
+{% endfor %}
+{% if next_url %}
+<tr class="scroll-more-row">
+  <td colspan="{{ 5 + (1 if ticks else 0) + (1 if paired else 0) }}">
+    <a class="scroll-more" href="{{ next_page_url }}"
+       hx-get="{{ next_url }}" hx-trigger="revealed"
+       hx-target="closest tr" hx-swap="outerHTML">Show more</a>
+  </td>
+</tr>
+{% endif %}

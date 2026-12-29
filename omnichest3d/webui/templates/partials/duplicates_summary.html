@@ -1,0 +1,22 @@
+{#
+What Remove duplicate copies takes, and the button: the copies step's action.
+Drawn by the step, and again out of band when a pack's box is switched, since
+the count and the list's fingerprint change with it.
+#}
+<section class="cleanup-action" id="duplicates-summary"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if listing.folders %}
+  <p>{{ copies_line }}{% if listing.models %}, {{ '{:,}'.format(listing.models) }} model{{ '' if listing.models == 1 else 's' }} among their files{% endif %}.</p>
+  {% if not refusal %}
+  <form method="post" action="/admin/libraries/{{ library.id }}/duplicates/remove" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <input type="hidden" name="fingerprint" value="{{ listing.fingerprint }}">
+    <button type="submit" class="danger" title="Removes the folders marked “goes” below, and nothing else, each one checked again on disk first.">{{ copies_button }}</button>
+  </form>
+  {% else %}
+  <p class="meta job-error" role="status">{{ refusal }}</p>
+  {% endif %}
+  {% elif listing.packs %}
+  <p>Every pack listed is left out.</p>
+  {% endif %}
+</section>

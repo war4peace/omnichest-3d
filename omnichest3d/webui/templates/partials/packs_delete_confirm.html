@@ -1,0 +1,93 @@
+{#
+The dock's Delete...: what deleting the ticked packs takes with them,
+read back before anything goes - the totals, then one line per pack. The
+body of the pop-up the dock's button opens (base.html, data-fetch-modal),
+and of the page the same button reaches without JavaScript
+(admin/packs_delete_confirm.html). The totals are
+pack_deletion_summary's, so a person who marked several of the packs is
+one person and a print job with plates from several is one job.
+#}
+{% import "partials/deletion_macros.html" as gone %}
+{% set count = packs|length %}
+{% set noun = "pack" if count == 1 else "packs" %}
+{# The pop-up's title, which only the server can count: base.html moves
+   it into the modal's heading. #}
+<span hidden data-modal-title>Delete {{ count }} {{ noun }}?</span>
+{% if vanished %}
+<p class="meta">
+  {{ vanished }} of the pack{{ '' if vanished == 1 else 's' }} you selected
+  {{ 'is' if vanished == 1 else 'are' }} no longer in the library: merged
+  into something else, or deleted. Press <strong>Clear</strong> in the action
+  panel to start a fresh selection.
+</p>
+{% endif %}
+{% for refusal, stays in kept %}
+{# Packs in a library that cannot be written now stay, and are named
+   here rather than in a failure after the button. #}
+<p class="error">{{ refusal }}
+  {% if stays|length == 1 %}One selected pack is in it, and stays: {{ stays[0].display_name }}.
+  {%- else %}{{ stays|length }} selected packs are in it, and stay: {{ stays|map(attribute='display_name')|join(', ') }}.{% endif %}</p>
+{% endfor %}
+{% if not packs %}
+{% if not kept %}
+<p>Select one or more packs on the <a href="{{ back }}">packs page</a> and press
+   &ldquo;Delete&hellip;&rdquo;.</p>
+{% endif %}
+{% else %}
+<p>
+  {% if gone_count == count %}
+  {{ "Its folder is" if count == 1 else "Their folders are" }} already missing from disk, so this only
+  removes {{ "it" if count == 1 else "them" }} from the library.
+  {% else %}
+  This permanently deletes {{ "its folder" if count == 1 else "their folders" }} on disk and removes
+  {{ "it" if count == 1 else "them" }} from the library.
+  {% endif %}
+  It cannot be undone.
+</p>
+<dl class="delete-summary">
+  <dt>Packs</dt>
+  <dd>
+    {{- count }}
+    {%- if gone_count and gone_count < count %} ({{ gone_count }} {{ "folder is" if gone_count == 1 else "folders are" }} already missing){% endif -%}
+  </dd>
+  <dt>Models</dt>
+  <dd>{{ summary.model_count }}{% if summary.model_count %} ({{ model_size }}){% endif %}</dd>
+  <dt>Tags</dt>
+  <dd>{{ tags | join(", ") if tags else "none" }}</dd>
+  {{ gone.what_goes(summary, "Set on their models", "", "in them") }}
+</dl>
+{# Its own scroll box, so a long selection keeps the totals above it and
+   the buttons below it on screen. #}
+<div class="delete-pack-list">
+  <table>
+    <thead><tr><th>Pack</th><th>Category</th><th class="num">Models</th><th class="num">Size</th></tr></thead>
+    <tbody>
+      {% for pack in packs %}
+      <tr>
+        <td title="{{ pack.folder }}">
+          {{ pack.row.display_name }}
+          {% if pack.gone %}<span class="meta">(folder already missing)</span>{% endif %}
+        </td>
+        <td>{{ pack.row.category or '' }}</td>
+        <td class="num">{{ pack.row.model_count }}</td>
+        <td class="num">{{ pack.size if pack.row.model_count else '' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<form method="post" action="/admin/packs/delete" class="confirm-actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  {% for pack in packs %}
+  <input type="hidden" name="ids" value="{{ pack.row.id }}">
+  {% endfor %}
+  {# Sent too, and refused again by the delete with the same sentence: so
+     the result names them, and the selection keeps exactly them. #}
+  {% for _, stays in kept %}{% for row in stays %}
+  <input type="hidden" name="ids" value="{{ row.id }}">
+  {% endfor %}{% endfor %}
+  <button type="submit" class="danger">Delete {{ count }} {{ noun }}</button>
+  <a href="{{ back }}" data-modal-dismiss>Cancel</a>
+</form>
+{% endif %}

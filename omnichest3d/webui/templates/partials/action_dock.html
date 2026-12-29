@@ -1,0 +1,87 @@
+{# The dock is chrome: it sits OUTSIDE #library, the region the filter
+   row and the search box swap, because it holds state the browser owns
+   (see base.html) and a swap would take it with it.
+
+   One form, several buttons: `formaction`/`formmethod` on a submit
+   button override the form's own, so merge can be a GET to the admin
+   route while favouriting is a POST here, without nesting forms - which
+   is invalid HTML and is the same constraint that put the checkboxes
+   outside the grid in the first place. #}
+{# data-selection names where the browser keeps the ticks (base.html):
+   'omnichest.selection', the key this dock has always used, so a selection in
+   a tab that was open across a deploy is still there. #}
+<aside class="dock" aria-label="Actions on the selected packs" data-selection="omnichest.selection">
+  <form id="dock-form" method="post" action="/packs/bulk/favorite" data-selection-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ list_url }}">
+
+    <div class="dock-head">
+      <strong class="dock-count" data-selection-count>0</strong> selected
+      {# Which packs those are, and where: a selection is built across
+         categories, and the count was all this said about it. A list in a
+         pop-up over the page (base.html, data-fetch-modal), so the reader
+         keeps their place; it changes nothing but the selection itself. #}
+      <button type="submit" class="dock-show" data-selection-min="1"
+              formmethod="get" formaction="/packs/selection"
+              data-fetch-modal="Selected packs">Show</button>
+      <button type="button" class="dock-clear" data-selection-clear>Clear</button>
+    </div>
+
+    <p class="dock-hint needs-no-script">
+      Without JavaScript the buttons act on the packs selected on this page.
+    </p>
+
+    <div class="dock-actions">
+      <button type="submit" name="mark" value="on" data-selection-min="1">★ Favorite</button>
+      <button type="submit" name="mark" value="off" data-selection-min="1">Unfavorite</button>
+      {# Viewer-level, unlike the four below it: anyone signed in may tag,
+         and for a viewer "remove" means "hide from me", which destroys
+         nothing (architecture.md, "Print technology, printed status,
+         marks"). It sits in this row rather than the one-way-door row
+         because the button beside it undoes it. #}
+      <button type="submit" data-selection-min="1"
+              formmethod="get" formaction="/tags/bulk">Tag&hellip;</button>
+      {% if user.role == 'admin' %}
+      <button type="submit" data-selection-min="1"
+              formmethod="get" formaction="/packs/covers/queue">Pick covers&hellip;</button>
+      {# data-selection-writes: greyed while the selection holds a pack in
+         a library that cannot be written (base.html), the reason on the
+         button and below the buttons. #}
+      <button type="submit" data-selection-min="1" data-selection-writes
+              formmethod="get" formaction="/admin/packs/category">Change category&hellip;</button>
+      {# No data-selection-writes: the technology is the pack's row, not
+         its folder, so a pack in a library that cannot be written is
+         changed like any other, as Tag... and Hide change it. #}
+      <button type="submit" data-selection-min="1"
+              formmethod="get" formaction="/admin/packs/technology">Change technology&hellip;</button>
+      <button type="submit" data-selection-min="1" data-selection-writes
+              formmethod="get" formaction="/packs/rename/queue">Rename&hellip;</button>
+      <button type="submit" name="hidden" value="on" data-selection-min="1"
+              formaction="/packs/bulk/hidden">Hide</button>
+      {# Unhide, not Show: Show is the head's list of what is selected. #}
+      <button type="submit" name="hidden" value="off" data-selection-min="1"
+              formaction="/packs/bulk/hidden">Unhide</button>
+      {% endif %}
+    </div>
+
+    {% if user.role == 'admin' %}
+    {# Kept apart from the rest on purpose: every other action here can be
+       undone with the button next to it. A merge and a delete cannot - a
+       merge is a one-way door by design (architecture.md, "Merging several
+       packs into one") and a delete removes the folders - and a control
+       that destroys packs should not sit in the same row as one that
+       stars them. Delete... opens its confirmation in a pop-up over the
+       list (base.html, data-fetch-modal on a submit button); without
+       JavaScript it is a GET to that confirmation's page, like Merge... #}
+    <div class="dock-actions dock-actions-oneway">
+      <button type="submit" class="dock-danger" data-selection-min="2" data-selection-writes
+              formmethod="get" formaction="/admin/packs/merge">Merge&hellip;</button>
+      <button type="submit" class="dock-danger" data-selection-min="1" data-selection-writes
+              formmethod="get" formaction="/admin/packs/delete"
+              data-fetch-modal="Delete the selected packs?">Delete&hellip;</button>
+      <span class="dock-note">Neither can be undone. Merge needs two or more.</span>
+    </div>
+    <p class="dock-note dock-refusal" data-selection-refusal hidden></p>
+    {% endif %}
+  </form>
+</aside>

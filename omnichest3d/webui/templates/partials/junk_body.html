@@ -1,0 +1,145 @@
+{#
+The Junk step: its options, its look, what the look found and the action that
+takes it, then what goes. Drawn by Clean up this library, by its own poll
+(routes_cleanup._body_route) while its look or its removal runs or its look waits
+for the slot, and by each option's switch for htmx (switch_junk_kind,
+choose_modelless).
+
+Nothing here is only to be read past: the files named like junk that are not are
+one line, the log naming each, and the packs to look at are links, each fixed
+from its own page. What goes is drawn open, under the button that takes it, so a
+long list pushes nothing that matters down.
+
+Its frame, its look's line, its progress and its result are every step's
+(_cleanup.html): its look starts by itself, and its forms return to its place in
+Clean up this library, with the wizard's bar under it.
+
+While Remove them runs the options are drawn disabled (`removing`), and one
+switched anyway is not saved: the body comes back as it was, `refused` naming the
+option, saying why.
+#}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{% macro plural(count, one, many) %}{{ n(count) }} {{ one if count == 1 else many }}{% endmacro %}
+{% import "_cleanup.html" as c with context %}
+{% import "partials/deletion_macros.html" as gone %}
+{% call c.frame() %}
+{% if listing is none %}
+<p class="meta job-error" role="status">{{ look_refusal or refusal }}</p>
+{% else %}
+
+<section class="cleanup-options" aria-label="What counts as junk here">
+  <div class="junk-kinds">
+  {% for count in listing.counts %}
+  {% set box = "junk-kind-" ~ count.kind.value %}
+  {% set folders = count.kind.value == 'empty_folders' %}
+  <form method="post" action="/admin/libraries/{{ library.id }}/junk/kind" class="junk-kind{% if not count.on %} is-off{% endif %}"
+        hx-post="/admin/libraries/{{ library.id }}/junk/kind" hx-trigger="change, submit"
+        hx-target="#junk" hx-swap="outerHTML" hx-sync="this:replace">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="kind" value="{{ count.kind.value }}">
+    {{ c.back_field() }}
+    <input type="hidden" name="value" value="off">
+    {% set tip = [kind_help.get(count.kind), removing] | select | join('\n') %}
+    <span class="setting-switch"{% if tip %} title="{{ tip }}"{% endif %}>
+      <input type="checkbox" id="{{ box }}" name="value" value="on"{% if count.on %} checked{% endif %}{% if removing %} disabled{% endif %}>
+      <label for="{{ box }}">{{ kind_labels[count.kind] }}</label>
+    </span>
+    <span class="meta">{% if record %}{{ plural(count.files, 'folder', 'folders') if folders else plural(count.files, 'file', 'files') }}{% if count.files and not folders %} · {{ size(count.size_bytes) }}{% endif %}{% endif %}</span>
+    <noscript><button type="submit"{% if removing %} disabled{% endif %}>Save</button></noscript>
+  </form>
+  {% endfor %}
+  </div>
+  {% if refused == 'kind' %}<p class="meta job-error" role="status">Not saved. {{ removing }}</p>{% endif %}
+  <form method="post" action="/admin/libraries/{{ library.id }}/junk/modelless" class="junk-modelless"
+        hx-post="/admin/libraries/{{ library.id }}/junk/modelless" hx-trigger="change, submit"
+        hx-target="#junk" hx-swap="outerHTML" hx-sync="this:replace"
+        title="Delete them deletes a pack holding only pictures, documents, videos, programs and junk. A folder with no model inside a pack that has models is never touched, and a pack holding a print file (.gcode, .ctb and the like) is not listed.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {{ c.back_field() }}
+    <span>Packs holding no model:</span>
+    {% for choice, label in modelless_labels.items() %}
+    <label{% if removing %} title="{{ removing }}"{% endif %}><input type="radio" name="choice" value="{{ choice.value }}"{% if listing.modelless == choice %} checked{% endif %}{% if removing %} disabled{% endif %}> {{ label }}</label>
+    {% endfor %}
+    <noscript><button type="submit"{% if removing %} disabled{% endif %}>Save</button></noscript>
+  </form>
+  {% if refused == 'modelless' %}<p class="meta job-error" role="status">Not saved. {{ removing }}</p>{% endif %}
+</section>
+
+{% call c.look("/admin/libraries/" ~ library.id ~ "/junk/look",
+                "Reads the first bytes of every file whose name looks like junk, to tell what is.",
+                "Checking for junk…", "Removing junk…") -%}
+  {%- if listing.changed %}{{ plural(listing.changed, 'file', 'files') }} it found {{ 'has' if listing.changed == 1 else 'have' }} changed since, or {{ 'is' if listing.changed == 1 else 'are' }} missing.{% endif %}
+{%- endcall %}
+
+{{ c.result('The check', 'The removal') }}
+
+{% if not running %}
+{{ c.refusal_line() }}
+{% set going = listing.going %}
+{% set looking = listing.looking %}
+{% if record and (listing.files or going) %}
+<section class="cleanup-action">
+  <p>{{ step.line or junk_line }}</p>
+  {% if not refusal %}
+  <form method="post" action="/admin/libraries/{{ library.id }}/junk/remove" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {{ c.back_field() }}
+    <input type="hidden" name="fingerprint" value="{{ listing.fingerprint }}">
+    <button type="submit" class="danger" title="Removes what is listed below, and nothing else, each file checked again first.">Remove them</button>
+  </form>
+  {% endif %}
+</section>
+{% elif record %}
+<p class="cleanup-action">Nothing here is junk by this library's choices.</p>
+{% endif %}
+{% if record and record.not_junk %}
+<p class="meta">{{ plural(record.not_junk | length, 'file', 'files') }} named like junk {{ 'is' if record.not_junk | length == 1 else 'are' }} something else, and stay{{ 's' if record.not_junk | length == 1 else '' }}. The log names each.</p>
+{% endif %}
+
+{% if record and going %}
+<section class="cleanup-list" id="junk-going">
+  <h3>Packs that go ({{ n(going | length) }})</h3>
+  <p class="meta">They hold only pictures, documents, videos, programs and junk, or nothing at all.</p>
+  <div class="junk-packs">
+    {% for p in going %}
+    {% call gone.pack(packs_going[p.pack_id]) %}{{ p.holds }}{% if p.size_bytes %} · {{ size(p.size_bytes) }}{% endif %}{% endcall %}
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% if record and listing.files %}
+<section class="cleanup-list" id="junk-file-list">
+  <h3>Junk files{% if listing.empty_folders %} and empty folders{% endif %} ({{ n(listing.files | length) }})</h3>
+  <table class="report-table junk-table">
+    <thead><tr><th>Pack</th><th>File</th><th>Kind</th><th class="num">Size</th></tr></thead>
+    <tbody>
+      {% for pack_id, pack, files in listing.files_by_pack %}
+      {% for f in files %}
+      <tr>
+        <td><a href="/packs/{{ pack_id }}">{{ pack }}</a></td>
+        {% set folder = f.kind.value == 'empty_folders' %}
+        <td><code>{{ f.path }}{% if folder %}/{% endif %}</code></td>
+        <td class="junk-table-kind">{{ kind_short[f.kind] }}</td>
+        <td class="num">{% if not folder %}{{ size(f.size_bytes) }}{% endif %}</td>
+      </tr>
+      {% endfor %}
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% if looking %}
+<section class="cleanup-list" id="junk-looking">
+  <h3>Packs to review ({{ n(looking | length) }})</h3>
+  <p class="meta">{{ 'They hold something else, or nothing the index has read.' if listing.modelless.value == 'delete' else 'Delete or merge any of them from its page.' }}</p>
+  <ul class="cleanup-links">
+    {% for p in looking %}<li><a href="/packs/{{ p.pack_id }}">{{ p.pack }}</a> <span class="meta">{{ p.holds }}</span></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% if listing.modelless.value == 'keep' and listing.modelless_total %}
+<p class="meta">This library keeps its {{ plural(listing.modelless_total, 'pack', 'packs') }} holding no model.</p>
+{% endif %}
+{% endif %}
+{% endif %}
+{% endcall %}

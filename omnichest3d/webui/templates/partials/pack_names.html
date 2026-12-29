@@ -1,0 +1,150 @@
+{#
+The Pack names card: the rules that name a download, offered for a library's
+packs each turned on or off on its own. Drawn on the wizard's step 4, with
+Skip, and on the library's own Pack names page, without.
+
+A switch saves itself when pressed and the card comes back redrawn
+(routes_admin_libraries.switch_name_rule), the Settings page's switch: "off"
+from the hidden input unless the box is ticked, whose "on" comes after it and
+wins. Each rule's count is its own, whatever the other switches are; what the
+switched-on rules come to is the line under them, whose count opens the whole
+list in a new tab. A few examples per rule rather than every rename on the
+page (nobody sifts through thousands of packs one by one). Each rule's row
+carries the help the wizard and Settings show for the rule (`rule_help`), as a
+tooltip, and its label is underlined dotted to say so.
+
+`names` is planning/pack_renames.library_names's; None when the library cannot
+be written, which `names_refusal` says, and while its packs are being renamed,
+when the card is that job's line instead. Its result stays above the card for
+as long as the import's slot holds it. On its own page the card polls itself
+while the job runs (`names_polling`); on the wizard the whole step list does.
+A switch pressed on a card drawn before the renaming started is not saved, and
+the card says so (`names_refused`).
+#}
+{% import "_macros.html" as macros %}
+{% import "partials/names_list_rows.html" as rows %}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+<div class="pack-names" {{ polled('pack-names', '/admin/libraries/' ~ library.id ~ '/names/card', when=names_polling) }}>
+{% if names_refused %}<p class="meta job-error" role="status">Not saved. {{ names_refused }}</p>{% endif %}
+{% if names_renaming %}
+{{ macros.job_line(names_job, 'names', running='Renaming its packs…', items='Packs') }}
+{{ macros.stop_button('import', csrf_token, names_job.cancel_requested, 'it stops after the pack it is on; the packs renamed keep their new names, and Rename renames the rest.', back=names_back) }}
+{% else %}
+{% if names_result %}
+{% include "partials/pack_names_result.html" %}
+{% elif names_job and names_job.error %}
+<pre class="job-output job-error">{{ names_job.error }}</pre>
+{% endif %}
+{#- What the card does is in the (i) after its title (partials/pack_names_about.html). #}
+{% if names_refusal %}<p>{{ names_refusal }}</p>{% endif %}
+{% endif %}
+{% if names %}
+{% set result = names.renames %}
+<table class="import-review-table pack-names-rules">
+  <thead><tr><th>Rule</th><th class="num">Packs</th><th>For example</th></tr></thead>
+  <tbody>
+  {% for count in names.counts %}
+  {% set on = count.rule in names.rules %}
+  {% set box = "name-rule-" ~ count.rule.value %}
+  {% set help = rule_help[count.rule] %}
+  <tr class="pack-names-rule{% if not on %} is-off{% endif %}" title="{{ help }}">
+    <td>
+      <form method="post" action="/admin/libraries/{{ library.id }}/names/rule"
+            hx-post="/admin/libraries/{{ library.id }}/names/rule" hx-trigger="change, submit"
+            hx-target="#pack-names" hx-swap="outerHTML" hx-sync="this:replace">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="rule" value="{{ count.rule.value }}">
+        <input type="hidden" name="back" value="{{ names_back }}">
+        <input type="hidden" name="value" value="off">
+        <span class="setting-switch">
+          <input type="checkbox" id="{{ box }}" name="value" value="on"{% if on %} checked{% endif %}>
+          <label for="{{ box }}" class="pack-names-help">{{ rule_labels[count.rule] }}</label>
+        </span>
+        <noscript><button type="submit">Save</button></noscript>
+      </form>
+    </td>
+    <td class="num">{{ n(count.packs) if count.packs else '' }}</td>
+    <td class="pack-names-examples">
+      {% for old, new in count.examples %}
+      <div><span class="pack-names-old">{{ old }}</span> → <span class="pack-names-new">{{ new }}</span></div>
+      {% endfor %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<p class="pack-names-outcome">
+  {%- if result.renames %}
+  <a href="/admin/libraries/{{ library.id }}/names/list" target="_blank" rel="noopener" title="Opens every pack to be renamed, and every pack that keeps its name, in a new tab"><strong>{{ n(result.renames | length) }} pack{{ ' will be' if result.renames | length == 1 else 's will be' }} renamed.</strong></a>
+  {%- else %}
+  <strong>No pack will be renamed.</strong>
+  {%- endif %}
+  {%- if result.clashes %}
+  {% set kept = result.clashes | length %}
+  {{ n(kept) }} {{ 'keeps its name: another pack in its category has' if kept == 1 else 'keep their names: another pack in their category has' }} the new name.
+  {%- endif %}
+  {%- if result.unusable %}
+  {% set kept = result.unusable | length %}
+  {{ n(kept) }} {{ 'keeps its name: its new name' if kept == 1 else 'keep their names: their new names' }} cannot be a folder name.
+  {%- endif %}
+</p>
+
+{% if result.clashes %}
+<div class="import-review-categories pack-names-kept">
+  <table class="import-review-table">
+    <thead><tr><th>Category</th><th>Name now</th><th>Would be</th><th>Why it keeps its name</th></tr></thead>
+    <tbody>
+    {% for clash in result.clashes %}
+    <tr>
+      <td>{{ clash.rename.category or '' }}</td>
+      <td><a href="/packs/{{ clash.rename.pack_id }}">{{ clash.rename.old_name }}</a></td>
+      <td>{{ clash.rename.new_name }}</td>
+      <td>{{ rows.held_by(clash, capital=True, link_class='') }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if result.unusable %}
+<table class="import-review-table pack-names-kept">
+  <thead><tr><th>Category</th><th>Name now</th><th>Would be</th><th>Why it keeps its name</th></tr></thead>
+  <tbody>
+  {% for item in result.unusable %}
+  <tr>
+    <td>{{ item.rename.category or '' }}</td>
+    <td><a href="/packs/{{ item.rename.pack_id }}">{{ item.rename.old_name }}</a></td>
+    <td>{{ item.rename.new_name or '(nothing)' }}</td>
+    <td>{{ item.reason[:1] | upper }}{{ item.reason[1:] }}.</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endif %}
+
+{% if not names_renaming and (names_in_wizard or (names and names.renames.renames)) %}
+<div class="wizard-choice">
+  {% if names and names.renames.renames %}
+  {% set count = names.renames.renames | length %}
+  <form method="post" action="/admin/libraries/{{ library.id }}/names/rename" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ names_back }}">
+    <button type="submit" title="Renames these pack folders on the share. This operation can be undone, per-pack, from the pack's page."
+            {%- if names_waiting %} disabled{% endif %}>
+      {%- if names_waiting %}Waiting: {{ names_waiting }}{% else %}Rename {{ n(count) }} pack{{ '' if count == 1 else 's' }}{% endif -%}
+    </button>
+  </form>
+  {% endif %}
+  {% if names_in_wizard %}
+  <form method="post" action="/admin/libraries/{{ library.id }}/names/skip" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ names_back }}">
+    <button type="submit" class="secondary" title="Every pack keeps the name it has. The thumbnails come next.">Skip</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+</div>

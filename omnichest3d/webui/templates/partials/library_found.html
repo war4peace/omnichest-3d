@@ -1,0 +1,118 @@
+{# What the check found in a new library's folder (execution/folder_check.py)
+   and, where there are packs to add (`asks`), what will happen: on *Add a
+   library*, and on the last step of *With the wizard…* (`in_wizard`). #}
+{% import "_macros.html" as macros %}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{% macro counted(count, word, many=none) %}{{ n(count) }} {{ word if count == 1 else (many or word ~ 's') }}{% endmacro %}
+{% set at_least = 'At least ' if found.partial else '' %}
+{% set some_out = found.outside or found.unreadable %}
+<div class="library-found{% if found.unsorted or found.too_deep or found.read_only %} is-warning{% endif %}" id="library-path-help" role="status">
+{% if found.unsorted %}
+  <p><strong>This folder is not sorted into categories and packs.</strong>
+    {% if found.holding_files %}
+    {{ n(found.holding_files) }} of the {{ counted(found.categories | length, 'folder') }} in this folder
+    {{ 'holds' if found.holding_files == 1 else 'hold' }} models directly. The tool would read
+    {{ 'that folder as a category' if found.holding_files == 1 else 'those ' ~ n(found.holding_files) ~ ' folders as categories' }},
+    and the models would not be part of the library.
+    {% else %}
+    {{ counted(found.loose_files, 'model or archive', 'models and archives') }}
+    {{ 'is' if found.loose_files == 1 else 'are' }} directly in this folder, and there is no pack.
+    {% endif %}</p>
+  <div class="library-shapes">
+    <div>
+      <p>What the tool expects:</p>
+<pre>Models
+  Vases            <i>category</i>
+    Dragon Vase    <i>pack</i>
+      vase.stl
+      photo.jpg</pre>
+    </div>
+    <div>
+      <p>What is in this folder:</p>
+<pre>{{ found.path.rsplit('/', 1)[1] }}
+{% for folder, file in found.examples %}  {{ folder }}
+    {{ file }}
+{% else %}{% for file in found.outside_shown[:3] %}  {{ file }}
+{% endfor %}{% endfor %}</pre>
+    </div>
+  </div>
+  {% if found.holding_files %}
+  <p>If this folder is a category of a larger library, choose the folder above:
+    <a href="{{ above_at }}"><code>{{ found.above }}</code></a>.</p>
+  {% endif %}
+  <p>{{ 'Otherwise, create' if found.holding_files else 'Create' }} at least one category folder, move the packs into the category folder, then press
+    <i>Check again</i>. Another way is to move the packs into the download folder and use
+    <a href="/admin/import">Run</a>, which sorts downloads into a library.</p>
+{% elif found.empty %}
+  <p><strong>This folder is empty.</strong>
+    {% if found.read_only %}This share is read-only, so downloads cannot be filed here.{% else %}Packs you download will be filed here.{% endif %}</p>
+{% elif not found.packs and not found.partial %}
+  <p><strong>There are no packs in this folder.</strong>
+    {% if found.read_only %}This share is read-only, so downloads cannot be filed here.{% else %}Packs you download will be filed here.{% endif %}</p>
+{% else %}
+  <p><strong>{{ at_least }}{{ counted(found.categories | length, 'category', 'categories') }}, {{ counted(found.packs, 'pack') }}.</strong>
+    {% if found.partial %}This folder is large, so the check stopped before the end. Adding the library reads the whole folder.
+    {% elif not found.too_deep and not found.read_only and found.packs %}This looks like a library.{% endif %}</p>
+  {% if found.too_deep %}
+  <p><strong>This looks like a folder inside a library.</strong> {{ n(found.small_categories) }} of the
+    {{ counted(found.categories | length, 'folder') }} in this folder hold only one or two packs. Categories
+    usually hold many packs. Check that the path leads to the whole library and not to a single category.</p>
+  {% endif %}
+  {% if found.categories %}
+  <ul class="library-found-categories">
+    {% for category, packs in found.categories[:60] %}<li>{{ category }} <span class="meta">{{ n(packs) }}</span></li>
+    {% endfor %}
+    {% if found.categories | length > 60 %}<li class="meta">and {{ n(found.categories | length - 60) }} more</li>{% endif %}
+  </ul>
+  {% endif %}
+  {% if found.read_only %}
+  <p><strong>This share is read-only.</strong> The library can be browsed and searched. Packs cannot be
+    renamed, moved or cleaned up, because the tool cannot change files on a read-only share.</p>
+  {% endif %}
+{% endif %}
+{% if returning %}
+  <p>This folder was a library before. The packs come back with their tags, marks and pictures.</p>
+{% endif %}
+{% if found.outside and not found.unsorted %}
+  <details class="library-found-outside">
+    <summary>{{ at_least }}{{ counted(found.outside, 'file') }} {{ 'is' if found.outside == 1 else 'are' }} outside any pack and will not be part of the library</summary>
+    <ul>
+      {% for path in found.outside_shown %}<li><code>{{ path }}</code></li>
+      {% endfor %}
+      {% if found.outside > found.outside_shown | length %}<li class="meta">and {{ n(found.outside - found.outside_shown | length) }} more</li>{% endif %}
+    </ul>
+  </details>
+{% endif %}
+{% if found.unreadable %}
+  <details class="library-found-outside">
+    <summary>{{ counted(found.unreadable | length, 'folder or file', 'folders and files') }} cannot be read and will not be part of the library</summary>
+    <ul>
+      {% for path in found.unreadable[:200] %}<li><code>{{ path }}</code></li>
+      {% endfor %}
+    </ul>
+  </details>
+{% endif %}
+</div>
+
+{% if asks %}
+<h3>What will happen{% if not in_wizard %} {% call macros.help('library-add-will', 'About what will happen', mark='i') %}These are the choices under New libraries in Settings.{% endcall %}{% endif %}</h3>
+<ul class="library-add-will">
+  <li><strong>Clean-up:</strong>
+    {% if not chosen.cleanup %}off, nothing is changed. The tool lists what could be cleaned up.
+    {% elif found.read_only %}skipped, because this share is read-only. The tool lists what could be cleaned up.
+    {% else %}{{ chosen.cleanup_said }}.{% endif %}</li>
+  <li><strong>Naming rules:</strong>
+    {% if not chosen.rename_packs %}no pack is renamed. Packs can be renamed later, on the Libraries page.
+    {% elif found.read_only %}skipped, because this share is read-only.
+    {% else %}packs are renamed by {{ chosen.rules | length }} of the {{ rules_in_all }} rules. The files inside the packs are not renamed.{% endif %}</li>
+  <li><strong>Thumbnails:</strong>
+    {% if chosen.draw_thumbnails %}drawn in the background once the library is ready.
+    {% else %}not drawn until you start the thumbnails on the Libraries page.{% endif %}</li>
+  {% if monitoring %}
+  <li><strong>Monitoring:</strong>
+    {% if monitoring == 'elsewhere' %}not possible, because this folder is on another machine.
+    {% elif chosen.monitored %}on. Changes made outside this tool are noticed.
+    {% else %}off.{% endif %}</li>
+  {% endif %}
+</ul>
+{% endif %}
