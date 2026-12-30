@@ -402,10 +402,11 @@ def test_every_page_of_the_manual_ends_with_a_link_to_the_next():
 
 #: The buttons of Unraid's own pages.
 _UNRAIDS = {
-    "Add Container",
     "Add another Path, Port, Variable, Label or Device",
     "Check for Updates",
+    "Apps",
     "Console",
+    "Install",
     "apply update",
 }
 #: Names a template puts together from a value: these packs' number stands

@@ -23,15 +23,10 @@ The tool sees only the folders you give it. Choose them first:
 
 ## On Unraid
 
-1. Open Unraid's terminal and fetch the template:
-
-   ```bash
-   wget -O /boot/config/plugins/dockerMan/templates-user/my-omnichest-3d.xml \
-     https://raw.githubusercontent.com/war4peace/unraid-templates/main/templates/omnichest-3d.xml
-   ```
-
-2. On the **Docker** page, press **Add Container**. Under **Template**, choose
-   *omnichest-3d*.
+1. Open Unraid's **Apps** page. If the page offers to install Community
+   Applications, install Community Applications first.
+2. Search for *omnichest-3d*, and press **Install** on the tool's tile. Unraid opens
+   the template, which lists the settings of the container.
 3. Fill in the folders. **Library** and **Download folder** are empty, and
    **Unpacking** and **App data** start in `appdata`. If `appdata` is on a small
    disk, choose another folder for **Unpacking**.
