@@ -27,19 +27,19 @@ RUN python -m venv /opt/omnichest3d \
  && python -m venv /opt/build \
  && /opt/build/bin/pip install --no-cache-dir --require-hashes -r requirements-build.lock
 COPY . .
-# The FBX reader, then the tool, with it and the helpers as package data. A
+# The readers in C, then the tool, with them and the helpers as package data. A
 # server without a helper cannot offer it, so a build fails here when one it
 # should hold is missing: each of HELPERS, by its folder in
 # omnichest3d/webui/helper. All three, unless the build names fewer, or none
 # (--build-arg HELPERS=).
 ARG HELPERS="windows linux darwin"
-RUN scripts/build-ufbx.sh \
+RUN scripts/build-readers.sh \
  && /opt/build/bin/pip wheel --no-cache-dir --no-deps --no-build-isolation --wheel-dir /wheel . \
  && /opt/omnichest3d/bin/pip install --no-cache-dir --no-deps /wheel/*.whl \
  && /opt/omnichest3d/bin/python - <<'CHECK'
 import os
 
-from omnichest3d.config import UFBX_LIBRARY
+from omnichest3d.config import THREEMF_LIBRARY, UFBX_LIBRARY
 from omnichest3d.webui import helper_dist
 
 helpers = os.environ["HELPERS"].split()
@@ -52,8 +52,7 @@ missing += [
     for p in helpers
     if not (helper_dist.HELPER_DIR / p / helper_dist.NOTICES_NAME).is_file()
 ]
-if not UFBX_LIBRARY.is_file():
-    missing.append(str(UFBX_LIBRARY))
+missing += [str(library) for library in (UFBX_LIBRARY, THREEMF_LIBRARY) if not library.is_file()]
 if missing:
     raise SystemExit("the image lacks: " + ", ".join(missing)
         + ". Build it with scripts/build-image.sh, or name the helpers it holds with --build-arg HELPERS=.")

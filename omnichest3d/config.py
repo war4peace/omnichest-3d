@@ -590,6 +590,15 @@ RENDER_SIZE_WEIGHTS = {
     # measured, a 1 MB file would weigh 27: nearly all of its peak is what
     # any draw takes.
     "factory": 3.5,
+    # STEP and IGES (rendering/cad_mesh.py), and RENDER_FIXED_BYTES below.
+    # Their memory follows the triangles and hardly the size, so this is
+    # what most files take: of 339 real ones, each drawn in a process of its
+    # own, 335 took at most 0.3 GB and 10 times their size above the 0.6 GB
+    # of any draw, three took up to 0.3 GB more, and one needed the lower
+    # precision. The reader is stopped at the memory one render may use, so
+    # a file this says too little of is read at the lower precision or
+    # refused, and never takes the machine's memory.
+    **dict.fromkeys(("step", "stp", "igs", "iges"), 1.7),
 }
 
 
@@ -599,6 +608,7 @@ RENDER_SIZE_WEIGHTS = {
 #: small file's 70x, which refused the large ones at twice their cost.
 RENDER_FIXED_BYTES = {
     "fbx": 1_000_000_000,
+    **dict.fromkeys(("step", "stp", "igs", "iges"), 300_000_000),
 }
 
 
@@ -606,14 +616,16 @@ RENDER_FIXED_BYTES = {
 #: size and RENDER_FIXED_BYTES' 1 GB.
 ASSIMP_FBX_WEIGHT = 7.0
 
-#: The FBX reader: ufbx and the tool's wrapper over it, compiled by
-#: scripts/build-ufbx.sh. A build artifact, not in git.
+#: The two readers in C, compiled by scripts/build-readers.sh: ufbx with the
+#: tool's wrapper over it, for FBX, and the text of a .3mf's mesh
+#: (rendering/threemf_text.py). Build artifacts, not in git.
 UFBX_LIBRARY = Path(__file__).resolve().parent / "rendering" / "ufbx" / "libomnichest_ufbx.so"
+THREEMF_LIBRARY = Path(__file__).resolve().parent / "rendering" / "native" / "libomnichest_threemf.so"
 
 
 @functools.cache
 def ufbx_built() -> bool:
-    """Whether scripts/build-ufbx.sh has built the FBX reader, asked once
+    """Whether scripts/build-readers.sh has built the FBX reader, asked once
     a process: a build reaches a running server with its restart."""
     return UFBX_LIBRARY.is_file()
 
@@ -685,6 +697,12 @@ VIEWER_SIZE_WEIGHTS = {
     "chitubox": 1.4,
     # 5.94, the worst of every real file, in one of 81 KB.
     "factory": 6.0,
+    # STEP and IGES hold curves, which small files cut into any number of
+    # triangles: 2.3 MB came to 136 MB of mesh, 59 times its size, where
+    # files over 10 MB came to 6.5 times at most, but for one at 20. A
+    # weight of 59 would refuse a 20 MB file for 10 MB of mesh, so this is
+    # the large files', and the mesh route refuses by the size it has made.
+    **dict.fromkeys(("step", "stp", "igs", "iges"), 7.0),
 }
 
 

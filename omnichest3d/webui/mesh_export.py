@@ -41,6 +41,7 @@ from stl import mesh as stl_mesh
 
 from omnichest3d import orientation as orientation_module
 from omnichest3d.rendering.assimp_thumbnail import ASSIMP_EXTS, load_assimp_vectors
+from omnichest3d.rendering.cad_mesh import CAD_EXTS, Limits, load_cad_exact, load_cad_vectors, read_cad
 from omnichest3d.rendering.container_meshes import CONTAINER_EXTS, load_container_vectors
 from omnichest3d.rendering.fbx_mesh import load_fbx_vectors
 from omnichest3d.rendering.integrity import Verdict
@@ -91,7 +92,15 @@ _LOADERS: dict[str, Callable[[Path], np.ndarray]] = {
     **dict.fromkeys(sorted(ASSIMP_EXTS), load_assimp_vectors),
     # The six that are unpacked from a container.
     **dict.fromkeys(sorted(CONTAINER_EXTS), load_container_vectors),
+    # STEP and IGES. Both tasks below read them with limits of their own.
+    **dict.fromkeys(sorted(CAD_EXTS), load_cad_vectors),
 }
+
+#: What a mesh's header says, and what the header of one read at the lower
+#: precision says after it, for want of memory or time (rendering/cad_mesh.py).
+#: viewer-worker.js looks for the second, and the view then says so.
+_HEADER = b"OmniChest 3D mesh export"
+_LOWER_PRECISION = b", lower precision"
 
 
 class MeshConversionKilled(RuntimeError):
@@ -200,26 +209,41 @@ def is_binary_stl(path: Path, size: int) -> bool:
 
 
 def vectors_to_binary_stl(
-    vectors: np.ndarray, marks: np.ndarray | None = None, layers: np.ndarray | None = None
-) -> bytes:
+    vectors: np.ndarray,
+    marks: np.ndarray | None = None,
+    layers: np.ndarray | None = None,
+    *,
+    paints: np.ndarray | None = None,
+    coarse: bool = False,
+) -> bytearray:
     """Binary STL with zero normals - the browser computes its own, as
     many exporters' zero normals oblige it to anyway. Non-finite
     triangles are dropped first, as mesh_render drops them, so the 3D
     view and the thumbnail draw the same triangles. `marks`, one for each
     triangle, go into the two attribute bytes of its record: the filament
     and plate threemf_view found, which only the 3D view is sent. So are
-    the `layers`, as the first number of the normal nobody reads."""
+    the `layers`, as the first number of the normal nobody reads. `paints`
+    takes the two numbers after it: a CAD file's own color for the triangle,
+    0xRRGGBB and 1 more, 0 for none, and how opaque it is. A 3MF's colors
+    are the page's to give, since a pack's list shows them too. `coarse` is
+    said in the header."""
     vectors = np.asarray(vectors, dtype=np.float32)
-    sound = np.isfinite(vectors).all(axis=(1, 2)) if marks is not None or layers is not None else None
-    finite, _dropped = _drop_non_finite(vectors)
-    records = np.zeros(len(finite), dtype=stl_mesh.Mesh.dtype)
+    finite, dropped = _drop_non_finite(vectors)
+    sound = np.isfinite(vectors).all(axis=(1, 2)) if dropped else slice(None)
+    # The records are written where they are sent from: a mesh can be 0.9 GB.
+    head = _HEADER_BYTES + _COUNT_BYTES
+    data = bytearray(head + len(finite) * _RECORD_BYTES)
+    header = (_HEADER + (_LOWER_PRECISION if coarse else b"")).ljust(_HEADER_BYTES, b" ")
+    data[:head] = header + struct.pack("<I", len(finite))
+    records = np.frombuffer(data, dtype=stl_mesh.Mesh.dtype, offset=head)
     records["vectors"] = finite
     if marks is not None:
         records["attr"][:, 0] = marks[sound]
     if layers is not None:
         records["normals"][:, 0] = layers[sound]
-    header = b"OmniChest 3D mesh export".ljust(_HEADER_BYTES, b" ")
-    return header + struct.pack("<I", len(records)) + records.tobytes()
+    if paints is not None:
+        records["normals"][:, 1:] = paints[sound]
+    return data
 
 
 def can_convert(ext: str) -> bool:
@@ -230,14 +254,26 @@ def _triangle_count(stl_bytes: int) -> int:
     return (stl_bytes - _HEADER_BYTES - _COUNT_BYTES) // _RECORD_BYTES
 
 
-def _convert_task(path_str: str, ext: str, destination_str: str) -> int:
+def _cad_as_stl(path: Path, limits: Limits | None) -> bytes:
+    """A CAD file with the colors read of it, and at the lower precision where
+    the memory or the time does not last for the full one."""
+    mesh = read_cad(path, limits)
+    if not mesh.colours:
+        return vectors_to_binary_stl(mesh.vectors, coarse=mesh.coarse)
+    told = np.array([(0.0, 0.0), *((colour.rgb + 1, colour.opacity) for colour in mesh.colours)], dtype=np.float32)
+    return vectors_to_binary_stl(mesh.vectors, mesh.marks, paints=told[mesh.marks], coarse=mesh.coarse)
+
+
+def _convert_task(path_str: str, ext: str, destination_str: str, limits: Limits | None = None) -> int:
     """Runs in the worker process: load the file, write it out as binary
     STL to `destination`, and return only the triangle count. The mesh
     itself never leaves the worker - the parent renames the file the
     cache asked for and serves it from disk. A 3MF is read for its colors
-    too (threemf_view)."""
+    too (threemf_view), and so is a CAD file, within `limits`."""
     if ext.lower() == "3mf":
         data = vectors_to_binary_stl(*load_3mf_view(Path(path_str)))
+    elif ext.lower() in CAD_EXTS:
+        data = _cad_as_stl(Path(path_str), limits)
     else:
         data = vectors_to_binary_stl(_LOADERS[ext.lower()](Path(path_str)))
     Path(destination_str).write_bytes(data)
@@ -257,7 +293,7 @@ def _judge_task(path_str: str, ext: str) -> Verdict | None:
     return read_model(path_str, ext).verdict
 
 
-def _upright_task(path_str: str, ext: str, code: str, destination_str: str) -> int:
+def _upright_task(path_str: str, ext: str, code: str, destination_str: str, limits: Limits | None = None) -> int:
     """Runs in the worker process, like `_convert_task`, but bakes a
     non-identity orientation into the exported mesh: load the file, turn
     every vertex by `code`, and write the result out as binary STL. This
@@ -265,9 +301,13 @@ def _upright_task(path_str: str, ext: str, code: str, destination_str: str) -> i
     preview applies it at draw time; the download is the one copy carried
     away, so it has to carry the turn in the file itself. A 3MF's helper
     shapes are left out of it, as they are of the view: in an STL a
-    cut-out would be a solid part."""
-    load = load_3mf_printed if ext.lower() == "3mf" else _LOADERS[ext.lower()]
-    vectors = orientation_module.apply(load(Path(path_str)), code)
+    cut-out would be a solid part. A CAD file is read at the full precision
+    or not at all: people print this copy."""
+    if ext.lower() in CAD_EXTS:
+        read = load_cad_exact(Path(path_str), limits)
+    else:
+        read = (load_3mf_printed if ext.lower() == "3mf" else _LOADERS[ext.lower()])(Path(path_str))
+    vectors = orientation_module.apply(read, code)
     data = vectors_to_binary_stl(vectors)
     Path(destination_str).write_bytes(data)
     return _triangle_count(len(data))
@@ -366,12 +406,21 @@ class MeshConverter:
                     "too large to hold"
                 ) from e
 
-    def convert(self, path: Path, ext: str, destination: Path, *, timeout: float | None = None) -> int:
+    def convert(
+        self,
+        path: Path,
+        ext: str,
+        destination: Path,
+        *,
+        timeout: float | None = None,
+        limits: Limits | None = None,
+    ) -> int:
         """Convert `path` into binary STL at `destination`, returning the
         triangle count written. Raises the loader's own error for a bad
         file, MeshConversionKilled if the worker died or ran past
-        `timeout`, or ConverterBusy if no slot came free in time."""
-        return self._run(_convert_task, str(path), ext.lower(), str(destination), timeout=timeout)
+        `timeout`, or ConverterBusy if no slot came free in time. `limits`
+        are a CAD file's (rendering/cad_mesh.py)."""
+        return self._run(_convert_task, str(path), ext.lower(), str(destination), limits, timeout=timeout)
 
     def judge(self, path: Path, ext: str, *, timeout: float | None = None) -> Verdict | None:
         """The verdict on `path`, read in the worker as the check job reads
@@ -380,12 +429,19 @@ class MeshConverter:
         return self._run(_judge_task, str(path), ext.lower(), timeout=timeout)
 
     def convert_upright(
-        self, path: Path, ext: str, code: str, destination: Path, *, timeout: float | None = None
+        self,
+        path: Path,
+        ext: str,
+        code: str,
+        destination: Path,
+        *,
+        timeout: float | None = None,
+        limits: Limits | None = None,
     ) -> int:
         """Like `convert`, but bakes orientation `code` into the exported
         binary STL at `destination`. `code` must be a non-identity valid
         orientation - the caller checks that before spending the worker."""
-        return self._run(_upright_task, str(path), ext.lower(), code, str(destination), timeout=timeout)
+        return self._run(_upright_task, str(path), ext.lower(), code, str(destination), limits, timeout=timeout)
 
     def shutdown(self) -> None:
         self._reset()

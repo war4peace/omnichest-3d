@@ -54,6 +54,12 @@ dependencies = [
     # Python, 114 kB, no system package and no transitives - and the
     # only reader for that container.
     "olefile==0.47",
+    # STEP and IGES (rendering/cad_mesh.py): a small program over the CAD
+    # kernel OpenCASCADE, with nothing to install beside it. A release
+    # candidate, pinned: 0.1 reads the file in the server's own process, with
+    # no limit of time or memory. The kernel is under the LGPL and is a program
+    # of its own here (docs/third-party.md).
+    "cascadio==0.2.0rc1",
     # Thumbnail rendering (architecture.md, "STL reading & thumbnails").
     # Needs a headless GL context at runtime: install the system package
     # libosmesa6 - two apt packages, and no X server required. No lock
@@ -110,9 +116,10 @@ omnichest3d = [
     # installs it compiles anything. Not in the repository, so this glob
     # matches nothing in a plain source tree.
     "webui/helper/**/*",
-    # The FBX reader's source, vendored ufbx, and the library
-    # scripts/build-ufbx.sh builds beside it.
+    # The two readers in C, vendored ufbx and the .3mf's, each with the
+    # library scripts/build-readers.sh builds beside it.
     "rendering/ufbx/*",
+    "rendering/native/*",
 ]
 
 

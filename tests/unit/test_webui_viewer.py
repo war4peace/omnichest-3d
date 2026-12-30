@@ -16,8 +16,10 @@ from omnichest3d import library_db, library_folders
 from omnichest3d.config import Config
 from omnichest3d.execution.pack_scan import scan_pack
 from omnichest3d.execution.run_state import UnitRecord
-from omnichest3d.webui import mesh_export
+from omnichest3d.rendering import cad_mesh
+from omnichest3d.webui import mesh_cache, mesh_export
 from omnichest3d.webui.app import create_app
+from tests.unit.cad_files import Box, step_file
 
 
 def _config(tmp_path, **overrides) -> Config:
@@ -99,6 +101,10 @@ def _seed_3mf(config, tmp_path, cube_3mf, *, name="cool pack", model="model.3mf"
     library_db.record_thumbnail(conn, model_id, b"\x89PNG\r\n\x1a\nfake")
     conn.close()
     return pack_id, model_id
+
+
+def _seed_step(config, tmp_path, *boxes):
+    return _seed_3mf(config, tmp_path, lambda path: path.write_bytes(step_file(*boxes)), model="part.step")
 
 
 # --- the view page ---
@@ -1199,3 +1205,72 @@ def test_a_file_the_judge_cannot_read_is_converted_as_before(config, tmp_path, c
 
     assert client.get(f"/packs/{pack_id}/models/{model_id}/mesh.stl").status_code == 200
     assert _check(config, model_id) is None
+
+
+# --- STEP and IGES ---
+
+
+def test_a_step_file_is_sent_as_a_mesh_in_its_colors(config, tmp_path):
+    boxes = [Box((1, 2, 10), colour=(1, 0, 0)), Box((3, 3, 1), at=(20, 0, 0), colour=(0, 0, 1))]
+    pack_id, model_id = _seed_step(config, tmp_path, *boxes)
+    client = _client(config)
+    _login(client)
+
+    assert "data-viewer-marks" in _row(client.get(f"/packs/{pack_id}").text, model_id)
+    r = client.get(f"/packs/{pack_id}/models/{model_id}/mesh.stl")
+
+    assert r.status_code == 200
+    assert len(r.content) == 84 + 50 * 24
+
+
+@pytest.mark.parametrize(
+    ("failure", "said"),
+    [
+        (
+            cad_mesh.NotEnoughMemory("why"),
+            "Converting this model needs more memory on the server than a conversion may use now. "
+            "Try again when more memory is free.",
+        ),
+        (
+            cad_mesh.OverTheMost("why"),
+            "Converting this model needs more than 4 GB of memory on the server, the most that a STEP or IGES "
+            "file may use.",
+        ),
+    ],
+)
+def test_a_step_file_that_needs_too_much_memory_is_a_413(config, tmp_path, monkeypatch, failure, said):
+    pack_id, model_id = _seed_step(config, tmp_path, Box((1, 2, 10)))
+    client = _client(config)
+    _login(client)
+
+    def fails(*args, limits, timeout, **kwargs):
+        assert limits.all_cores and limits.seconds < timeout  # the reader answers before it is stopped
+        raise failure
+
+    monkeypatch.setattr(mesh_export.MeshConverter, "convert", fails)
+    r = client.get(f"/packs/{pack_id}/models/{model_id}/mesh.stl")
+
+    assert (r.status_code, r.json()["detail"]) == (413, said)
+
+
+def test_an_upright_copy_of_a_step_file_is_never_less_precise(config, tmp_path, monkeypatch):
+    pack_id, model_id = _seed_step(config, tmp_path, Box((1, 2, 10)))
+    conn = library_db.connect(config.config_path)
+    library_db.set_model_orientation(conn, model_id, _TURN_X)
+    conn.close()
+    client = _client(config)
+    _login(client)
+    url = f"/packs/{pack_id}/download/{model_id}?upright=1"
+
+    turned = client.get(url)
+    assert turned.status_code == 200 and len(turned.content) == 84 + 50 * 12
+    [kept] = mesh_cache.cache_dir(config.config_path).glob("*.stl")
+    kept.unlink()
+
+    def fails(*args, **kwargs):
+        raise cad_mesh.NotEnoughMemory("why")
+
+    monkeypatch.setattr(mesh_export.MeshConverter, "convert_upright", fails)
+    r = client.get(url)
+    assert r.status_code == 413
+    assert "Making this copy at the full precision needs more memory on the server" in r.text

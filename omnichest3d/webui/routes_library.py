@@ -19,7 +19,7 @@ from omnichest3d.config import RENDER_PEAK_RSS_RATIO, Config, mesh_size_weight, 
 from omnichest3d.constants import BROWSER_PLAYABLE_VIDEO_EXTS
 from omnichest3d.execution import gone_packs, pack_file_deletion, thumbnailing
 from omnichest3d.paths import ensure_within
-from omnichest3d.rendering import encode, integrity
+from omnichest3d.rendering import cad_mesh, encode, integrity
 from omnichest3d.rendering.result import format_gb
 from omnichest3d.report.render import format_size
 from omnichest3d.webui import (
@@ -1556,6 +1556,40 @@ def _refuse_over_the_render_limit(config: Config, model, stat_result: os.stat_re
         )
 
 
+#: How long before its conversion's time limit a CAD file's reading ends, so
+#: that what comes back is the reader's answer and not a stopped worker.
+_CAD_MARGIN_SECONDS = 20.0
+
+
+def _cad_limits(config: Config, model, timeout: float) -> cad_mesh.Limits | None:
+    """What reading a STEP or IGES file may take for either mesh route, or
+    None for another format: the memory of one render, and every core, since
+    somebody is waiting."""
+    if model["ext"] not in cad_mesh.CAD_EXTS:
+        return None
+    memory = int(config.model_limit() * RENDER_PEAK_RSS_RATIO)
+    return cad_mesh.limits_within(memory, timeout - _CAD_MARGIN_SECONDS, all_cores=True)
+
+
+def _cad_needs_memory(e: cad_mesh.NotEnoughMemory, *, copy: bool = False) -> HTTPException:
+    """The 413 for a CAD file whose reading ran out of the memory it may
+    take: `copy` is the upright one, made at the full precision alone."""
+    what = "Making this copy at the full precision" if copy else "Converting this model"
+    if isinstance(e, cad_mesh.OverTheMost):
+        most = f"{cad_mesh.MOST_MEMORY_BYTES / 1e9:g} GB"
+        return HTTPException(
+            status_code=413,
+            detail=f"{what} needs more than {most} of memory on the server, the most that a STEP or IGES file may use.",
+        )
+    return HTTPException(
+        status_code=413,
+        detail=(
+            f"{what} needs more memory on the server than a conversion may use now. "
+            "Try again when more memory is free."
+        ),
+    )
+
+
 def _download_upright(request, config, pack, model, abs_path: Path, code: str) -> FileResponse:
     """Stream `model` with orientation `code` baked into a binary-STL copy.
 
@@ -1585,8 +1619,10 @@ def _download_upright(request, config, pack, model, abs_path: Path, code: str) -
     converter = request.app.state.mesh_converter
     timeout = mesh_export.conversion_timeout_seconds(int(stat_result.st_size * mesh_size_weight(model["ext"])))
 
+    limits = _cad_limits(config, model, timeout)
+
     def _build(destination: Path) -> int:
-        return converter.convert_upright(resolved, model["ext"], code, destination, timeout=timeout)
+        return converter.convert_upright(resolved, model["ext"], code, destination, timeout=timeout, limits=limits)
 
     try:
         cached = mesh_cache.get_or_build(
@@ -1602,6 +1638,8 @@ def _download_upright(request, config, pack, model, abs_path: Path, code: str) -
         raise _converter_busy(e) from None
     except mesh_export.MeshConversionKilled as e:
         raise HTTPException(status_code=503, detail=str(e)) from None
+    except cad_mesh.NotEnoughMemory as e:
+        raise _cad_needs_memory(e, copy=True) from None
     except Exception as e:  # noqa: BLE001 - any loader failure is a 422 naming the reason
         raise _unreadable(model["ext"], e, resolved, root / model["relative_path"]) from None
 
@@ -2076,8 +2114,10 @@ def get_model_mesh(
     # (config.render_cost_bytes) and refuses before the worker is asked.
     _refuse_over_the_render_limit(config, model, stat_result)
 
+    limits = _cad_limits(config, model, timeout)
+
     def _build(destination: Path) -> int:
-        return converter.convert(abs_path, model["ext"], destination, timeout=timeout)
+        return converter.convert(abs_path, model["ext"], destination, timeout=timeout, limits=limits)
 
     try:
         cached = mesh_cache.get_or_build(
@@ -2087,6 +2127,8 @@ def get_model_mesh(
         raise _converter_busy(e) from None
     except mesh_export.MeshConversionKilled as e:
         raise HTTPException(status_code=503, detail=str(e)) from None
+    except cad_mesh.NotEnoughMemory as e:
+        raise _cad_needs_memory(e) from None
     except Exception as e:  # noqa: BLE001 - any loader failure is a 422 naming the reason
         raise _unreadable(model["ext"], e, abs_path, root / model["relative_path"]) from None
 

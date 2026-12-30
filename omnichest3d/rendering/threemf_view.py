@@ -32,6 +32,7 @@ has no marks and is drawn in gray, never refused.
 
 from __future__ import annotations
 
+import os
 import zipfile
 from pathlib import Path
 
@@ -68,7 +69,8 @@ def load_3mf_printed(threemf_path: Path) -> np.ndarray:
 
 def _load(threemf_path: Path, *, split: bool) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     with zipfile.ZipFile(threemf_path) as archive:
-        found, problems = threemf_mesh.placements(archive)
+        # Every core: somebody waits for this mesh, and only one is made at a time.
+        found, problems = threemf_mesh.placements(archive, cores=os.process_cpu_count() or 1)
         project = project_colours.project_parts(archive)
     pieces: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     drawn = [_drawn(placement, project, pieces, helpers=False, split=split) for placement in found]
@@ -96,12 +98,16 @@ def _layers(
         before = earlier.setdefault(thing, [])
         # A part at a time, whole: a mask for each would read a mesh of many
         # parts as often as it has parts.
-        order = np.argsort(parts, kind="stable")
-        for mine in np.split(order, np.flatnonzero(np.diff(parts[order])) + 1) if len(order) else ():
+        for mine in _each_part(parts):
             corners = vectors[mine]
-            low, high = corners.min(axis=(0, 1)), corners.max(axis=(0, 1))
-            used = np.flatnonzero(np.bincount(marks[mine] & _MOST))
-            filament = int(used[0]) if len(used) == 1 else -1  # painted in several
+            # An axis at a time: numpy is many times as fast at it as at all
+            # three at once.
+            low = np.array([corners[:, :, axis].min() for axis in range(3)])
+            high = np.array([corners[:, :, axis].max() for axis in range(3)])
+            filaments_here = marks[mine] & _MOST
+            filament = int(filaments_here[0])
+            if filaments_here.min() != filaments_here.max():
+                filament = -1  # painted in several
             layer = 0
             if before:
                 lows, highs, filaments, theirs = (np.array(every) for every in zip(*before, strict=True))
@@ -111,6 +117,17 @@ def _layers(
             before.append((low, high, filament, layer))
             own[mine] = layer
     return np.concatenate(layers)
+
+
+def _each_part(parts: np.ndarray) -> list[slice] | list[np.ndarray]:
+    """What picks each part's triangles, by the parts' numbers. A Bambu
+    project's mesh is one part, and so is a file's that is no project."""
+    if not len(parts):
+        return []
+    if parts.min() == parts.max():
+        return [slice(None)]
+    order = np.argsort(parts, kind="stable")
+    return np.split(order, np.flatnonzero(np.diff(parts[order])) + 1)
 
 
 def _drawn(
@@ -124,7 +141,7 @@ def _drawn(
     """One placed mesh, its marks and the part each triangle is of, its
     painted triangles in pieces, or as they are and in their part's filament
     when `split` is off."""
-    vectors = threemf_mesh.placed(placement).astype(np.float32)
+    vectors = threemf_mesh.placed(placement, np.float32)
     if project is None or not len(vectors):
         return vectors, np.zeros(len(vectors), dtype=np.uint16), np.zeros(len(vectors), dtype=np.int32)
     item = _id(placement.item_id)

@@ -4,10 +4,12 @@ is read back from WebGL."""
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 from tests.browser.conftest import login
 from omnichest3d import library_db
+from omnichest3d.webui import mesh_export
 
 
 def _drawn_colours(page, selector) -> dict[str, int]:
@@ -521,4 +523,59 @@ def test_every_translucent_filament_is_drawn_and_not_hidden_by_another(browser, 
     both, faint, solid = seen
     assert both[0] > faint[0] + 20, seen  # more red with more of the red part
     assert both[3] < 255 and faint[3] < both[3] and solid[3] == 255, seen
+    page.close()
+
+
+@pytest.mark.parametrize("where", ["row", "page"])
+def test_a_step_file_is_drawn_in_its_own_colors(browser, cad_live_server, where):
+    """They come with the mesh, so the Colors box appears with the model. A
+    color can be tried, and there is no template to save it in."""
+    base, pack_id, model_id = cad_live_server
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    problems = []
+    page.on("pageerror", lambda error: problems.append(str(error)))
+    login(page, base)
+    root = _open_view(page, base, pack_id, model_id, where)
+
+    box = page.locator(f"{root} .viewer-colours select").first
+    assert box.is_visible() and box.locator("option").all_inner_texts() == ["As designed", "Gray"]
+    squares = page.locator(f"{root} .viewer-swatches .colour-swatch")
+    assert squares.count() == 2
+    drawn = _drawn_colours(page, root)
+    assert drawn["red"] > 3 and drawn["blue"] > 3, drawn
+    assert "precision" not in page.inner_text(f"{root} .viewer-stats")
+
+    picker = _picker(page, root)
+    assert picker.get_by_role("button", name="Save as template").is_hidden()
+    assert picker.get_by_label("Template name:").is_hidden()
+    before = picker.get_by_label("Hex code:").input_value()
+    picker.get_by_label("Hex code:").fill("00b040")
+    drawn = _drawn_colours(page, root)
+    assert drawn["green"] > 3 and 0 in (drawn["red"], drawn["blue"]), drawn
+    assert box.locator("option:checked").inner_text() == "Your colors"
+    picker.get_by_role("button", name="Back to the file").click()
+    assert picker.get_by_label("Hex code:").input_value() == before
+
+    box.select_option(label="Gray")
+    drawn = _drawn_colours(page, root)
+    assert drawn["gray"] > 10 and drawn["red"] == drawn["blue"] == 0, drawn
+    page.close()
+    assert problems == []
+
+
+def test_a_mesh_read_less_finely_says_so(browser, cad_live_server, monkeypatch):
+    def coarse(self, path, ext, destination, **_how):
+        solid = np.array([[(0, 0, 0), (1, 0, 0), (0, 1, 0)], [(0, 0, 0), (0, 1, 0), (0, 0, 1)]])
+        destination.write_bytes(mesh_export.vectors_to_binary_stl(solid, coarse=True))
+        return 2
+
+    monkeypatch.setattr(mesh_export.MeshConverter, "convert", coarse)
+    base, pack_id, model_id = cad_live_server
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    login(page, base)
+    root = _open_view(page, base, pack_id, model_id, "page")
+    assert page.inner_text(f"{root} .viewer-stats") == (
+        "2 triangles. Shown at a lower precision: the full precision needs too much memory or time."
+    )
+    assert not page.locator(f"{root} .viewer-colours").is_visible()
     page.close()

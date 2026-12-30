@@ -25,7 +25,7 @@ manual](manual/README.md) says how to use the tool, and
 | OSMesa | Drawing thumbnails without a graphics card or a screen. Without OSMesa no thumbnail is drawn, and the tests fail |
 | The Open Asset Import Library (assimp) | Reading `.blend`, `.x`, `.3ds`, `.lwo`, `.cob`, `.dae`, `.ply`, `.glb`, `.smd`, `.pmx`, `.vrm` and `.x3d`. Without assimp these formats have no thumbnail, and everything else works |
 | 7-Zip, `unrar` and `unzip` | Unpacking archives |
-| `gcc` | Building the reader of `.fbx` files |
+| `gcc` | Building two readers in C, for `.fbx` and `.3mf` files. Without the readers, old `.fbx` files have no thumbnail, and large `.3mf` files open slowly |
 | `zip` and `rar` | The tests, which build archives with them |
 | Go 1.27 or newer | The helper, and `scripts/check.sh` |
 
@@ -70,7 +70,7 @@ cd omnichest-3d
 python3.14 -m venv .venv
 .venv/bin/pip install -r requirements.lock
 .venv/bin/pip install --no-deps -e .
-scripts/build-ufbx.sh     # the .fbx reader; run it again when it changes
+scripts/build-readers.sh  # the .fbx and .3mf readers; run it again when they change
 
 export OMNICHEST_STL_DL_PATH=/path/to/downloads
 export OMNICHEST_STL_TMP_PATH=/path/to/unpacking

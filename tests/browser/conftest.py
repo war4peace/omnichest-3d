@@ -221,6 +221,24 @@ def coloured_live_server(tmp_path):
 
 
 @pytest.fixture
+def cad_live_server(tmp_path):
+    """A pack whose one model is a STEP file of two solids side by side, a
+    red one and a blue one, with a gray one behind them."""
+    from tests.unit.cad_files import Box, step_file
+
+    config = _config(tmp_path)
+    boxes = [
+        Box((10, 10, 10), colour=(0.8, 0.02, 0.02)),
+        Box((10, 10, 10), at=(10, 0, 0), colour=(0.02, 0.05, 0.8)),
+        Box((20, 10, 10), at=(0, 10, 0)),
+    ]
+    pack_id, model_id = _seed(config, tmp_path, "parts.step", step_file(*boxes))
+    base, stop = _serve(config)
+    yield base, pack_id, model_id
+    stop()
+
+
+@pytest.fixture
 def layered_live_server(tmp_path):
     """A pack whose one model is a Bambu Studio project of two parts in one
     place: a green tetrahedron, and a red one a third of its size let into

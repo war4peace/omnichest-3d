@@ -510,7 +510,7 @@ def test_a_render_costs_its_size_at_its_weight_and_its_format_s_fixed_memory(mon
     assert render_cost_bytes(".OBJ", 100_000_000) == 130_000_000
     assert render_cost_bytes("fbx", 330_000_000) == int(330_000_000 * 7.0 + 1e9 / 6.0)
     assert render_cost_bytes("FBX", 0) == int(1e9 / 6.0)
-    assert render_cost_bytes("step", 50_000_000) == 50_000_000  # not measured: its size
+    assert render_cost_bytes("scad", 50_000_000) == 50_000_000  # not measured: its size
 
 
 

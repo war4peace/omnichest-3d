@@ -90,6 +90,7 @@ from omnichest3d.execution import model_previews, shared_previews
 from omnichest3d.rendering import encode, project_colours
 from omnichest3d.rendering.assimp_thumbnail import ASSIMP_EXTS, render_assimp_thumbnail
 from omnichest3d.rendering.blend_thumbnail import render_blend_picture, render_blend_thumbnail
+from omnichest3d.rendering.cad_mesh import CAD_EXTS, limits_within, render_cad_thumbnail
 from omnichest3d.rendering.fbx_mesh import render_fbx_thumbnail
 from omnichest3d.rendering.container_meshes import CONTAINER_EXTS, render_container_thumbnail
 from omnichest3d.rendering.embedded_preview import render_embedded_preview
@@ -138,6 +139,9 @@ _RENDERERS = {
     # Six formats whose mesh is unpacked from a container
     # (rendering/container_meshes.py).
     **dict.fromkeys(sorted(CONTAINER_EXTS), render_container_thumbnail),
+    # STEP and IGES, whose surfaces are cut into triangles first
+    # (rendering/cad_mesh.py).
+    **dict.fromkeys(sorted(CAD_EXTS), render_cad_thumbnail),
 }
 
 #: The formats that draw, and so write a preview: a model of another,
@@ -386,6 +390,11 @@ def _render_small_and_save_preview(
         # model is a model whatever opens it (constants.OTHER_MODEL_EXTS),
         # and some formats cannot be read at all.
         return ThumbnailRender(reason=SkipReason.UNSUPPORTED_FORMAT, detail=f"no renderer for .{ext}")
+    if ext in CAD_EXTS:
+        # The one reader that is stopped at a limit of memory while it reads:
+        # nothing in the file's size says what it will take.
+        limits = limits_within(int(config.model_limit() * RENDER_PEAK_RSS_RATIO), _CAD_SECONDS)
+        renderer = functools.partial(renderer, limits=limits)
 
     # The size is the PARENT's answer when it sent one, the same way
     # keep_existing is: this runs in a spawn worker, which re-imports this
@@ -801,6 +810,9 @@ def _killed_worker(exitcode: int | None = None) -> ThumbnailRender:
 # 15 minutes.
 RENDER_TIME_FLOOR_SECONDS = 600.0
 RENDER_SECONDS_PER_MB = 5.0
+#: How long the CAD kernel may read one STEP or IGES file: the least time a
+#: render has, less what drawing the triangles takes.
+_CAD_SECONDS = RENDER_TIME_FLOOR_SECONDS - 60
 #: How often the parent looks at the clock while it waits for renders.
 _WATCH_SECONDS = 5.0
 #: How long a Pause, a Stop or a Restart waits for the models being drawn

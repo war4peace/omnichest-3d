@@ -23,7 +23,7 @@ model's memory is set aside by ufbx's estimate (config.render_size_ weight),
 and assimp needs 42 times its size: the band of models drawn side by side
 allows a 100 MB file's 5.2 GB, and nothing larger is handed to assimp in a
 worker that was given ufbx's share. Of those 1,583 files, assimp read none
-that ufbx could not. Without the library built (scripts/build-ufbx.sh),
+that ufbx could not. Without the library built (scripts/build-readers.sh),
 assimp reads every FBX, at its own estimate, and the log says so once.
 
 The library is ctypes over rendering/ufbx/omnichest_ufbx.c, which hands back
@@ -78,7 +78,7 @@ def _library() -> ctypes.CDLL | None:
     except OSError as e:
         log.warning(
             "FBX files are read by assimp alone, which cannot read FBX 6.1: the ufbx reader is not built "
-            "(%s). scripts/build-ufbx.sh builds it.",
+            "(%s). scripts/build-readers.sh builds it.",
             e,
         )
         return None

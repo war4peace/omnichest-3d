@@ -3,7 +3,7 @@
 // them in - what assimp's Triangulate and PreTransformVertices gave
 // rendering/assimp_thumbnail.py, so a model is drawn as it is stored.
 //
-// Built by scripts/build-ufbx.sh into libomnichest_ufbx.so beside it and loaded
+// Built by scripts/build-readers.sh into libomnichest_ufbx.so beside it and loaded
 // with ctypes by rendering/fbx_mesh.py.
 #include <stdio.h>
 #include <stdlib.h>

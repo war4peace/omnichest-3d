@@ -57,6 +57,7 @@ valid files.
 | Read by the tool | STL, OBJ, 3MF, and formats that pack a mesh into a container, such as AMF and CHITUBOX |
 | Read by ufbx | FBX, and by assimp if ufbx cannot |
 | Read by assimp | Blender, Collada, glTF, PLY, 3DS and others |
+| Read by OpenCASCADE, through `cascadio` | STEP and IGES |
 | A picture that the program saved in the file | Lychee, SketchUp, Cinema 4D, 3ds Max, ZBrush, SolidWorks, Fusion and others |
 
 **A reader was added only after it had read downloaded files of its format**, and their
@@ -71,6 +72,31 @@ format](../manual/model-formats.md).
   cannot read the model in the file.
 - **A container has a limit on what it may unpack to.** A small file can hold gigabytes
   of zeros.
+
+**The mesh of a 3MF is XML**, with one element for each point and each triangle, and a
+large file holds more than a gigabyte of such text.
+
+- **A small C library reads the points and the triangles** from the text, while the file
+  is unpacked. An XML parser made a Python object of each element, and needed 45 seconds
+  for 15 million triangles. The library needs less than 2 seconds, and holds only the
+  numbers.
+- **The XML parser reads the rest**: the objects, the parts and the places on the build
+  plate.
+- **The library refuses what it does not know**, such as a comment between two points or
+  text in UTF-16. The XML parser then reads that part of the file alone, and says what is
+  wrong with a damaged file. The library never has to guess.
+
+**A STEP or IGES file holds exact surfaces and no triangles.** A CAD kernel cuts the
+surfaces into triangles that lie at most 0.01 mm from the surface.
+
+- **The kernel runs in a program of its own**, with a limit of memory and of time. The
+  program may open no file and no connection. The size of a file says little about its
+  triangles: a file of 2 MB became 136 MB of mesh.
+- **A file that needs too much memory or time is read at 0.1 mm instead.** The 3D view
+  says so. An upright copy is never made at 0.1 mm, because people print that copy.
+- **A thumbnail is read with one processor core, and the 3D view with all cores.** All
+  cores need up to six times the memory for the same triangles. Several thumbnails are
+  drawn at once, and a user waits for the 3D view.
 
 ## The drawing pass
 
@@ -87,7 +113,9 @@ process and one picture.
 binary STL needs about six times its size. All drawings together may use 75% of the
 memory that is free at that moment, unless Settings says otherwise. A model waits until
 its drawing fits beside the drawings that run. A model that would not fit alone is not
-opened, and the page says how much memory the model needs.
+opened, and the page says how much memory the model needs. The size of a STEP or IGES
+file does not tell its memory, so the limit is given to the CAD kernel, which stops
+there.
 
 **Time is limited too**: ten minutes, and more for a large file. A model that takes
 longer is drawn once more with simpler shading.
@@ -188,16 +216,26 @@ server's readers are used so that the 3D view and the thumbnail show the same.
 - **A conversion runs in a process of its own**, one at a time. Four requests may wait,
   for a minute at most. More would take all the connections that the server has for its
   pages.
+- **The parts of a 3MF are read side by side**, with every processor core, because a user
+  waits for the 3D view. Thumbnails read one part after another, since several thumbnails
+  are drawn at once.
 - **A converted model is kept** in a folder with a fixed size, and the longest unused go
   first. The browser asks each time if its copy is still current.
 - **Two limits protect two computers**: the memory of the server, and the browser tab of
   the reader. The limit for the browser tab does not depend on the server, so this limit
   is a fixed size.
 - **A model that is too large is refused and not reduced.** Reduced models lost the
-  detail for which someone opens a 3D view.
+  detail for which someone opens a 3D view. A STEP or IGES file read at 0.1 mm keeps
+  every part, and only its curves are coarser.
+- **The camera's near and far limits are set for each frame**, from the model, the grid
+  and the camera's place. Fixed limits cut a model open when a user zooms in. A near
+  limit that is always tiny would make thin color layers flicker, since the graphics
+  card tells depths apart in a fixed number of steps.
 
 A slicer's project is drawn in its colors, as [A project's colors](project-colors.md)
-says.
+says. A STEP file is drawn in the colors of its parts. These colors travel in the mesh
+itself, in the numbers of each triangle that a binary STL leaves unused, and are not
+kept in the database.
 
 ## Which way is up
 
@@ -211,7 +249,7 @@ copy as an STL, under a name that says so.
 | Module | Holds |
 |---|---|
 | `rendering/stl_thumbnail.py`, `rendering/mesh_render.py` | Reading an STL, and drawing |
-| `rendering/obj_thumbnail.py`, `rendering/threemf_mesh.py`, `rendering/fbx_mesh.py`, `rendering/assimp_thumbnail.py`, `rendering/container_meshes.py` | Other meshes |
+| `rendering/obj_thumbnail.py`, `rendering/threemf_mesh.py`, `rendering/threemf_text.py`, `rendering/native/threemf_scan.c`, `rendering/fbx_mesh.py`, `rendering/assimp_thumbnail.py`, `rendering/container_meshes.py`, `rendering/cad_mesh.py` | Other meshes |
 | `rendering/embedded_preview.py`, `rendering/saved_pictures.py` | Pictures that a program saved |
 | `rendering/file_kind.py`, `content_kinds.py`, `execution/mislabeled.py`, `execution/wrong_extensions.py` | What a file is, and its right name |
 | `rendering/integrity.py`, `execution/model_checks.py` | Corrupted files |

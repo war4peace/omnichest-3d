@@ -10,8 +10,8 @@ archives you download into tidy libraries, and displays every model in your web 
 - **Imports downloads.** It unpacks ZIP, RAR and 7z archives, tidies their names
   and puts each pack in the category you choose. It recognizes downloads you
   already have.
-- **Shows many model formats.** It recognizes 78 kinds of model file and opens 22 of
-  them in a 3D viewer in the browser, among them STL, 3MF, OBJ, FBX, Blender and
+- **Shows many model formats.** It recognizes 78 kinds of model file and opens 26 of
+  them in a 3D viewer in the browser, among them STL, 3MF, OBJ, FBX, STEP, Blender and
   CHITUBOX. Slicer projects (e.g. `.3mf` files) are displayed using their embedded colors.
   See [Model formats](docs/manual/model-formats.md).
 - **Finds what you are looking for**, by name, category, tag, model filename, and more.

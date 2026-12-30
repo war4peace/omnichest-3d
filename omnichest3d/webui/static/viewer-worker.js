@@ -25,6 +25,12 @@ const RECORD_BYTES = 50;
 // color touches no triangle. Such a mesh holds each triangle's layer too, as the
 // first number of its normal: which of two parts in one place is printed there
 // (rendering/threemf_view.py). A run is of one layer.
+//
+// A mesh made of a STEP or IGES file is marked too, a filament for each color in the
+// file, and the two numbers after the layer are that color (rendering/cad_mesh.py):
+// 0xRRGGBB and 1 more, 0 for none, and how opaque it is. Its run then says `code` and
+// `opacity`. `coarse`: such a mesh's header says that the file was read at a lower
+// precision.
 function parseBinaryStl(buffer, marked) {
   const view = new DataView(buffer);
   if (buffer.byteLength < HEADER_BYTES + COUNT_BYTES) throw new Error('not a binary STL: too short');
@@ -79,7 +85,12 @@ function parseBinaryStl(buffer, marked) {
     triangles: kept,
     dropped,
     runs: place ? place.runs : null,
+    coarse: marked && headerSays(buffer, 'lower precision'),
   };
+}
+
+function headerSays(buffer, words) {
+  return String.fromCharCode(...new Uint8Array(buffer, 0, HEADER_BYTES)).includes(words);
 }
 
 // Where the triangles of each mark, a filament on a plate, and each layer
@@ -92,8 +103,16 @@ function layerAt(view, offset) {
   return view.getFloat32(offset, true) & 0xff;
 }
 
+// The color in the normal that starts at `offset`, or null.
+function colourAt(view, offset) {
+  const rgb = view.getFloat32(offset + 4, true) - 1;
+  if (!(rgb >= 0 && rgb <= 0xffffff)) return null;
+  return { code: `#${rgb.toString(16).padStart(6, '0').toUpperCase()}`, opacity: view.getFloat32(offset + 8, true) };
+}
+
 function markPlaces(view, count) {
   const held = [];
+  const colours = new Map();  // each mark's, from its first triangle
   for (let t = 0; t < count; t++) {
     const offset = HEADER_BYTES + COUNT_BYTES + t * RECORD_BYTES + 12;
     let finite = true;
@@ -101,7 +120,8 @@ function markPlaces(view, count) {
     if (!finite) continue;
     const layer = layerAt(view, offset - 12);
     if (!held[layer]) held[layer] = new Uint32Array(MARKS);
-    held[layer][view.getUint16(offset + 36, true)]++;
+    const mark = view.getUint16(offset + 36, true);
+    if (!held[layer][mark]++ && !colours.has(mark)) colours.set(mark, colourAt(view, offset - 12));
   }
   const next = held.map(() => new Uint32Array(MARKS));
   const runs = [];
@@ -109,7 +129,9 @@ function markPlaces(view, count) {
   for (let mark = 0; mark < MARKS; mark++) {
     held.forEach((counts, layer) => {
       next[layer][mark] = first;
-      if (counts[mark]) runs.push({ plate: mark >> 8, filament: mark & 0xff, layer, first, count: counts[mark] });
+      if (counts[mark]) {
+        runs.push({ plate: mark >> 8, filament: mark & 0xff, layer, first, count: counts[mark], ...colours.get(mark) });
+      }
       first += counts[mark];
     });
   }
@@ -123,7 +145,7 @@ self.onmessage = (event) => {
     self.postMessage(
       {
         ok: true, positions: mesh.positions, normals: mesh.normals,
-        triangles: mesh.triangles, dropped: mesh.dropped, runs: mesh.runs,
+        triangles: mesh.triangles, dropped: mesh.dropped, runs: mesh.runs, coarse: mesh.coarse,
       },
       [mesh.positions.buffer, mesh.normals.buffer],
     );

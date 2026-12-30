@@ -200,10 +200,14 @@ def _undrawn(conn, pack_id, name, *, by_name=0, thumbnail=False) -> sqlite3.Row:
         ([("Bust.stl", 0, True)], 1),  # drawn, its picture the stem's
         ([("Bust.stl", 0, False)], 1),  # drawn in the same pass, handed out first
         ([("Bust.stl", 1, True)], 0),  # named by its own: the stem's is free
+        ([("Bust.step", 0, False)], 1),  # a CAD file, which draws too
         ([("Bust.scad", 0, False)], 0),  # draws nothing
         ([("Parts/Bust.stl", 0, True), ("Bust (2).stl", 0, True)], 0),  # another folder, another stem
     ],
-    ids=["beside-a-drawn-one", "beside-one-not-drawn-yet", "beside-one-named-by-its-name", "beside-a-scad", "alone"],
+    ids=[
+        "beside-a-drawn-one", "beside-one-not-drawn-yet", "beside-one-named-by-its-name",
+        "beside-a-step", "beside-a-scad", "alone",
+    ],
 )
 def test_a_models_first_preview_is_named_by_its_name_only_beside_another_of_its_stem(tmp_path, beside, named):
     cfg = _config(tmp_path)

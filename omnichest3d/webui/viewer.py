@@ -55,6 +55,8 @@ MESH_ROUTE_EXTS = frozenset({
     "chitubox",
     # 
     "factory",
+    # rendering/cad_mesh.py
+    "step", "stp", "igs", "iges",
 })
 
 OK = "ok"

@@ -43,7 +43,9 @@
 
 {# What a model's 3D view is told of its print (viewer.js printedFrom):
    that its mesh carries filaments and plates, which a 3MF's does
-   (rendering/threemf_view.py); its colours, "1:#000000:1
+   (rendering/threemf_view.py), or the file's own colours and how finely
+   it was read, which a STEP or IGES file's may (rendering/cad_mesh.py);
+   its colours, "1:#000000:1
    2:#D6001C:0.25", by filament, each with how opaque it is drawn
    (colour_matches.file_opacity), a filament of several colours by its
    first; and where its colour templates are asked for and saved, by any
@@ -51,7 +53,7 @@
 {% macro viewer_print(pack, model, colours, csrf_token, admin) -%}
 {%- if admin %} data-viewer-save="/packs/{{ pack.id }}/models/{{ model.id }}/orientation"{% endif -%}
 {%- if admin or colours %} data-viewer-csrf="{{ csrf_token }}"{% endif -%}
-{%- if model.ext == '3mf' %} data-viewer-marks{% endif -%}
+{%- if model.ext in ('3mf', 'step', 'stp', 'igs', 'iges') %} data-viewer-marks{% endif -%}
 {%- if colours %} data-viewer-templates="/packs/{{ pack.id }}/models/{{ model.id }}/colour-templates" data-viewer-colours="{% for colour in colours if colour.code %}{{ colour.slot }}:{{ colour.code }}:{{ "%g" | format(file_opacity(colour)) }}{% if not loop.last %} {% endif %}{% endfor %}"{% endif -%}
 {%- endmacro %}
 

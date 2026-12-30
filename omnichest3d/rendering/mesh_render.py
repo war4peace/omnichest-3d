@@ -265,11 +265,11 @@ def _drop_non_finite(vectors: np.ndarray) -> tuple[np.ndarray, int]:
     The count comes back rather than being logged, because this runs
     inside a spawn worker whose logger has no handlers - see result.py.
     """
-    if vectors.size == 0:
+    # The least and the largest say it of nearly every mesh, without a mask as
+    # long as the mesh: a NaN anywhere makes both NaN.
+    if vectors.size == 0 or (np.isfinite(vectors.min()) and np.isfinite(vectors.max())):
         return vectors, 0
     finite = np.isfinite(vectors).all(axis=(1, 2))
-    if finite.all():
-        return vectors, 0
     return vectors[finite], int((~finite).sum())
 
 

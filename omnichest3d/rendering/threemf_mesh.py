@@ -19,7 +19,9 @@ _compose.
 
 The model part is read as a STREAM and never held whole - see
 _parse_document for what that is worth in memory, and why the parse
-keeps numpy arrays rather than XML.
+keeps numpy arrays rather than XML. Its points and triangles are read by a
+C library where the text is what it knows (threemf_text.py), and by the XML
+parser where it is not.
 
 Production Extension support (real-data finding, not from the spec
 alone): a real multi-plate BambuStudio export in stl_dl splits each
@@ -49,16 +51,21 @@ both, and rendering/threemf_view.py makes a color of it.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+import queue
+import threading
 import zipfile
 from array import array
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree
 
 import numpy as np
 
-from omnichest3d.rendering import integrity
+from omnichest3d.rendering import integrity, threemf_text
 from omnichest3d.rendering.file_kind import sniff
 from omnichest3d.rendering.mesh_render import render_mesh_thumbnail
 from omnichest3d.rendering.result import RenderResult, SkipReason, describe_exception
@@ -165,14 +172,17 @@ class _Document:
     has_build: bool = False
 
 
-def placements(archive: zipfile.ZipFile) -> tuple[list[Placement], list[str]]:
+def placements(archive: zipfile.ZipFile, *, cores: int = 1) -> tuple[list[Placement], list[str]]:
     """Every mesh the build prints, once for each place it is printed at,
-    and the branches that were lost on the way."""
+    and the branches that were lost on the way. With more `cores`, for
+    somebody who waits, the parts are read side by side."""
     problems: list[str] = []
     cache: dict[str, _Document] = {}
-    document = _get_document(archive, _MODEL_PATH, cache)
+    document = _get_document(archive, _MODEL_PATH, cache, ahead=cores > 1)
     if not document.has_build:
         return [], ["the package declares no <build>"]
+    if cores > 1:
+        _read_side_by_side(archive, document, cache, cores)
     found: list[Placement] = []
     for item in document.build_items:
         _resolve_object(
@@ -207,13 +217,135 @@ def load_3mf_vectors(threemf_path: Path) -> np.ndarray:
     return vectors
 
 
-def _get_document(archive: zipfile.ZipFile, part_path: str, cache: dict[str, _Document]) -> _Document:
+def _get_document(
+    archive: zipfile.ZipFile, part_path: str, cache: dict[str, _Document], *, ahead: bool = False
+) -> _Document:
     if part_path not in cache:
-        cache[part_path] = _parse_document(archive, part_path)
+        cache[part_path] = _parse_document(archive, part_path, ahead=ahead)
     return cache[part_path]
 
 
-def _parse_document(archive: zipfile.ZipFile, part_path: str) -> _Document:
+def _read_side_by_side(
+    archive: zipfile.ZipFile, document: _Document, cache: dict[str, _Document], cores: int
+) -> None:
+    """Puts the parts that the build's objects name into `cache`, several at
+    once. They would all be held in it anyway, so this takes no more memory.
+    One that cannot be read stays out, and is met again, with its error, where
+    the build asks for it."""
+    wanted = {
+        component.part_path: None
+        for item in document.build_items
+        if (thing := document.objects.get(item.object_id)) is not None
+        for component in thing.components
+        if component.part_path is not None and component.part_path not in cache
+    }
+
+    def read(part_path: str) -> None:
+        try:
+            cache[part_path] = _parse_document(archive, part_path, ahead=True)
+        except Exception:  # noqa: BLE001 - _resolve_object reads it again and says why
+            pass
+
+    if len(wanted) > 1:
+        with ThreadPoolExecutor(min(cores, len(wanted))) as threads:
+            list(threads.map(read, wanted))
+
+
+#: How much of a part's text is unpacked at a time.
+_PIECE_BYTES = 1 << 20
+#: How many pieces are unpacked before the first of them is read.
+_PIECES_AHEAD = 4
+
+
+def _pieces(stream) -> Iterator[bytes]:
+    while piece := stream.read(_PIECE_BYTES):
+        yield piece
+
+
+def _pieces_ahead(stream) -> Iterator[bytes]:
+    """The same pieces, unpacked by a thread of their own while the ones
+    before are read. Unpacking takes longer than reading."""
+    waiting: queue.Queue = queue.Queue(_PIECES_AHEAD)
+    left = threading.Event()
+
+    def put(what) -> bool:
+        while not left.is_set():
+            try:
+                waiting.put(what, timeout=0.1)
+                return True
+            except queue.Full:
+                continue
+        return False
+
+    def unpack() -> None:
+        try:
+            for piece in _pieces(stream):
+                if not put(piece):
+                    return
+            put(None)
+        except BaseException as e:  # noqa: BLE001 - raised again by the reader
+            put(e)
+
+    thread = threading.Thread(target=unpack, name="unpack-3mf", daemon=True)
+    thread.start()
+    try:
+        while (what := waiting.get()) is not None:
+            if isinstance(what, BaseException):
+                raise what
+            yield what
+    finally:
+        left.set()
+        thread.join()
+
+
+def _parse_document(archive: zipfile.ZipFile, part_path: str, *, ahead: bool = False) -> _Document:
+    """One part, its points and triangles read by the C library, or the whole
+    of it by the XML parser where the library is not built, knows not all of
+    the text, or anything else goes wrong: the parser then says what."""
+    library = threemf_text.library()
+    if library is not None:
+        try:
+            with archive.open(part_path) as stream, threemf_text.Scanner(library) as scanner:
+                with contextlib.closing(_pieces_ahead(stream) if ahead else _pieces(stream)) as pieces:
+                    return _read_document(_skeleton_events(pieces, scanner), scanner)
+        except MemoryError:
+            raise
+        except Exception:  # noqa: BLE001 - read again below, which raises what it finds
+            pass
+    with archive.open(part_path) as stream:
+        return _read_document(ElementTree.iterparse(stream, events=("start", "end")))
+
+
+def _skeleton_events(
+    pieces: Iterable[bytes], scanner: threemf_text.Scanner
+) -> Iterator[tuple[str, ElementTree.Element]]:
+    """What ElementTree.iterparse gives for the part, its points and
+    triangles left out."""
+    parser = ElementTree.XMLPullParser(events=("start", "end"))
+    for piece in pieces:
+        parser.feed(scanner.feed(piece))
+        yield from parser.read_events()
+    parser.feed(scanner.feed(b"", last=True))
+    parser.close()
+    yield from parser.read_events()
+
+
+@dataclass
+class _Buffers:
+    """What a `<mesh>` has held so far: the XML parser's numbers, or the C
+    library's runs."""
+
+    coords: array = field(default_factory=lambda: array("d"))
+    indices: array = field(default_factory=lambda: array("q"))
+    painted: array = field(default_factory=lambda: array("q"))
+    codes: array = field(default_factory=lambda: array("q"))
+    vertices: list[threemf_text.Run] = field(default_factory=list)
+    triangles: list[threemf_text.Run] = field(default_factory=list)
+
+
+def _read_document(
+    events: Iterable[tuple[str, ElementTree.Element]], scanner: threemf_text.Scanner | None = None
+) -> _Document:
     """One part, read as a stream and never held whole.
 
     **Streamed, because of the memory.** `archive.read(part)` followed by
@@ -238,7 +370,8 @@ def _parse_document(archive: zipfile.ZipFile, part_path: str) -> _Document:
     """
     document = _Document()
     open_objects: list[tuple[str | None, _Object]] = []
-    meshes: list[tuple[array, array, array, array]] = []
+    meshes: list[_Buffers] = []
+    runs_read = 0
     stack: list[ElementTree.Element] = []
     # Each distinct paint code once, by its index: a painted model holds
     # millions of painted triangles and a few thousand codes.
@@ -246,78 +379,90 @@ def _parse_document(archive: zipfile.ZipFile, part_path: str) -> _Document:
     code_index: dict[str, int] = {}
     placed_items: dict[str, int] = {}
 
-    with archive.open(part_path) as stream:
-        for event, element in ElementTree.iterparse(stream, events=("start", "end")):
-            name = _local(element.tag)
-            if event == "start":
-                stack.append(element)
-                if name == "object":
-                    open_objects.append((element.get("id"), _Object()))
-                elif name == "mesh":
-                    meshes.append((array("d"), array("q"), array("q"), array("q")))
-                elif name == "build":
-                    document.has_build = True
-                continue
-
-            stack.pop()
-            parent = stack[-1] if stack else None
-            if name == "vertex":
-                if meshes:
-                    meshes[-1][0].extend(
-                        (
-                            float(element.get("x", 0)),
-                            float(element.get("y", 0)),
-                            float(element.get("z", 0)),
-                        )
-                    )
-                # The parent, not the child: a cleared `<vertex>` is still
-                # an entry in `<vertices>` until its parent lets go of it,
-                # and at a few million of them that IS the memory.
-                if parent is not None:
-                    parent.clear()
-            elif name == "triangle":
-                if meshes:
-                    _coords, indices, painted, codes = meshes[-1]
-                    code = _paint_code(element)
-                    if code:
-                        if code not in code_index:
-                            code_index[code] = len(code_texts)
-                            code_texts.append(code)
-                        painted.append(len(indices) // 3)
-                        codes.append(code_index[code])
-                    indices.extend((int(element.get("v1")), int(element.get("v2")), int(element.get("v3"))))
-                if parent is not None:
-                    parent.clear()
+    for event, element in events:
+        name = _local(element.tag)
+        if event == "start":
+            stack.append(element)
+            if name == "object":
+                open_objects.append((element.get("id"), _Object()))
             elif name == "mesh":
-                buffers = meshes.pop()
-                if open_objects and open_objects[-1][1].mesh is None:
-                    open_objects[-1][1].mesh = _as_mesh(*buffers, code_texts)
-                element.clear()
-            elif name == "component":
-                if open_objects:
-                    child_id = element.get("objectid")
-                    if child_id is not None:
-                        child_m, child_t = _parse_transform(element.get("transform"))
-                        child_path = _local_attr(element, "path")
-                        open_objects[-1][1].components.append(
-                            _Reference(child_id, child_m, child_t, child_path.lstrip("/") if child_path else None)
-                        )
-                element.clear()
-            elif name == "object":
-                object_id, parsed = open_objects.pop()
-                if object_id is not None:
-                    document.objects[object_id] = parsed
-                element.clear()
-            elif name == "item":
-                object_id = element.get("objectid")
-                if object_id is not None:
-                    instance = placed_items.get(object_id, 0)
-                    placed_items[object_id] = instance + 1
-                    if element.get("printable") != "0":
-                        item_m, item_t = _parse_transform(element.get("transform"))
-                        document.build_items.append(_Reference(object_id, item_m, item_t, instance=instance))
-                element.clear()
+                meshes.append(_Buffers())
+            elif name == "build":
+                document.has_build = True
+            continue
 
+        stack.pop()
+        parent = stack[-1] if stack else None
+        if scanner is not None and name in ("vertices", "triangles"):
+            # The scanner has read what stood in it: its runs come in the
+            # order the skeleton names them.
+            points = name == "vertices"
+            run = scanner.run(runs_read, threemf_text.VERTICES if points else threemf_text.TRIANGLES)
+            runs_read += 1
+            if meshes:
+                (meshes[-1].vertices if points else meshes[-1].triangles).append(run)
+        elif scanner is not None and name in ("vertex", "triangle"):
+            raise threemf_text.UnknownText(f"a <{name}> of its own")
+        elif name == "vertex":
+            if meshes:
+                meshes[-1].coords.extend(
+                    (
+                        float(element.get("x", 0)),
+                        float(element.get("y", 0)),
+                        float(element.get("z", 0)),
+                    )
+                )
+            # The parent, not the child: a cleared `<vertex>` is still
+            # an entry in `<vertices>` until its parent lets go of it,
+            # and at a few million of them that IS the memory.
+            if parent is not None:
+                parent.clear()
+        elif name == "triangle":
+            if meshes:
+                buffers = meshes[-1]
+                code = _paint_code(element)
+                if code:
+                    if code not in code_index:
+                        code_index[code] = len(code_texts)
+                        code_texts.append(code)
+                    buffers.painted.append(len(buffers.indices) // 3)
+                    buffers.codes.append(code_index[code])
+                buffers.indices.extend((int(element.get("v1")), int(element.get("v2")), int(element.get("v3"))))
+            if parent is not None:
+                parent.clear()
+        elif name == "mesh":
+            buffers = meshes.pop()
+            if open_objects and open_objects[-1][1].mesh is None:
+                open_objects[-1][1].mesh = _as_mesh(buffers, code_texts)
+            element.clear()
+        elif name == "component":
+            if open_objects:
+                child_id = element.get("objectid")
+                if child_id is not None:
+                    child_m, child_t = _parse_transform(element.get("transform"))
+                    child_path = _local_attr(element, "path")
+                    open_objects[-1][1].components.append(
+                        _Reference(child_id, child_m, child_t, child_path.lstrip("/") if child_path else None)
+                    )
+            element.clear()
+        elif name == "object":
+            object_id, parsed = open_objects.pop()
+            if object_id is not None:
+                document.objects[object_id] = parsed
+            element.clear()
+        elif name == "item":
+            object_id = element.get("objectid")
+            if object_id is not None:
+                instance = placed_items.get(object_id, 0)
+                placed_items[object_id] = instance + 1
+                if element.get("printable") != "0":
+                    item_m, item_t = _parse_transform(element.get("transform"))
+                    document.build_items.append(_Reference(object_id, item_m, item_t, instance=instance))
+            element.clear()
+
+    if scanner is not None:
+        # The list every mesh of the part holds already.
+        code_texts.extend(scanner.codes())
     return document
 
 
@@ -330,18 +475,36 @@ def _paint_code(triangle: ElementTree.Element) -> str | None:
     return triangle.get("paint_color") or _local_attr(triangle, "mmu_segmentation")
 
 
-def _as_mesh(coords: array, indices: array, painted: array, codes: array, code_texts: list[str]) -> Mesh:
+def _as_mesh(buffers: _Buffers, code_texts: list[str]) -> Mesh:
     """The buffers a `<mesh>` filled, as the arrays the transform and
     the indexing want. Kept separate rather than expanded into triangles
     here, because one object can be placed several times and each
     placement has its own transform."""
+    if buffers.vertices or buffers.triangles:
+        firsts = np.cumsum([0, *(len(run.numbers) for run in buffers.triangles)])
+        return Mesh(
+            vertices=_joined([run.numbers for run in buffers.vertices], np.empty((0, 3))),
+            triangles=_joined([run.numbers for run in buffers.triangles], np.empty((0, 3), dtype=np.int64)),
+            painted=_joined(
+                [run.painted + first for run, first in zip(buffers.triangles, firsts[:-1], strict=True)],
+                np.empty(0, dtype=np.int64),
+            ),
+            codes=_joined([run.codes for run in buffers.triangles], np.empty(0, dtype=np.int64)),
+            code_texts=code_texts,
+        )
     return Mesh(
-        vertices=np.array(coords, dtype=np.float64).reshape(-1, 3),
-        triangles=np.array(indices, dtype=np.int64).reshape(-1, 3),
-        painted=np.array(painted, dtype=np.int64),
-        codes=np.array(codes, dtype=np.int64),
+        vertices=np.array(buffers.coords, dtype=np.float64).reshape(-1, 3),
+        triangles=np.array(buffers.indices, dtype=np.int64).reshape(-1, 3),
+        painted=np.array(buffers.painted, dtype=np.int64),
+        codes=np.array(buffers.codes, dtype=np.int64),
         code_texts=code_texts,
     )
+
+
+def _joined(arrays: list[np.ndarray], none: np.ndarray) -> np.ndarray:
+    """A mesh has one `<vertices>` and one `<triangles>`, which is then
+    handed on as it is."""
+    return arrays[0] if len(arrays) == 1 else np.concatenate(arrays) if arrays else none
 
 
 def _resolve_object(
@@ -403,15 +566,16 @@ def _note(problems: list[str], message: str) -> None:
         problems.append(message)
 
 
-def placed(placement: Placement) -> np.ndarray:
+def placed(placement: Placement, dtype: type = np.float64) -> np.ndarray:
     """One parsed mesh, placed by its transform: (N, 3, 3) triangles, all of
-    the mesh's or, when it is malformed, none."""
+    the mesh's or, when it is malformed, none. A point is worked out in 64
+    bits and rounded to `dtype` once, for all of its triangles."""
     vertices, triangles = placement.mesh.vertices, placement.mesh.triangles
     if vertices.shape[0] == 0 or triangles.shape[0] == 0:
-        return np.empty((0, 3, 3))
+        return np.empty((0, 3, 3), dtype=dtype)
     if triangles.max() >= vertices.shape[0]:
-        return np.empty((0, 3, 3))  # malformed reference - skip rather than crash
-    return (vertices @ placement.m + placement.t)[triangles]
+        return np.empty((0, 3, 3), dtype=dtype)  # malformed reference - skip rather than crash
+    return np.take((vertices @ placement.m + placement.t).astype(dtype, copy=False), triangles, axis=0)
 
 
 def _parse_transform(raw: str | None) -> tuple[np.ndarray, np.ndarray]:

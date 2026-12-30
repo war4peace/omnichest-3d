@@ -260,6 +260,86 @@ def test_a_turn_changes_the_drawn_orientation(browser, bar_live_server):
 # --- closing the preview while its model downloads
 
 
+@pytest.mark.parametrize("along", [(1.0, -1.35, 0.72), (0.0, -1.0, 0.0), (0.4, 0.3, -1.0)])
+def test_the_model_is_whole_from_every_distance(browser, bar_live_server, along):
+    """The camera's near limit cut the model open as the camera came closer,
+    and its far limit hid the model as the camera went away."""
+    base, pack_id, model_id = bar_live_server
+    page = browser.new_page()
+    login(page, base)
+    page.goto(f"{base}/packs/{pack_id}/models/{model_id}/view")
+    page.click("[data-viewer-start]")
+    page.wait_for_selector('#viewer-root[data-viewer-state="ready"]', timeout=30000)
+
+    # In radii of the model. The bar's surface is 0.23 of them from its
+    # middle at its edges, and its ends are 0.97 away.
+    seen = page.evaluate(
+        """(along) => {
+          const v = document.getElementById('viewer-root').viewer;
+          v.controls.enableDamping = false;
+          const seen = {};
+          for (const radii of [1.05, 1.2, 1.6, 2, 3, 5, 10, 50]) {
+            v.camera.position.set(...along).setLength(radii * v.object.geometry.boundingSphere.radius);
+            v.controls.update();
+            seen[radii] = v.sample(0.5, 0.5)[3];
+          }
+          return seen;
+        }""",
+        list(along),
+    )
+    page.close()
+    assert all(alpha == 255 for alpha in seen.values()), seen
+
+
+def test_zooming_with_the_wheel_leaves_the_model_whole(browser, bar_live_server):
+    base, pack_id, model_id = bar_live_server
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    login(page, base)
+    page.goto(f"{base}/packs/{pack_id}/models/{model_id}/view")
+    page.click("[data-viewer-start]")
+    page.wait_for_selector('#viewer-root[data-viewer-state="ready"]', timeout=30000)
+    page.hover("#viewer-root canvas")
+    away = """() => {
+      const v = document.getElementById('viewer-root').viewer;
+      return v.camera.position.length() / v.object.geometry.boundingSphere.radius;
+    }"""
+    middle = "() => document.getElementById('viewer-root').viewer.sample(0.5, 0.5)[3]"
+
+    page.mouse.wheel(0, -100)
+    for turn, end in ((-100, 0.5), (100, 8.0)):
+        for _ in range(100):
+            if page.evaluate(away) < end if turn < 0 else page.evaluate(away) > end:
+                break
+            page.mouse.wheel(0, turn)
+            page.wait_for_timeout(20)
+            assert page.evaluate(middle) == 255, page.evaluate(away)
+        else:
+            pytest.fail(f"the wheel did not take the camera to {end}")
+    page.close()
+
+
+def test_the_grid_lies_at_the_model_s_bottom(browser, bar_live_server):
+    """Also where the file does not put the model around its own origin, and
+    after a turn."""
+    base, pack_id, model_id = bar_live_server
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    login(page, base)
+    page.goto(f"{base}/packs/{pack_id}/models/{model_id}/view")
+    page.click("[data-viewer-start]")
+    page.wait_for_selector('#viewer-root[data-viewer-state="ready"]', timeout=30000)
+    gap = """() => {
+      const v = document.getElementById('viewer-root').viewer;
+      v.object.geometry.computeBoundingBox();
+      return (v.object.geometry.boundingBox.min.z - v.grid.position.z) / v.object.geometry.boundingSphere.radius;
+    }"""
+    gaps = [page.evaluate(gap)]
+    for turn in ("Turn X", "Turn X", "Turn Y"):
+        page.click(f"#viewer-root .viewer-controls >> text={turn}")
+        gaps.append(page.evaluate(gap))
+    page.close()
+    assert all(0 < each < 0.01 for each in gaps), gaps
+
+
 def _watch_mesh_downloads(page):
     """{request id: {"bytes": arrived, "end": None | "failed: ..."}} for
     every mesh request the page makes from now on, kept up to date. The

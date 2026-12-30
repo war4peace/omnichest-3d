@@ -56,8 +56,8 @@ echo "==> ruff check"
 # because the tests are very uneven - a thumbnail test that starts a real render
 # pool is a hundred times a unit test's cost - and an idle worker takes work from
 # a busy one instead of waiting for the slowest queue to drain.
-echo "==> build the FBX reader (ufbx)"
-scripts/build-ufbx.sh
+echo "==> build the readers in C (ufbx, .3mf)"
+scripts/build-readers.sh
 echo "==> pytest tests/unit"
 "$PYTHON" -m pytest tests/unit -q -n auto --dist worksteal
 

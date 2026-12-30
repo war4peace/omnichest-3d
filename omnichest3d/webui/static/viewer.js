@@ -37,6 +37,11 @@ const MATERIAL_SPECULAR = 0x2e2e2e;      // _MATERIAL specular 0.18
 const MATERIAL_SHININESS = 24;           // _MATERIAL specular_power
 const CAMERA_DIRECTION = [1.0, -1.35, 0.72];  // _CAMERA_POSITION, a direction not a distance
 const FRAME_MARGIN = 0.04;               // _FRAME_MARGIN
+const GRID_WIDTH = 4;                    // of the grid under the model, in radii of the model
+const GRID_GAP = 1 / 500;                // between the model and the grid, so their depths do not clash
+// Nothing closer to the camera than this is drawn, in radii of the model. A
+// smaller part would leave the depth buffer too few steps for the far parts.
+const NEAREST = 1 / 200;
 const FEATURE_ANGLE_DEG = 40.0;          // _FEATURE_ANGLE (for creased normals)
 // _LIGHTS: three camera-relative directions and their VTK intensities,
 // plus _MATERIAL.ambient. LIGHT_GAIN scales VTK's intensities to
@@ -151,9 +156,18 @@ function coloursFrom(element) {
   return colours.size ? colours : null;
 }
 
+// The colors that a mesh brings itself, a STEP file's, as
+// coloursFrom gives a page's: by the number the mesh has for each.
+function coloursIn(mesh) {
+  const colours = new Map();
+  for (const { filament, code, opacity } of mesh.runs || []) if (code) colours.set(filament, { code, opacity });
+  return colours.size ? colours : null;
+}
+
 // What an element says of its model for the two boxes: whether its mesh
-// carries filaments and plates (a 3MF's does), the file's colors, and where
-// its color templates are asked for and saved.
+// carries filaments and plates (a 3MF's does) or colors of its own (a STEP
+// file's does), the file's colors, and where its color templates are asked
+// for and saved.
 function printedFrom(element) {
   return {
     marked: 'viewerMarks' in element.dataset,
@@ -398,6 +412,7 @@ class Viewer {
     // oriented geometry from these, so repeated turns stay exact with no
     // float drift.
     this.mesh = mesh;
+    if (this.marked && !this.colours) this.colours = this.shown = coloursIn(mesh);
     if (this.boxes) this._showBoxes();
     this._reorient();
   }
@@ -469,10 +484,15 @@ class Viewer {
     // the theme the page is in. THREE.Color reads the stylesheet's hex as
     // it is written.
     const gridColor = new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--line').trim());
-    this.grid = new THREE.GridHelper(radius * 4, 20, gridColor, gridColor);
+    this.grid = new THREE.GridHelper(radius * GRID_WIDTH, 20, gridColor, gridColor);
     this.grid.rotation.x = Math.PI / 2;  // GridHelper lies in XZ; Z-up wants it in XY
-    this.grid.position.z = box.min.z - centre.z;
+    const below = (box.max.z - box.min.z) / 2 + radius * GRID_GAP;
+    this.grid.position.z = -below;
     this.scene.add(this.grid);
+    this.radius = radius;
+    // Half the box that holds the model and the grid, around the origin.
+    const side = (radius * GRID_WIDTH) / 2;
+    this.halfBox = new THREE.Vector3(side, side, below);
 
     this._frame(radius);
   }
@@ -531,6 +551,7 @@ class Viewer {
   // sheet in front does not hide the colored panes behind it. Each needs a
   // depth buffer with the solid parts and itself in it.
   _draw() {
+    if (this.halfBox) this._fitDepths();
     const { renderer, scene, camera } = this;
     const all = this.object && Array.isArray(this.object.material) ? [...new Set(this.object.material)] : [];
     const seen = all.filter((material) => material.transparent);
@@ -680,7 +701,7 @@ class Viewer {
           if (codeOf(now) !== own.code || opacityOf(now) !== own.opacity) this.pickColour(this.picking, { ...own });
           this._followPicker();
         },
-        onSave: (name) => this._saveColours(name),
+        onSave: this.templatesUrl ? (name) => this._saveColours(name) : null,
         onClose: () => this._pickerClosed(),
       });
       this.container.classList.add('is-picking');
@@ -832,12 +853,25 @@ class Viewer {
     const distance = (radius * (1 + FRAME_MARGIN)) / Math.sin(fov / 2);
     const direction = new THREE.Vector3(...CAMERA_DIRECTION).normalize();
     this.camera.position.copy(direction.multiplyScalar(distance));
-    this.camera.near = Math.max(distance - radius * 2, distance / 1000);
-    this.camera.far = distance + radius * 2;
-    this.camera.updateProjectionMatrix();
     this.controls.target.set(0, 0, 0);
     this.controls.update();
     this._resize();
+  }
+
+  // The camera draws what lies between two distances. They follow it to the
+  // near and the far side of the model and its grid: fixed ones cut the model
+  // open as the camera came closer, and hid it as the camera went away. The
+  // grid reaches closer than the model does, and may end a tenth of the way
+  // to it: a nearer limit takes depth steps from the model's thin layers.
+  _fitDepths() {
+    const { camera, halfBox } = this;
+    const ahead = camera.getWorldDirection(new THREE.Vector3());
+    const middle = -camera.position.dot(ahead);
+    const reach = Math.abs(ahead.x) * halfBox.x + Math.abs(ahead.y) * halfBox.y + Math.abs(ahead.z) * halfBox.z;
+    const toModel = camera.position.length() - this.radius;
+    camera.near = Math.max(middle - reach, toModel / 10, this.radius * NEAREST);
+    camera.far = Math.max(middle + reach, camera.near * 2);
+    camera.updateProjectionMatrix();
   }
 
   // The admin control bar: turn the model about each world axis, reset, and
@@ -937,7 +971,9 @@ class Viewer {
     // The times are the tests' and a developer's, so they stay in the
     // attributes; a person reads the size of the mesh.
     const left = dropped ? `, ${dropped.toLocaleString()} damaged and left out` : '';
-    this.stats.textContent = `${triangles.toLocaleString()} triangles${left}`;
+    const coarse = this.mesh.coarse
+      ? '. Shown at a lower precision: the full precision needs too much memory or time.' : '';
+    this.stats.textContent = `${triangles.toLocaleString()} triangles${left}${coarse}`;
   }
 
   _fail(message) {

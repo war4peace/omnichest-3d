@@ -8,10 +8,7 @@ If you miss a feature here, [suggest the feature](../CONTRIBUTING.md#suggest-a-f
 
 ## Next
 
-| Feature | Description |
-|---|---|
-| Pictures of STEP files | Planned for version 0.2.1. The tool will draw thumbnails of `.step` and `.stp` files, and open these files in the 3D view. Today, the tool lists STEP files without a picture |
-| Faster opening of large `.3mf` files | The tool will read large `.3mf` files faster, and use several processor cores. Today, the first opening of such a file in the 3D view may take a long time |
+The next features are not chosen yet.
 
 ## Importing and cleaning up
 

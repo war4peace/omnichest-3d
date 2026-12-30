@@ -1,11 +1,12 @@
 # Model formats
 
-The tool recognizes 78 kinds of model file. It opens 22 of them in the 3D view, and
+The tool recognizes 78 kinds of model file. It opens 26 of them in the 3D view, and
 shows a thumbnail of 19 more.
 
 - **3D**: the tool reads the model itself, draws the thumbnail, and opens the model in
-  the 3D view. A slicer project saved as `.3mf` is shown in its filament colors. Every
-  other model is shown in one color, without textures.
+  the 3D view. A slicer project saved as `.3mf` is shown in its filament colors, and a
+  STEP file in the colors of its parts. Every other model is shown in one color,
+  without textures.
 - **Thumbnail** without 3D: the tool cannot read the model, and shows the picture that
   the program saved with it. A file saved without a picture has no thumbnail.
 
@@ -23,6 +24,8 @@ can read the format: see [Opening models in your slicer](slicer.md).
 | OBJ                        | `.obj`                            | ✅ | ✅ | |
 | FBX                        | `.fbx`                            | ✅ | ✅ | Old and new versions of FBX |
 | Blender                    | `.blend`                          | ✅ | ✅ | Files from some versions of Blender cannot be read. A shape made by a modifier may be missing |
+| STEP                       | `.step`, `.stp`                   | ✅ | ✅ | Single parts and assemblies |
+| IGES                       | `.igs`, `.iges`                   | ✅ | ✅ | Single parts and assemblies, in one color |
 | CHITUBOX project           | `.chitubox`                       | ✅ | ✅ | Every model on the plate, with its supports |
 | Simplify3D project         | `.factory`                        | ✅ | ✅ | Every model on the plate, without its supports |
 | MakerBot Desktop project   | `.thing`                          | ✅ | ✅ | Every model on the plate |
@@ -55,8 +58,6 @@ can read the format: see [Opening models in your slicer](slicer.md).
 | 3ds Max                    | `.max`                            | ❌ | ✅ | Saved picture of the last view |
 | Marmoset                   | `.mview`                          | ❌ | ✅ | Saved picture of the scene |
 | DAZ Studio                 | `.duf`                            | ❌ | ✅ | The picture beside the file, with the same name |
-| STEP                       | `.step`, `.stp`                   | ❌ | ❌ | |
-| IGES                       | `.igs`, `.iges`                   | ❌ | ❌ | |
 | Parasolid                  | `.x_t`, `.x_b`                    | ❌ | ❌ | |
 | ACIS                       | `.sat`                            | ❌ | ❌ | |
 | JT                         | `.jt`                             | ❌ | ❌ | |
@@ -105,6 +106,14 @@ How large a model can be depends on the hardware, mostly on its memory:
   as the browser receives it, which is often larger than the file. The server first
   converts every model that is not a binary STL file, and needs enough free memory
   for the conversion. **Maximum rendering RAM usage** limits that memory too.
+
+STEP and IGES files hold exact curves and no triangles, so the server converts the
+curves into triangles, both for the thumbnail and for the 3D view. Some small files
+become very large models. If the conversion needs too much memory or time, the server
+converts the file at a lower precision, which shows slightly coarser curves. A note
+below the 3D view tells you when a model is shown at the lower precision. The file does
+not change. **Download upright** always uses the full precision, because you may print
+that copy.
 
 A model that is too large can still be downloaded.
 

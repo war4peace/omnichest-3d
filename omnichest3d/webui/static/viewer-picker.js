@@ -50,7 +50,8 @@ export class ColourPicker {
   // onPick({ code, name, filament, opacity }): a color was picked,
   // `filament` its id in Spoolman or null. onOpacity(opacity): the color
   // shown was made as opaque, 0.1 to 1. onFile(): back to the file's color. onSave(name):
-  // resolves to nothing, or throws what to say. onClose(): the box went.
+  // resolves to nothing, or throws what to say; null for a file that has no templates.
+  // onClose(): the box went.
   constructor({ onPick, onOpacity, onFile, onSave, onClose }) {
     this.onPick = onPick;
     this.onClose = onClose;
@@ -85,6 +86,7 @@ export class ColourPicker {
       'form', { className: 'viewer-picker-save' },
       element('label', {}, 'Template name: ', this.name), this.saveButton, this.saveSaid,
     );
+    form.hidden = !onSave;
     this.element = element(
       'div', { className: 'viewer-picker' },
       element('div', { className: 'viewer-picker-head' }, element('span', { textContent: 'Pick a color' }), close),

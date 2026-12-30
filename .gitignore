@@ -16,7 +16,7 @@ library-dev/
 # helper/, served by the WebUI (scripts/build-helper.sh).
 omnichest3d/webui/helper/
 
-# The FBX reader, built from the vendored ufbx source (scripts/build-ufbx.sh).
-omnichest3d/rendering/ufbx/*.so
-omnichest3d/rendering/ufbx/*.so.tmp
+# The readers in C, built from their sources (scripts/build-readers.sh).
+omnichest3d/rendering/*/*.so
+omnichest3d/rendering/*/*.so.tmp
 helper/*.syso

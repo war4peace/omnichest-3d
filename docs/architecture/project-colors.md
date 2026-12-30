@@ -140,8 +140,10 @@ them as colors.
   opacity, since nobody could see a fainter one.
 - **Shapes that are not printed are left out**: cut-outs, modifiers and support
   blockers. The thumbnail still shows these shapes.
-- **What has no color is gray**: a model of one color, a format other than 3MF, and a
-  file whose colors cannot be read.
+- **What has no color is gray**: a model of one color, a format other than 3MF and
+  STEP, and a file whose colors cannot be read.
+- **A STEP file brings its colors in the mesh**, and has no templates: its parts name no
+  filament.
 
 Not shown are a color that a modifier gives inside a part, a change of filament at a
 layer, and the second color of a filament of several.

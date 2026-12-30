@@ -11,7 +11,7 @@ the tags at the top, and the models below.
 - Press **3D** to turn the model in your browser. Drag to turn, and scroll to
   zoom.
 
-The 3D view opens 22 model formats, such as STL, 3MF, OBJ, FBX, Blender and
+The 3D view opens 26 model formats, such as STL, 3MF, OBJ, FBX, STEP, Blender and
 CHITUBOX. The page [Model formats](model-formats.md) lists every format, and what
 the tool shows of each. A model that is too large for the 3D view can still be
 downloaded.
@@ -67,6 +67,9 @@ PrusaSlicer and similar programs.*
 
 A project that prints in two or more colors shows a square for each color beside
 its name, and opens in its colors in the 3D view.
+
+A STEP file with two or more colors opens in its colors too. You can try other colors
+on the STEP file in the 3D view, but you cannot save the colors as a template.
 
 ### Try other colors
 

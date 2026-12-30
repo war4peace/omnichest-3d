@@ -33,6 +33,7 @@ license text of each package is installed beside the package.
 | anyio | MIT |
 | av | BSD-3-Clause, with [FFmpeg](#in-the-docker-image) inside |
 | bcrypt | Apache-2.0 |
+| cascadio | MIT, with [OpenCASCADE](#in-the-docker-image) inside |
 | cffi | MIT-0 |
 | click | BSD-3-Clause |
 | contourpy | BSD-3-Clause |
@@ -95,6 +96,14 @@ source code is at:
   [PyAV](https://github.com/PyAV-Org/pyav-ffmpeg)
 - [x264](https://www.videolan.org/developers/x264.html)
 - [x265](https://www.videolan.org/developers/x265.html)
+
+**OpenCASCADE** comes inside the Python package `cascadio`, which reads STEP and IGES
+files. OpenCASCADE is under the LGPL, version 2.1, with an exception of its own. The
+tool ships OpenCASCADE unchanged, and runs it as a separate program. The license text
+is installed beside the package, and the source code is at:
+
+- [OpenCASCADE](https://github.com/Open-Cascade-SAS/OCCT), as built by
+  [cascadio](https://github.com/trimesh/cascadio)
 
 ## In the helpers
 
