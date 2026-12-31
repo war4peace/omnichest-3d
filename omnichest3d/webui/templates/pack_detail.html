@@ -30,8 +30,8 @@
    came from, which only the browser knows. #}
 <p><a href="/packs" data-back-to-list>&laquo; Back to packs</a></p>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
-{% if notice %}<p class="job-busy" role="status">{{ notice }}</p>{% endif %}
-<h2>{{ pack.display_name }}</h2>
+<div id="pack-notice">{% if notice %}<p class="job-busy" role="status">{{ notice }}</p>{% endif %}</div>
+<h2 id="pack-name">{{ pack.display_name }}</h2>
 {% if user.role == 'admin' and pack.original_name and pack.original_name != pack.display_name %}
 {# The name its folder had before the import's renaming, an admin's to put
    back. A <div>, for the same reason .pack-actions is: the button is a form.
@@ -64,7 +64,11 @@
    Changing it enters the SAME flow the action panel's Change category
    does, with a selection of one - a recategorization moves a folder on
    disk under the library lock, so it keeps its preview and its
-   refusals here rather than becoming a dropdown that saves itself. #}
+   refusals here rather than becoming a dropdown that saves itself.
+
+   Drawn again, with the notice and the name, when the pack has moved to
+   another library while the page was open (base.html, data-moved-pack). #}
+<div id="pack-place" data-packs-moved="{{ moved_mark }}" data-moved-pack="{{ pack.id }}">
 <p class="pack-category">
   Category:
   {% if pack.category %}
@@ -79,8 +83,15 @@
 {% if pack_library %}
 {# Which library - which share - the pack is in, once there is more than
    one. An admin's, like the folder's path. #}
-<p class="pack-library">Library: <a href="/admin/libraries?library={{ pack_library.id }}">{{ pack_library.label }}</a></p>
+<p class="pack-library">
+  Library: <a href="/admin/libraries?library={{ pack_library.id }}">{{ pack_library.label }}</a>
+  {% if not write_refusal %}
+  <a class="button" href="/admin/packs/library?ids={{ pack.id }}&amp;back=/packs/{{ pack.id }}"
+     data-fetch-modal="Move to another library">Move to library&hellip;</a>
+  {% endif %}
+</p>
 {% endif %}
+</div>
 {# Tags are a property of the PACK, so they live here and never on a
    model row. #}
 {% include "partials/pack_tags.html" %}
@@ -217,14 +228,14 @@
        relative path, which is what makes `upright m60` find
        `Upright/M60 Gunner.stl`.
 
-       Outside #pack-models on purpose - the box must not be swapped out
-       from under the cursor while somebody is typing in it. #}
-    <form class="search-bar model-search" method="get" action="/packs/{{ pack.id }}">
-      {# A search made inside a folder stays in that folder. hx-include
-         is what carries it - htmx sends the element's own value for a
-         GET, not the form's, so without this the folder would be
-         dropped on the first keystroke while the no-JS submit kept it. #}
-      {% if folder is not none %}<input type="hidden" name="folder" value="{{ folder }}">{% endif %}
+       Outside #pack-files on purpose - the box must not be swapped out
+       from under the cursor while somebody is typing in it.
+
+       A search stays in the tab and the folder it is made in: the list
+       holds both as fields of this form (partials/pack_tabs.html), and
+       hx-include carries them - htmx sends the element's own value for a
+       GET, not the form's. #}
+    <form class="search-bar model-search" id="pack-filter" method="get" action="/packs/{{ pack.id }}">
       <input type="search" name="q" value="{{ q }}"
              placeholder="Filter this pack&rsquo;s files"
              aria-label="Search this pack"
@@ -236,24 +247,7 @@
         <code>?</code> for a single character.
       </div>
     </form>
-    {# Pinned to the top of the list together, so a choice made at row 80
-       is on screen with its answer - and one pinned block rather than
-       two, which would stack on top of each other. Outside #pack-models,
-       so a search or a folder click swaps neither.
-
-       The selection bar: what the ticked models are for.
-
-       #open-status: what the helper answered, in one place for the whole
-       page, because the menu that asked closes as soon as it has asked. #}
-    <div class="list-head">
-      {% include "partials/model_selection.html" %}
-      {% if offer and offer.paired %}
-      <div id="open-status" class="open-status-area"></div>
-      {% endif %}
-    </div>
-    <div id="pack-models">
-      {% include "partials/model_list.html" %}
-    </div>
+    {% include "partials/pack_files.html" %}
   </div>
 </div>
 {% endblock %}

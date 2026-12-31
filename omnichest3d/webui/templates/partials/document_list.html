@@ -1,0 +1,38 @@
+{# The Documents tab: the models' list with a document's columns. Its folders
+   are those that hold documents, and only lead to them: what is done with a
+   whole folder is done on the Models tab. #}
+{% include "partials/pack_tabs.html" %}
+{% include "partials/filter_note.html" %}
+<nav class="folder-nav" aria-label="Folders in this pack">
+  <p class="folder-crumbs">{% include "partials/folder_crumbs.html" %}</p>
+  {% if folder_children %}
+  <ul class="folder-children">
+    {% for child in folder_children %}
+    <li>
+      <a href="{{ folder_url(child.path) }}" hx-get="{{ folder_url(child.path) }}"
+         hx-target="#pack-models" hx-push-url="true">{{ child.name }}</a>
+      <span class="folder-count">{{ child.file_count }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</nav>
+
+{% if not documents %}
+<p>{% if q %}No documents in this pack match &ldquo;{{ q }}&rdquo;.{% else %}No documents in this folder.{% endif %}</p>
+{% else %}
+<table class="model-list">
+  <thead>
+    <tr>
+      <th class="select-col"></th>
+      <th></th>
+      <th>File</th>
+      <th class="size-col">Size</th>
+      <th>Download</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% include "partials/document_rows.html" %}
+  </tbody>
+</table>
+{% endif %}

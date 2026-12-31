@@ -92,8 +92,8 @@ class NeedsAttentionReason(Enum):
     OVERLAPS_A_PACK = "overlaps_a_pack"
     # The library chosen for this pack in the pre-check cannot be written now
     # - read-only, or not there. Held rather than filed somewhere else: a
-    # pack cannot be moved to another library yet, so one filed in the wrong
-    # one stays there.
+    # pack filed in the wrong library is moved out of it again by a copy of
+    # all its files.
     LIBRARY_NOT_WRITABLE = "library_not_writable"
     # A run result, never a pre-check hold: the download held no model,
     # only pictures, documents, videos and programs, and its library

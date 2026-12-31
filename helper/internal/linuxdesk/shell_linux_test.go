@@ -53,7 +53,7 @@ func waitForLog(t *testing.T, out *lockedLog, part string) string {
 }
 
 // The helper on the Linux test desktop, started from SSH, opened nothing
-// when My computers was clicked for, and said nothing. An opener that
+// when the Computers page was clicked for, and said nothing. An opener that
 // fails is logged, with what it said and, with no screen, why.
 func TestAnOpenerThatFailsIsLoggedWithWhatItSaid(t *testing.T) {
 	out := capturedLog(t)

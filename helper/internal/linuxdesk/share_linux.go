@@ -62,7 +62,7 @@ func (d *Desktop) ShareOf(folder string) (string, string) {
 }
 
 // StartUpdate is not offered on Linux (Platform.UpdatesItself): its
-// update is downloaded from My computers.
+// update is downloaded from the Computers page.
 func (d *Desktop) StartUpdate(string) error {
 	return errors.New("the helper does not install its own update on Linux")
 }

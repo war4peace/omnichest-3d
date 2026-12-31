@@ -162,6 +162,17 @@ def _holding(path: Path | str, mountinfo: str) -> tuple[str, str, str, str] | No
     return best
 
 
+def one_mount(one: Path | str, other: Path | str) -> bool:
+    """Whether both paths are below one mount point, so that a rename can
+    take a folder from the one to the other: across two, Linux refuses it,
+    even where one disk is mounted twice. False where nobody can tell."""
+    mountinfo = _read_mountinfo()
+    if mountinfo is None:
+        return False
+    first = _holding(one, mountinfo)
+    return first is not None and first == _holding(other, mountinfo)
+
+
 def _unraid_share(path: Path | str, point: str, root: str) -> str | None:
     """The Unraid user share a folder in a mount of Unraid's share
     filesystem is in: the first folder of where it sits in that

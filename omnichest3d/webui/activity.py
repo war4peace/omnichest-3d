@@ -9,7 +9,8 @@ readers draw it: every page's top bar (an admin's and a viewer's), the
 admin's panel, and the Windows helper's `GET /api/helper/v1/activity`.
 
 The paused tasks are the one part the database holds - a library's
-paused import, a library's paused thumbnails - and with them each
+paused import, a library's paused thumbnails, the moves of packs to
+another library that are paused, wait or are over - and with them each
 library's label. They are read by `LibraryGlance`, a row per library at
 most every thirty seconds and at once after a Pause or a Resume, so the
 bar costs a page no query.
@@ -43,6 +44,7 @@ from omnichest3d.webui.job_payloads import (
     CategoryMerge,
     CategoryRename,
     Forgetting,
+    MovingPacks,
     Refreshing,
     ThumbnailPass,
     ThumbnailPasses,
@@ -60,10 +62,17 @@ SLOTS = (
     ("print-archive", "print_archive_jobs"),
     ("database", "database_jobs"),
     ("looks", "look_jobs"),
+    ("moves", "move_jobs"),
 )
 
 #: The slot nothing waits for: a look gives way (webui/library_looks.py).
 LOOKS = "looks"
+
+#: The slot of packs moved to another library (webui/pack_mover.py), and its
+#: job. A move can last for days, so nothing that needs a quiet moment waits
+#: for its end: the exchange of a pack does the waiting.
+MOVES = "moves"
+MOVE_ACTION = "pack_moving"
 
 #: A category's new name, and several made one, in a slot of their own:
 #: the pipeline's keeps Prepare's list, and the import's jobs are each one
@@ -179,6 +188,10 @@ KINDS: dict[str, Kind] = {
         page="/admin/categories",
         unit="packs",
     ),
+    # From the line, which goes on after a restart (webui/pack_mover.py).
+    MOVE_ACTION: Kind(
+        "Move", "Moving packs to another library", "packs being moved to another library", unit="packs", pauses=True
+    ),
     # By themselves in a Docker install: after a start of the server
     # (webui/library_looks.py), and at their hours (webui/library_hours.py).
     LOOK_ACTION: Kind(
@@ -247,7 +260,7 @@ def _kind(slot: str, job) -> Kind:
 def _words(kind: Kind, library: str | None, payload: Any = None) -> str:
     if isinstance(payload, Forgetting) and payload.again and library:
         return f"Clearing “{library}” to read it again"
-    if isinstance(payload, CategoryRename | CategoryMerge):
+    if isinstance(payload, CategoryRename | CategoryMerge | MovingPacks):
         return payload.words
     return kind.words + (kind.where.format(library=f"“{library}”") if library and kind.where else "")
 
@@ -258,7 +271,19 @@ def words_of(slot: str, job) -> str:
     return _words(_kind(slot, job), None, job.payload)
 
 
+def move_words(packs: int, to: str) -> str:
+    """*Moving 10 packs to “Models”*."""
+    return f"Moving {'1 pack' if packs == 1 else f'{packs:,} packs'} to “{to}”"
+
+
+def move_page(move_id: int) -> str:
+    """The page of a move of packs to another library."""
+    return f"/admin/packs/moves/{move_id}"
+
+
 def _page(kind: Kind, folder_id: int | None, job) -> str:
+    if isinstance(job.payload, MovingPacks):
+        return move_page(job.payload.move_id)
     if "{id}" in kind.page:
         if folder_id is None:
             return "/admin/libraries"
@@ -291,6 +316,15 @@ class Task:
     #: How long the work its time left is taken over has gone on, for
     #: the words after it (pace.left_words); None where nothing says.
     paced_seconds: float | None = None
+    #: Its share done where that is not its numbers': of packs moved to
+    #: another library, by their size, since one can be a thousand times
+    #: another.
+    part: float | None = None
+    #: The move of packs that it is, which has a Stop beside its Pause, and
+    #: ends at once: the copy in hand is removed.
+    move_id: int | None = None
+    #: What it waits for, in the words that its own words end with.
+    waits_for: str | None = None
 
     @property
     def left_words(self) -> str:
@@ -301,6 +335,8 @@ class Task:
     @property
     def share(self) -> float | None:
         """Its share done, 0 to 1; None while its total is not known."""
+        if self.part is not None:
+            return min(1.0, max(0.0, self.part))
         if not self.total or self.done is None:
             return None
         return min(1.0, max(0.0, self.done / self.total))
@@ -335,7 +371,8 @@ class Task:
         """*Pausing after the current one*, or None while it goes on."""
         if not self.stopping:
             return None
-        return f"{'Pausing' if self.pauses else 'Stopping'} after the current one"
+        doing = "Pausing" if self.pauses else "Stopping"
+        return doing if self.move_id is not None else f"{doing} after the current one"
 
     @property
     def tray_line(self) -> str:
@@ -374,7 +411,15 @@ class Task:
         library alone; the backfill goes on to the next."""
         if self.slot == "thumbnails" and self.folder_id is not None:
             return f"/admin/libraries/{self.folder_id}/thumbnails/hold"
+        if self.move_id is not None:
+            return f"{move_page(self.move_id)}/pause"
         return f"/admin/jobs/{self.slot}/cancel"
+
+    @property
+    def end_url(self) -> str | None:
+        """Where the Stop beside its Pause posts, for a task that has
+        both."""
+        return f"{move_page(self.move_id)}/stop" if self.move_id is not None else None
 
 
 @dataclass(frozen=True)
@@ -387,6 +432,19 @@ class Paused:
     folder_id: int
     since: str | None
     resume_url: str
+    #: Why the tool paused it, in a sentence; "" where an admin did.
+    why: str = ""
+    #: The move of packs that it is, which has a page, and a Stop beside its
+    #: Resume.
+    move_id: int | None = None
+
+    @property
+    def page(self) -> str | None:
+        return move_page(self.move_id) if self.move_id is not None else None
+
+    @property
+    def end_url(self) -> str | None:
+        return f"{move_page(self.move_id)}/stop" if self.move_id is not None else None
 
 
 @dataclass(frozen=True)
@@ -443,6 +501,34 @@ class Waiting:
     folder_id: int
     library: str
 
+    @property
+    def words(self) -> str:
+        return f"“{self.library}” waits to be added"
+
+    @property
+    def page(self) -> str:
+        return f"/admin/libraries?library={self.folder_id}"
+
+    @property
+    def leave_url(self) -> str:
+        return f"/admin/libraries/{self.folder_id}/line/leave"
+
+
+@dataclass(frozen=True)
+class WaitingMove:
+    """A move of packs in the line of moves (webui/pack_mover.py)."""
+
+    move_id: int
+    words: str
+
+    @property
+    def page(self) -> str:
+        return move_page(self.move_id)
+
+    @property
+    def leave_url(self) -> str:
+        return f"{move_page(self.move_id)}/stop"
+
 
 @dataclass(frozen=True)
 class Activity:
@@ -450,12 +536,15 @@ class Activity:
     paused: tuple[Paused, ...] = ()
     finished: tuple[Finished, ...] = ()
     ready: tuple[Ready, ...] = ()
-    waiting: tuple[Waiting, ...] = ()
+    waiting: tuple[Waiting | WaitingMove, ...] = ()
     #: What holds every library alone, and what holds or reads any of
     #: them (LibraryLock.alone, in_use): why the bar greys out what it
     #: greys out (webui/greyed.py).
     alone: str | None = None
     in_use: str | None = None
+    #: The mark of what moves to another library have changed in the lists
+    #: so far (pack_mover.MovedPacks), for a page drawn before.
+    packs_moved: str = ""
 
     @property
     def shown(self) -> tuple[Task, ...]:
@@ -486,6 +575,10 @@ class _Glanced:
     paused: tuple[Paused, ...]
     ready: tuple[Ready, ...] = ()
     waiting: tuple[Waiting, ...] = ()
+    moves: tuple[WaitingMove, ...] = ()
+    #: The moves that are over, until an admin dismisses each: with several in
+    #: the line, a slot's last job would tell of the last one alone.
+    moved: tuple[Finished, ...] = ()
 
 
 class LibraryGlance:
@@ -562,7 +655,57 @@ def _glance(conn) -> _Glanced:
         for row in library_db.libraries_ready(conn)
     )
     waiting = tuple(Waiting(one.folder_id, labels[one.folder_id]) for one in library_db.adding_line(conn))
-    return _Glanced(labels, tuple(paused), ready, waiting)
+    moves: list[WaitingMove] = []
+    for move in library_db.pack_moves_in_line(conn):
+        to = labels[move.to_folder_id]
+        words = move_words(library_db.move_counts(conn, move.id).packs, to)
+        if move.state != library_db.MOVE_PAUSED:
+            moves.append(WaitingMove(move.id, words))
+            continue
+        paused.append(
+            Paused(
+                MOVE_ACTION,
+                f"{words} is paused",
+                to,
+                move.to_folder_id,
+                None,
+                f"{move_page(move.id)}/resume",
+                why=move.paused_for,
+                move_id=move.id,
+            )
+        )
+    moved = tuple(_finished_move(conn, move, labels) for move in library_db.results_of_moves(conn))
+    return _Glanced(labels, tuple(paused), ready, waiting, tuple(moves), moved)
+
+
+def _finished_move(conn, move: library_db.PackMove, labels: dict[int, str]) -> Finished:
+    """A move that is over, as a slot's last job is listed."""
+    counts = library_db.move_counts(conn, move.id)
+    lines = [moved_words(counts)]
+    if counts.packs > counts.moved:
+        left = counts.packs - counts.moved
+        lines.append(f"{left:,} {'pack was' if left == 1 else 'packs were'} not moved. The page of the move says why.")
+    if counts.noted:
+        lines.append(
+            f"The old {'folder of 1 pack' if counts.noted == 1 else f'folders of {counts.noted:,} packs'} "
+            "could not be deleted completely. The page of the move names the files."
+        )
+    return Finished(
+        slot=MOVES,
+        kind=MOVE_ACTION,
+        words=move_words(counts.packs, labels[move.to_folder_id]),
+        outcome="stopped" if move.state == library_db.MOVE_STOPPED else "finished",
+        at=move.ended_at,
+        lines=tuple(lines),
+        page=move_page(move.id),
+        # What Dismiss sends back; a job sends when it started.
+        started_at=str(move.id),
+    )
+
+
+def moved_words(counts: library_db.MoveCounts) -> str:
+    """*Moved 3 of 10 packs.*"""
+    return f"Moved {counts.moved:,} of {counts.packs:,} {'pack' if counts.packs == 1 else 'packs'}."
 
 
 def _seconds_since(moment: str | None) -> float | None:
@@ -638,6 +781,13 @@ def _task(slot: str, job, state, labels: dict[int, str]) -> Task:
         if seconds is None and not job.progress.own_time_left:
             seconds = job.seconds_left()
             paced = job.paced_seconds()
+    move = job.payload if isinstance(job.payload, MovingPacks) else None
+    part = None
+    if move is not None:
+        # The job counts bytes, which its share and its time left are of; its
+        # numbers are the packs.
+        part = done / total if total and done is not None else 0.0
+        done, total = move.progress.settled, move.progress.packs
     return Task(
         slot=slot,
         kind=job.action,
@@ -651,13 +801,15 @@ def _task(slot: str, job, state, labels: dict[int, str]) -> Task:
         unit=unit,
         seconds_left=seconds,
         page=_page(kind, folder_id, job),
-        pauses=kind.pauses,
+        pauses=kind.pauses and not (move is not None and move.ending.is_set()),
         # A library's Pause stops its thumbnails' pass, not the job: the
         # job's cancel stays clear, and the card went on saying Running
         # with its Pause and its time left.
         stopping=job.cancel_requested or (isinstance(job.payload, ThumbnailPass) and job.payload.pausing),
         started_at=job.started_at,
         paced_seconds=paced,
+        part=part,
+        move_id=move.move_id if move is not None else None,
     )
 
 
@@ -736,10 +888,16 @@ def snapshot(state, glance: bool = True) -> Activity:
             if job.action == IMPORT_ACTION and getattr(state.import_tracker, "share_away", ""):
                 waits_for = "the folder of the library is not there"
             if waits_for is not None:
-                task = replace(task, words=f"{task.words} waits: {waits_for}", seconds_left=None)
+                task = replace(
+                    task, words=f"{task.words} waits: {waits_for}", seconds_left=None, waits_for=waits_for
+                )
             tasks.append(task)
-        elif not _dismissed(state, slot, job):
+        # A move that is over is the glance's, and one that ended with an
+        # error is paused, with the error.
+        elif slot != MOVES and not _dismissed(state, slot, job):
             finished.append(_finished(slot, job, glanced.labels))
+    moving = {one.move_id for one in tasks if one.move_id is not None}
+    finished.extend(one for one in glanced.moved if one.page not in {task.page for task in tasks})
     tasks.sort(key=lambda one: one.started_at)
     finished.sort(key=lambda one: one.at or "", reverse=True)
     # A library's thumbnails being drawn are not paused, whatever the
@@ -751,6 +909,7 @@ def snapshot(state, glance: bool = True) -> Activity:
         for one in glanced.paused
         if not (one.kind == "thumbnail_backfill" and one.folder_id in drawing)
         and not (one.kind == IMPORT_ACTION and one.folder_id in importing)
+        and not (one.move_id is not None and one.move_id in moving)
     )
     # Its adding's own line, finished, would say the same thing twice.
     ready = {one.folder_id for one in glanced.ready}
@@ -765,10 +924,14 @@ def snapshot(state, glance: bool = True) -> Activity:
         paused,
         tuple(finished),
         ready=glanced.ready,
-        # Its own adding may have begun since the glance.
-        waiting=tuple(one for one in glanced.waiting if one.folder_id not in importing),
+        # Its own adding, and a move, may have begun since the glance.
+        waiting=(
+            *(one for one in glanced.waiting if one.folder_id not in importing),
+            *(one for one in glanced.moves if one.move_id not in moving),
+        ),
         alone=lock.alone if lock is not None else None,
         in_use=lock.in_use if lock is not None else None,
+        packs_moved=mover.moved.mark if (mover := getattr(state, "pack_mover", None)) is not None else "",
     )
 
 
@@ -777,9 +940,10 @@ def anything_running(state, *, besides: str | None = None) -> str | None:
     slot but `besides`, the library lock's holders (a folder move, a
     pack's delete) and the Delete now queue. What a copy of the database
     with its pictures waits for, and a restore refuses over. Never a look,
-    which lets either go first."""
+    which lets either go first, nor a move of packs, which lets a backup go
+    first and is stopped by a restore, as by a restart."""
     for slot, attribute in SLOTS:
-        if slot in (besides, LOOKS):
+        if slot in (besides, LOOKS, MOVES):
             continue
         job = getattr(getattr(state, attribute, None), "current", None)
         if job is not None and job.status == "running":

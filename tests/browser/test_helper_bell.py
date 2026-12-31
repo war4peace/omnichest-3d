@@ -1,8 +1,8 @@
 """The bell in the top bar.
 
 While a computer runs an older helper than this server offers, a bell
-sits left of the warning triangle, on every page, My computers
-included, and lists each computer on hover with a link to My computers;
+sits left of the warning triangle, on every page, the Computers page
+included, and lists each computer on hover with a link to the Computers page;
 an admin's lists every account's. It rides on the top bar's poll, so it
 comes and goes without a reload.
 """
@@ -91,12 +91,12 @@ def test_the_bell_sits_left_of_the_triangle_and_lists_every_account_s_computers_
     assert [line.strip() for line in listing.locator(".helper-bell-line").all_inner_texts()] == [
         "WORKSHOP-PC runs an older helper (0.1.5+cfa23ba). The update is 0.1.6+aaaaaaa.",
         "LAPTOP (viewer) runs an older helper (0.1.5+cfa23ba). The update is 0.1.6+aaaaaaa.",
-        "My computers has the update.",
+        "The Computers page has the update.",
     ]
     # Inside the window, and the pointer can cross to its link.
     box = listing.bounding_box()
     assert box["x"] >= 0 and box["x"] + box["width"] <= 1280
-    listing.get_by_role("link", name="My computers").hover()
+    listing.get_by_role("link", name="Computers").hover()
     expect(listing).to_be_visible()
 
 

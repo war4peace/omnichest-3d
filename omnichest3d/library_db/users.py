@@ -617,7 +617,7 @@ def list_client_computers(conn: sqlite3.Connection, user_id: int | None = None) 
 
 
 def tested_slicers(conn: sqlite3.Connection, platform: str = "windows") -> frozenset[str]:
-    """The ids of the slicers ticked as tested on My computers for one
+    """The ids of the slicers ticked as tested on the Computers page for one
     platform's helpers (schema 73; per platform since schema 76): for
     the whole server, every computer on that platform."""
     return frozenset(

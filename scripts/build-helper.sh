@@ -213,7 +213,7 @@ build() {
     dest="$DEST_ROOT/$platform"
     mkdir -p "$dest"
     # The licences of what is compiled into it, which each asks to go
-    # with a copy handed on; My computers links them beside the hash.
+    # with a copy handed on; the Computers page links them beside the hash.
     # Written first, aside, and put beside the program once it is built:
     # a module whose licence cannot be found stops the build before
     # anything served changes.

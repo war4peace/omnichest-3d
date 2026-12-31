@@ -114,7 +114,7 @@ def _page(
     context = _CONTEXTS.get(step.key, lambda *_: {})(config, conn, session)
     if step.key == new_library_pages.LIBRARY.key:
         checked = said.pop("checked", None)
-        context = {**context, **found_context(conn, checked, chosen)}
+        context = {**context, **found_context(conn, config, checked, chosen)}
         if context["found"] is not None:
             context["above_at"] = f"/setup/{step.key}?{urlencode({'path': context['found'].above})}"
     return render(

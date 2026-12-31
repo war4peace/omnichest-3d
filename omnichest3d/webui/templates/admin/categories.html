@@ -5,7 +5,7 @@
 {% set here = 'categories' %}
 {% include "admin/_nav.html" %}
 <h2>Categories
-  {% call help('categories-help', 'About categories') %}A category is the folder a pack is in. Renaming or merging one moves its packs in every library that has it, and each pack stays in its own library.<br><br>Hiding a category hides its packs from viewers, and any pack added to it later. Admins still see them, marked <span class="badge badge-hidden">hidden</span>. The files can still be opened on the network share.{% endcall %}</h2>
+  {% call help('categories-help', 'About categories') %}A category is the folder a pack is in. Renaming or merging one moves its packs in every library that has it, and each pack stays in its own library.<br><br>Moving categories to another library moves all their packs. If the other library does not have a category yet, the tool creates the category there.<br><br>Hiding a category hides its packs from viewers, and any pack added to it later. Admins still see them, marked <span class="badge badge-hidden">hidden</span>. The files can still be opened on the network share.{% endcall %}</h2>
 {% include "partials/category_job.html" %}
 {#
 What each category holds in each library (webui/categories.py). The
@@ -16,7 +16,9 @@ arrow key at once. The script below keeps what is ticked for Merge…
 through each of them.
 #}
 {% set redraw = 'hx-target="#categories" hx-select="#categories" hx-swap="outerHTML settle:0ms"' | safe %}
-<div id="categories">
+{# data-packs-moved: a move to another library changes these numbers while
+   the page is open (base.html). #}
+<div id="categories" data-packs-moved="{{ moved_mark }}">
   <div class="cat-tools">
     <div class="stats-switch" role="radiogroup" aria-label="The numbers are">
       {% for choice in page.choices %}
@@ -29,7 +31,11 @@ through each of them.
       <input type="hidden" name="show" value="{{ page.show }}">
       <input type="hidden" name="sort" value="{{ page.sort }}">
       <button type="submit" id="merge-categories" data-fetch-modal="Merge categories" data-needs-alone>Merge&hellip;</button>
-      <span class="meta" id="ticked-categories" role="status">Select two or more categories to merge them.</span>
+      {% if page.movable %}
+      {# Beside anything that needs a library: a move waits its turn. #}
+      <button type="submit" id="move-categories" formaction="/admin/packs/library" data-fetch-modal="Move to library">Move to library&hellip;</button>
+      {% endif %}
+      <span class="meta" id="ticked-categories" role="status"></span>
       <button type="button" class="cat-untick" id="untick-categories" hidden>Deselect all</button>
     </form>
     {% if busy_notice %}
@@ -44,7 +50,7 @@ through each of them.
   <table class="merge-table cat-table">
     <thead>
       <tr>
-        <th scope="col" class="cat-tick" aria-label="Select to merge"></th>
+        <th scope="col" class="cat-tick" aria-label="Select"></th>
         {% for heading in page.headings %}
         <th scope="col" class="{{ 'num ' if heading.numeric }}{{ 'is-on' if heading.direction }}"
             {%- if heading.direction %} aria-sort="{{ heading.direction }}"{% endif %}>
@@ -60,7 +66,7 @@ through each of them.
     <tbody>
       {% for row in page.rows %}
       <tr>
-        <td class="cat-tick"><input type="checkbox" name="name" value="{{ row.name }}" form="category-ticks" data-packs="{{ row.packs }}" data-needs-alone autocomplete="off" aria-label="Select {{ row.name }}"></td>
+        <td class="cat-tick"><input type="checkbox" name="name" value="{{ row.name }}" form="category-ticks" data-packs="{{ row.packs }}"{% if not page.movable %} data-needs-alone{% endif %} autocomplete="off" aria-label="Select {{ row.name }}"></td>
         <td><a href="{{ row.link }}">{{ row.name }}</a>{% if row.hidden %} <span class="badge badge-hidden">hidden</span>{% endif %}</td>
         {% for number in row.numbers %}
         <td class="num{{ ' cat-total' if loop.last }}">{% if number.link %}<a href="{{ number.link }}">{{ number.text }}</a>{% else %}<span class="cat-none">{{ number.text }}</span>{% endif %}</td>
@@ -101,15 +107,17 @@ through each of them.
   </table>
 </div>
 <script>
-  // What is ticked for Merge…, kept here while the table is drawn again in
-  // another order, and gone with the page. Two categories, or _UNSORTED
-  // alone, can be merged.
+  // What is ticked for Merge… and Move to library…, kept here while the table
+  // is drawn again in another order, and gone with the page. Two categories, or
+  // _UNSORTED alone, can be merged, and one or more moved. The second button is
+  // there only with a library to move to.
   (function () {
     var ticked = new Set();
     function boxes() { return document.querySelectorAll('.cat-table input[name=name][form=category-ticks]'); }
     function packs(count) { return count.toLocaleString('en-US') + (count === 1 ? ' pack' : ' packs'); }
     function count() {
       var merge = document.getElementById('merge-categories');
+      var move = document.getElementById('move-categories');
       if (!merge) { return; }
       var total = 0, names = 0, unsorted = false;
       boxes().forEach(function (box) {
@@ -121,14 +129,18 @@ through each of them.
         unsorted = unsorted || box.value.toLowerCase() === '_unsorted';
       });
       var enough = names > 1 || unsorted;
+      var said = (names === 1 ? '1 category' : names.toLocaleString('en-US') + ' categories') + ' selected, ' + packs(total) + '.';
       document.getElementById('ticked-categories').textContent =
-        !names ? 'Select two or more categories to merge them.'
-        : !enough ? '1 category selected. Select one more to merge them.'
-        : (names === 1 ? '1 category' : names.toLocaleString('en-US') + ' categories') + ' selected, ' + packs(total) + '.';
+        !names ? (move ? 'Select one or more categories to move to another library, or two or more to merge.'
+                       : 'Select two or more categories to merge them.')
+        : enough ? said
+        : move ? said + ' Select one more to merge.'
+        : '1 category selected. Select one more to merge them.';
       document.getElementById('untick-categories').hidden = !names;
       // While something holds a library the button is greyed out with the
       // reason (base.html, greyOut), which is drawn again after this.
       if (!merge.hasAttribute('data-greyed')) { merge.disabled = !enough; }
+      if (move && !move.hasAttribute('data-greyed')) { move.disabled = !names; }
     }
     document.addEventListener('change', function (evt) {
       if (!evt.target.matches('.cat-table input[form=category-ticks]')) { return; }
@@ -141,6 +153,12 @@ through each of them.
       count();
       var first = boxes()[0];
       if (first) { first.focus({ preventScroll: true }); }
+    });
+    // A move to another library took packs out of these numbers, or brought
+    // them back.
+    document.addEventListener('omnichest:packs-moved', function () {
+      htmx.ajax('GET', window.location.pathname + window.location.search,
+                { target: '#categories', select: '#categories', swap: 'outerHTML settle:0ms' });
     });
     // After a redraw, and after the top bar has greyed out or given back.
     document.addEventListener('htmx:afterSettle', function () { setTimeout(count, 0); });

@@ -70,7 +70,7 @@ type Recipe struct {
 	// them without regard to case.
 	Mac []string
 	// Whether a slicer is tested is not here: it is ticked on the server's
-	// My computers page, for every computer, and each wait brings the
+	// Computers page, for every computer, and each wait brings the
 	// ticks. A list built in here could only be changed by building the
 	// helper again.
 }

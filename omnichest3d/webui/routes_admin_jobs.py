@@ -14,7 +14,7 @@ import logging
 import sqlite3
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from html import escape as esc
@@ -25,7 +25,7 @@ from fastapi.responses import RedirectResponse
 
 from omnichest3d import library_db, library_folders, settings
 from omnichest3d.config import Config
-from omnichest3d.execution import cut_off_run
+from omnichest3d.execution import cut_off_run, thumbnailing
 from omnichest3d.execution.library_import import (
     IMPORT_ACTION,
     THUMBNAILS_NO_ROOM,
@@ -75,15 +75,12 @@ from omnichest3d.execution.picture_thumbnails import shrink_large_pictures
 from omnichest3d.webui import activity, import_tabs, notices, print_archive_panel, routes_open
 from omnichest3d.webui.library_lock import LibraryLock
 from omnichest3d.webui.deps import (
-    get_category_jobs,
     get_config,
-    get_database_jobs,
     get_db,
     get_download_deletions,
-    get_import_jobs,
     get_import_tracker,
+    get_job_slots,
     get_library_lock,
-    get_look_jobs,
     get_pipeline_jobs,
     get_print_archive_jobs,
     get_thumbnail_backfill_jobs,
@@ -102,7 +99,6 @@ from omnichest3d.webui.admin_common import (
     _PIPELINE_ACTIONS,
     _PIPELINE_ACTIONS_THAT_MOVE_FOLDERS,
     _busy_notice,
-    _job_slots,
     _processing,
     _start_holding_the_library,
     _stopped_or,
@@ -644,6 +640,22 @@ def hand_a_pack_to_thumbnails(config: Config, jobs: PipelineJobRunner, folder_id
     return f"{waits}: this library's thumbnails are paused."
 
 
+def hand_packs_to_thumbnails(
+    conn: sqlite3.Connection, config: Config, jobs: PipelineJobRunner, folder_id: int, pack_ids: Iterable[int]
+) -> str:
+    """The same for several packs of one library: those that were folders the
+    tool had not read yet."""
+    to_draw = sum(
+        len(
+            library_db.pack_models_to_draw(
+                conn, pack_id, tuple(sorted(thumbnailing.RENDERABLE_EXTS)), drawing=thumbnailing.DRAWING_VERSION
+            )
+        )
+        for pack_id in pack_ids
+    )
+    return hand_a_pack_to_thumbnails(config, jobs, folder_id, to_draw)
+
+
 def hand_print_files_on(
     config: Config, report: RunReport, jobs: PipelineJobRunner | None, lock: LibraryLock
 ) -> str:
@@ -1148,12 +1160,7 @@ def pipeline_dashboard(
     session=Depends(require_admin),
     config: Config = Depends(get_config),
     jobs: PipelineJobRunner = Depends(get_pipeline_jobs),
-    thumbnail_jobs: PipelineJobRunner = Depends(get_thumbnail_backfill_jobs),
-    print_archive_jobs: PipelineJobRunner = Depends(get_print_archive_jobs),
-    import_jobs: PipelineJobRunner = Depends(get_import_jobs),
-    database_jobs: PipelineJobRunner = Depends(get_database_jobs),
-    category_jobs: PipelineJobRunner = Depends(get_category_jobs),
-    look_jobs: PipelineJobRunner = Depends(get_look_jobs),
+    slots: dict[str, PipelineJobRunner] = Depends(get_job_slots),
     lock: LibraryLock = Depends(get_library_lock),
     deletions: DownloadDeletions = Depends(get_download_deletions),
     # For the Tags column's <datalist>: the vocabulary the library
@@ -1225,10 +1232,7 @@ def pipeline_dashboard(
         "busy_notice": _busy_notice(
             request.app.state,
             busy,
-            _job_slots(
-                jobs, thumbnail_jobs, print_archive_jobs, import_jobs,
-                database_jobs, category_jobs, look_jobs,
-            ),
+            slots,
             lock,
         ),
         "user": session,
@@ -1315,22 +1319,16 @@ def cancel_job(
     request: Request,
     back: str = Form(""),
     session=Depends(require_admin),
-    jobs: PipelineJobRunner = Depends(get_pipeline_jobs),
-    thumbnail_jobs: PipelineJobRunner = Depends(get_thumbnail_backfill_jobs),
-    print_archive_jobs: PipelineJobRunner = Depends(get_print_archive_jobs),
-    import_jobs: PipelineJobRunner = Depends(get_import_jobs),
-    database_jobs: PipelineJobRunner = Depends(get_database_jobs),
-    category_jobs: PipelineJobRunner = Depends(get_category_jobs),
-    look_jobs: PipelineJobRunner = Depends(get_look_jobs),
+    slots: dict[str, PipelineJobRunner] = Depends(get_job_slots),
     tracker: ImportTracker = Depends(get_import_tracker),
     conn: sqlite3.Connection = Depends(get_db),
 ):
-    """Stop whatever is running in one slot - or, for the two jobs that
+    """Stop whatever is running in one slot - or, for the three jobs that
     resume after a restart, pause it.
 
-    One route for all seven rather than a Stop endpoint per panel: the
+    One route for all of them rather than a Stop endpoint per panel: the
     slots already have names, every one of them cancels the same way, and
-    the alternative is seven bodies that differ only in which dependency
+    the alternative is as many bodies that differ only in which dependency
     they read.
 
     Returns to the page the panel is on either way - the dashboard for all
@@ -1342,13 +1340,11 @@ def cancel_job(
     page where that panel says it is done, which is the true answer to what
     was asked.
     """
-    runner = _job_slots(
-        jobs, thumbnail_jobs, print_archive_jobs, import_jobs,
-        database_jobs, category_jobs, look_jobs,
-    ).get(slot)
+    runner = slots.get(slot)
     if runner is None:
         raise HTTPException(status_code=404, detail="No such job slot")
-    # Pause, for the import and the thumbnails: recorded BEFORE the cancel, so a
+    # Pause, for the import, the thumbnails and the packs moved to another
+    # library: recorded BEFORE the cancel, so a
     # server killed while the job finishes its last item finds it paused and
     # leaves it alone. A cancel with nothing recorded is what Restart sends, and
     # leaves the job `running` for the next start to resume.
@@ -1363,6 +1359,8 @@ def cancel_job(
             # - is simply stopped: pressing it again finishes it.
             tracker.pause_requested = True
             library_db.pause_import(conn, tracker.import_id)
+        elif slot == activity.MOVES:
+            request.app.state.pack_mover.pause_what_runs(conn)
     runner.cancel()
     activity.changed(request)
     page = _SLOT_PAGES.get(slot, "/admin/import")
@@ -1377,6 +1375,7 @@ _SLOT_PAGES = {
     "print-archive": print_archive_panel.PAGE,
     "categories": "/admin/categories",
     "looks": "/admin/libraries",
+    "moves": "/admin/libraries",
 }
 
 #: What waits for an import's content index: the two actions that judge

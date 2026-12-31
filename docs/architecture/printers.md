@@ -165,6 +165,10 @@ prints.
   paths of its print files in the same transaction, and their links stay.
 - **A file with odd numbers is not trusted.** Some resin files carry leftover memory
   where the weight should be. The weight is kept only if it fits the volume.
+- **The page of a print offers the file as a download**, and sends the file to no
+  printer.
+- **A viewer finds no print from the folder of a hidden pack**: not in the list, in the
+  counts, in the filters, on a page or as a download.
 - **The scan never adds a printer.** An archive names machines that were sold, or that
   belong to someone else.
 
@@ -240,6 +244,7 @@ next reading of its history would bring the prints back.
 | `execution/print_runs.py` | Reading a history, and linking its runs |
 | `execution/print_archive.py`, `print_folders.py` | The scan of the print files, and its folders |
 | `rendering/gcode_metadata.py`, `rendering/gcode3mf_metadata.py`, `rendering/pwmx_metadata.py` | The three readers |
+| `webui/print_file.py` | The file of a print, for *Download* and *Open folder* |
 | `execution/print_links.py` | Linking a print to its models |
 | `webui/printer_view.py`, `webui/printer_list.py`, `webui/printer_search.py` | States, places, the list and the search |
 | `webui/routes_printers.py`, `webui/routes_admin_printers.py`, `webui/routes_prints.py` | The pages |

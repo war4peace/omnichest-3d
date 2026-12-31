@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Move to another library - OmniChest 3D{% endblock %}
+{% block content %}
+<p><a href="{{ back }}">&laquo; Back to packs</a></p>
+<h2>{{ popup.title }}</h2>
+{% include "partials/pack_move_form.html" %}
+{% endblock %}

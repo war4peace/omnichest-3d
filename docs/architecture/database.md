@@ -45,6 +45,7 @@ two files in step:
 | `model_checks`, `thumbnail_failures`, `model_colours` | What the tool found out about a model |
 | `tags`, `pack_tags`, `user_marks`, `pack_covers` | What people added to a pack or a model |
 | `library_folders`, `library_imports`, `library_totals` | The libraries, their first reading and their statistics |
+| `pack_moves`, `pack_move_packs`, `pack_move_folders` | The moves of packs to another library, their packs, and the category folders that a move empties |
 | `print_jobs`, `print_job_objects`, `print_runs`, `printers` | Print files, what was on the plate, and what a printer did |
 | `users`, `sessions`, `client_computers` | Accounts, logins and paired computers |
 | `settings`, `meta` | Settings that were changed, and facts about the database itself |
@@ -139,17 +140,23 @@ because that folder may be the missing pack under another name. A refresh finds 
 ## A move the tool makes carries its row with it
 
 **Whatever moves a folder changes the row in the same operation.** Renaming, merging,
-splitting, changing a category and moving folders up all follow this rule. An operation
+splitting, changing a category, moving to another library and moving folders up all follow
+this rule. An operation
 that moved only the folder would make the next reading find a missing pack and a new
 pack, and everything that people did would be lost without an error.
 
-`execution/library_moves.py` holds the one way to rename or move a folder:
+`execution/library_moves.py` renames and moves folders for all of these except the move to
+another library:
 
 - **Within one disk, a move is a rename. Between two disks, a move is a copy** under a
   hidden name, which is renamed when the copy is complete. Then the old files go, each
   only if its copy has the same size and date.
 - **A copy that a restart cut off is settled at the next start.** An incomplete copy is
   removed, and a complete copy takes its place.
+
+`execution/move_packs.py` moves packs to another library, in the background and with a
+check of every file. [Moving packs to another
+library](libraries.md#moving-packs-to-another-library) has its rules.
 
 To test a new mover: move packs with it on a copy of a library, and then reconcile. The
 report must show nothing missing, nothing new and nothing moved.
@@ -238,7 +245,8 @@ is not stopped.
 | `library_db/handover.py` | What users added, when packs move or go |
 | `execution/reconcile.py`, `execution/pack_scan.py`, `execution/read_ahead.py` | The comparison with the disk |
 | `execution/moved_packs.py`, `execution/gone_packs.py` | Packs moved by hand, and missing packs |
-| `execution/library_moves.py` | The one way to move a folder |
+| `execution/library_moves.py` | Renaming and moving a folder |
+| `execution/move_packs.py` | Moving packs to another library |
 | `database_copies.py`, `webui/daily_backup.py` | Backups |
 | `database_export.py`, `database_uploads.py`, `database_restore.py` | Export, import and restore |
 | `appdata.py` | What is removed at a start |

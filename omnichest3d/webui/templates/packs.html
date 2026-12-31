@@ -189,8 +189,7 @@
     // reach, before the rest of the pages arrive.
     if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 
-    window.addEventListener('pagehide', function () {
-      if (!document.querySelector('#library [data-page-size]')) return;
+    function placeNow() {
       // The first three packs in sight, top to bottom: the first one
       // still in the list when the reader returns is put back where it
       // stood - not the pack they opened, which they may have deleted.
@@ -200,8 +199,11 @@
         var box = packs[i].getBoundingClientRect();
         if (box.bottom > 0) anchors.push({ pack: packs[i].getAttribute('data-pack'), top: box.top });
       }
-      var place = { address: here(), drawn: drawnState(), pages: pagesDrawn(), anchors: anchors, y: window.scrollY };
-      try { sessionStorage.setItem(PLACE_KEY, JSON.stringify(place)); } catch (e) { /* it opens at the top */ }
+      return { address: here(), drawn: drawnState(), pages: pagesDrawn(), anchors: anchors, y: window.scrollY };
+    }
+    window.addEventListener('pagehide', function () {
+      if (!document.querySelector('#library [data-page-size]')) return;
+      try { sessionStorage.setItem(PLACE_KEY, JSON.stringify(placeNow())); } catch (e) { /* it opens at the top */ }
     });
 
     // The place this page is to be put back to, decided once, when the
@@ -233,8 +235,10 @@
     function putBack() {
       var place = putting;
       putting = null;
-      // Scrolled by the reader while the pages came: theirs wins.
-      if (!place || window.scrollY !== 0) return;
+      // Scrolled by the reader while the pages came: theirs wins. Drawn
+      // again where the reader is, the list was scrolled all along, and at
+      // its top it stays there.
+      if (!place || (place.again ? place.y === 0 : window.scrollY !== 0)) return;
       var anchors = place.anchors || [];
       for (var i = 0; i < anchors.length; i++) {
         var pack = document.querySelector('#library [data-pack="' + CSS.escape(String(anchors[i].pack)) + '"]');
@@ -298,9 +302,109 @@
     });
     document.addEventListener('htmx:afterSwap', function (event) {
       if (!event.detail || !event.detail.target || event.detail.target.id !== 'library') return;
+      if (isRedraw(event.detail)) {
+        if (putting && !pagesToCome()) putBack();
+        return;
+      }
+      if (putting && putting.again) putting = null;
       var search = document.querySelector('.pack-search');
       var start = event.detail.target.getBoundingClientRect().top + window.scrollY - (search ? search.offsetHeight : 0);
       if (window.scrollY > start) window.scrollTo({ top: start, behavior: 'instant' });
+    });
+
+    // 8. Packs that a move to another library took out of the lists since
+    //    this one was drawn, or brought back (base.html). The list is drawn
+    //    again as it is on screen, with every page scrolled in: a pack that is
+    //    on its way goes, and one that has arrived is there. With none of
+    //    the packs on screen it is asked for quietly first, and left alone
+    //    where it would list the same packs. The reader keeps their place, and
+    //    is not interrupted: the list waits for a pop-up to close, for the
+    //    search box and an open dropdown to be done with, and for the tab to
+    //    be looked at.
+    var moved = null;     // what base.html said, until the list shows it
+    var asking = false;
+    var redraw = null;    // the address and the request of the drawing asked for
+    var waitTimer = null;
+
+    function interrupts() {
+      var row = document.querySelector('#library [data-search]');
+      var box = document.querySelector('.search-bar input[name="q"]');
+      var picking;
+      try {
+        picking = document.querySelector('#library select:open');
+      } catch (e) {  // a browser that does not know :open
+        picking = document.activeElement && document.activeElement.closest('#library select');
+      }
+      return Boolean(document.hidden || putting || picking || document.querySelector('.modal')
+        || (row && box && box.value !== row.getAttribute('data-search')));
+    }
+    function lists(root) {
+      var heading = root.querySelector('h2');
+      return [heading ? heading.textContent : ''].concat(Array.prototype.map.call(
+        root.querySelectorAll('[data-pack]'), function (el) { return el.getAttribute('data-pack'); })).join(' ');
+    }
+    function showsMoved() {
+      return !moved.packs || Array.prototype.some.call(packsOnScreen(), function (el) {
+        return moved.packs.indexOf(Number(el.getAttribute('data-pack'))) >= 0;
+      });
+    }
+    function asOnScreen() {
+      var at = new URL(window.location.href);
+      at.searchParams.set('pages', pagesDrawn());
+      return at.pathname + at.search;
+    }
+    function drawAgain() {
+      clearTimeout(waitTimer);
+      if (!moved || asking) return;
+      if (interrupts()) { waitTimer = setTimeout(drawAgain, 1000); return; }
+      asking = true;
+      if (!showsMoved()) { askQuietly(); return; }
+      redraw = { address: here(), path: asOnScreen(), refused: false };
+      function over() {
+        var refused = redraw.refused;
+        redraw = null;
+        asking = false;
+        if (refused) drawAgain(); else moved = null;
+      }
+      htmx.ajax('GET', redraw.path, { source: '#library', target: '#library', swap: 'innerHTML' }).then(over, over);
+    }
+    function askQuietly() {
+      var said = moved;
+      var library = document.getElementById('library');
+      var row = library.querySelector('[data-packs-moved]');
+      fetch(asOnScreen(), { headers: { 'HX-Request': 'true' } })
+        .then(function (answer) { return answer.ok ? answer.text() : null; })
+        .then(function (html) {
+          asking = false;
+          var fresh = html === null ? null : new DOMParser().parseFromString(html, 'text/html');
+          // Drawn since for another search, or not a list: signed out, say.
+          if (!fresh || !row.isConnected || !fresh.querySelector('[data-packs-moved]')) { moved = null; return; }
+          if (lists(fresh) === lists(library)) {
+            row.setAttribute('data-packs-moved', said.mark);
+            moved = null;
+            return;
+          }
+          moved = { packs: null, mark: said.mark };
+          drawAgain();
+        })
+        .catch(function () { asking = false; moved = null; });
+    }
+    document.addEventListener('omnichest:packs-moved', function (event) {
+      moved = event.detail;
+      drawAgain();
+    });
+    function isRedraw(detail) {
+      return Boolean(redraw && detail.requestConfig && detail.requestConfig.path === redraw.path);
+    }
+    document.addEventListener('htmx:beforeSwap', function (event) {
+      if (!isRedraw(event.detail) || !event.detail.shouldSwap) return;
+      if (redraw.address !== here() || interrupts()) {
+        redraw.refused = true;
+        event.detail.shouldSwap = false;
+        return;
+      }
+      putting = placeNow();
+      putting.again = true;
     });
   })();
 </script>

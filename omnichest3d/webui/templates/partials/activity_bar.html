@@ -38,6 +38,9 @@
 <div {{ polled('activity', '/activity', activity.poll ~ 's', also='activity-changed from:body') }}
      {%- if admin %}{{ greyed_out(activity) | xmlattr }}{% endif %}
      class="activity{% if not activity.tasks %} is-idle{% endif %}">
+  {# The mark of what moves to another library have changed in the lists so
+     far: base.html tells a page drawn before. #}
+  <span hidden data-packs-moved-now="{{ activity.packs_moved }}"></span>
   {% if updates %}
   <span class="helper-bell">
     <button type="button" class="helper-bell-button" aria-label="Helper updates" aria-describedby="helper-bell-list">
@@ -51,7 +54,7 @@
       {% for o in updates %}
       <span class="helper-bell-line">{{ o.name }}{% if o.owner_id != user.user_id %} ({{ o.owner_name }}){% endif %} runs an older helper ({{ o.version }}). The update is {{ o.offered.version }}.</span>
       {% endfor %}
-      <span class="helper-bell-line"><a href="/computers">My computers</a> has the update.</span>
+      <span class="helper-bell-line">The <a href="/computers">Computers</a> page has the update.</span>
     </span>
   </span>
   {% endif %}

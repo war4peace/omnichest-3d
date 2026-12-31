@@ -446,25 +446,6 @@ def _running_slot(slots: dict[str, PipelineJobRunner]) -> str | None:
 #: The slots whose jobs resume after a restart, so a Restart does not wait for
 #: them: it stops them at the item in hand, and the next start picks them up
 #: (webui/resume.py). A look is one of them since the next start looks again
-#: (webui/library_looks.py): nothing may wait for it.
-RESUMABLE_SLOTS = frozenset({"import", "thumbnails", "looks"})
-
-
-def _job_slots(
-    jobs: PipelineJobRunner,
-    thumbnail_jobs: PipelineJobRunner,
-    print_archive_jobs: PipelineJobRunner,
-    import_jobs: PipelineJobRunner,
-    database_jobs: PipelineJobRunner,
-    category_jobs: PipelineJobRunner,
-    look_jobs: PipelineJobRunner,
-) -> dict[str, PipelineJobRunner]:
-    return {
-        "pipeline": jobs,
-        "thumbnails": thumbnail_jobs,
-        "print-archive": print_archive_jobs,
-        "import": import_jobs,
-        "database": database_jobs,
-        "categories": category_jobs,
-        "looks": look_jobs,
-    }
+#: (webui/library_looks.py): nothing may wait for it. Nor for packs moved to
+#: another library, which goes on with the pack in hand (webui/pack_mover.py).
+RESUMABLE_SLOTS = frozenset({"import", "thumbnails", "looks", "moves"})

@@ -62,7 +62,7 @@ finished.
   <h3><span class="library-ready-mark" aria-hidden="true">✓</span> “{{ library.label }}” is ready</h3>
   <p>{% if view.ready.packs %}{{ n(view.ready.packs) }} pack{{ '' if view.ready.packs == 1 else 's' }} with {{ n(view.ready.models) }} model{{ '' if view.ready.models == 1 else 's' }}.
     {%- if view.running %} The tool goes on checking the library in the background{% if not view.thumbnails_held %}, then draws the thumbnails{% endif %}.{% endif %}
-    {%- else %}The library is empty. Packs you download will be filed here.{% endif %}</p>
+    {%- else %}The library is empty.{% if view.takes_downloads %} Packs you download will be filed here.{% endif %}{% endif %}</p>
   <div class="library-ready-actions">
     {% if view.ready.packs %}<a class="button" href="{{ view.packs_url }}">Browse the packs</a>{% endif %}
     <form method="post" action="/admin/libraries/{{ library.id }}/ready/dismiss" class="inline-form">

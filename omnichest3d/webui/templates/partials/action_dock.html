@@ -49,6 +49,11 @@
          button and below the buttons. #}
       <button type="submit" data-selection-min="1" data-selection-writes
               formmethod="get" formaction="/admin/packs/category">Change category&hellip;</button>
+      {% if several_libraries %}
+      <button type="submit" data-selection-min="1" data-selection-writes
+              formmethod="get" formaction="/admin/packs/library"
+              data-fetch-modal="Move to another library">Move to library&hellip;</button>
+      {% endif %}
       {# No data-selection-writes: the technology is the pack's row, not
          its folder, so a pack in a library that cannot be written is
          changed like any other, as Tag... and Hide change it. #}

@@ -314,7 +314,7 @@ def test_with_one_library_the_sentence_says_this_library(tmp_path):
     assert "DESKTOP-PC&#39;s helper has no folder set for this library." in refused.text
 
 
-# --- My computers ---
+# --- The Computers page ---
 
 
 def test_my_computers_says_which_libraries_each_helper_has_a_folder_for(client, config, two):

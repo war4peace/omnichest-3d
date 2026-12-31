@@ -1,4 +1,4 @@
-"""My computers: pairing a client computer with your account, and the
+"""The Computers page: pairing a client computer with your account, and the
 list of those already paired (architecture.md, "Client computers and API
 keys"). Step 1 of the client helper's build order; step 2 (architecture.md,
 "The helper relay") added whether each helper is running and what it
@@ -537,7 +537,7 @@ def helper_notices(platform: str, session=Depends(require_user)):
 @router.get(DOWNLOADS[helper_dist.DARWIN])
 def download_mac_helper():
     """The Mac helper, a zip of the app, with no login: the Terminal command
-    My computers gives fetches it with `curl`, which has no browser session,
+    the Computers page gives fetches it with `curl`, which has no browser session,
     and the program does nothing until it is paired. It is the same for
     everyone and carries no key."""
     return _download(helper_dist.DARWIN)

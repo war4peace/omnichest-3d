@@ -1,4 +1,4 @@
-"""The My computers page (webui/routes_computers.py) - architecture.md,
+"""The Computers page (webui/routes_computers.py) - architecture.md,
 "Client computers and API keys".
 
 A browser TestClient does the pairing; the helper's half goes straight to

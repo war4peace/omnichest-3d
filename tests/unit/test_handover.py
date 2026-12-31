@@ -412,10 +412,22 @@ def _same_pack_moves(library: Path, host: Path):
         (lambda c, p: library_db.carry_pack(c, p, str(renamed), adopted_unit_id="x"), renamed / "Sword"),
         (lambda c, p: library_db.rename_in_pack(c, p, "Sword", "Blade"), host / "Blade"),
         (lambda c, p: library_db.move_up_in_pack(c, p, "Sword", ""), host),
+        (lambda c, p: _to_another_library(c, p, library.with_name("Models") / "Cosplay" / "Props"),
+         library.with_name("Models") / "Cosplay" / "Props" / "Sword"),
     ]
 
 
-@pytest.mark.parametrize("which", range(5), ids=["rename", "category", "carried", "renamed inside", "compaction"])
+def _to_another_library(conn, pack_id: int, new: Path) -> None:
+    new.parent.parent.mkdir()
+    to = library_db.add_library_folder(conn, str(new.parent.parent), "Models", library_db.ORIGIN_ENVIRONMENT)
+    [asked] = library_db.packs_of_move(conn, library_db.ask_pack_move(conn, [(pack_id, None)], to))
+    library_db.pack_has_moved(conn, asked.id, pack_id, str(new), adopted_unit_id="x")
+    assert library_db.get_pack(conn, pack_id)["folder_id"] == to
+
+
+@pytest.mark.parametrize(
+    "which", range(6), ids=["rename", "category", "carried", "renamed inside", "compaction", "library"]
+)
 def test_the_same_pack_at_a_new_path_keeps_everything_and_its_print_follows_its_file(tmp_path, which):
     config, library, host, host_id, model, m = _read(tmp_path)
     move, folder = _same_pack_moves(library, host)[which]

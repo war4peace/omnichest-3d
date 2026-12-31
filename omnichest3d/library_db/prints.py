@@ -17,7 +17,7 @@ from pathlib import Path
 
 from omnichest3d.rendering.print_job_metadata import PrintJobMetadata
 
-from omnichest3d.library_db.common import _FTS_MIN_FRAGMENT, _now_iso
+from omnichest3d.library_db.common import _FTS_MIN_FRAGMENT, _now_iso, visible_to_viewers_sql
 from omnichest3d.library_db.printers import RETIRED
 
 
@@ -219,6 +219,30 @@ def get_print_job(conn: sqlite3.Connection, print_job_id: int) -> sqlite3.Row | 
     return conn.execute("SELECT * FROM print_jobs WHERE id = ?", (print_job_id,)).fetchone()
 
 
+#: The prints whose file is in the folder of a pack that viewers do not see: the
+#: file's path names the pack, and its picture shows it. From the packs' side,
+#: since few are hidden and a folder's prints are one stretch of the paths' index.
+HIDDEN_PRINTS_SQL = (
+    "SELECT held.id FROM packs p JOIN print_jobs held "  # noqa: S608 - no value in it
+    "ON held.path > p.stl_out_path || '/' AND held.path < p.stl_out_path || '0' "
+    f"WHERE NOT {visible_to_viewers_sql()}"
+)
+
+
+def prints_hidden_from_viewers(conn: sqlite3.Connection) -> frozenset[int]:
+    """The ids of those prints, for a page that shows a print beside something
+    else: a printer's runs, a color template."""
+    return frozenset(row[0] for row in conn.execute(HIDDEN_PRINTS_SQL))
+
+
+def get_visible_print_job(
+    conn: sqlite3.Connection, print_job_id: int, *, include_hidden: bool
+) -> sqlite3.Row | None:
+    """get_print_job, plus the visibility rule of packs (packs.get_visible_pack)."""
+    clause = "" if include_hidden else f" AND id NOT IN ({HIDDEN_PRINTS_SQL})"
+    return conn.execute(f"SELECT * FROM print_jobs WHERE id = ?{clause}", (print_job_id,)).fetchone()  # noqa: S608
+
+
 def print_job_settings(conn: sqlite3.Connection, print_job_id: int) -> dict[str, str]:
     """The full slicing profile back out of `settings_json`. Empty for a
     job whose file carried none, which is 3% of the real archive - and
@@ -245,6 +269,7 @@ def _print_job_filters(
     filament: str | None,
     terms: Sequence[str] | None,
     technology: str | None = None,
+    include_hidden: bool = True,
 ) -> tuple[str, list]:
     """The prints page's WHERE clause and its parameters.
 
@@ -253,9 +278,9 @@ def _print_job_filters(
     from typing - a chip that offers a value and then does not select it
     is worse than no chip. Free text is matched against the job's path
     AND its objects, since a person looking for "benchy" may be thinking
-    of either.
+    of either. `include_hidden` is the caller's answer to "is this an admin?".
     """
-    clauses: list[str] = []
+    clauses: list[str] = [] if include_hidden else [f"j.id NOT IN ({HIDDEN_PRINTS_SQL})"]
     params: list = []
     if printer:
         clauses.append("j.printer_profile = ?")
@@ -283,6 +308,7 @@ def list_print_jobs(
     filament: str | None = None,
     name_terms: Sequence[str] | None = None,
     technology: str | None = None,
+    include_hidden: bool = True,
     sort: str | None = None,
     limit: int = 200,
     offset: int = 0,
@@ -294,7 +320,7 @@ def list_print_jobs(
     round to reading it. The `j.id` tiebreak makes the order total, which
     a paged order has to be or it repeats and drops rows across pages.
     """
-    where, params = _print_job_filters(printer, filament, name_terms, technology)
+    where, params = _print_job_filters(printer, filament, name_terms, technology, include_hidden)
     return conn.execute(
         f"""
         SELECT
@@ -321,8 +347,9 @@ def count_print_jobs_matching(
     filament: str | None = None,
     name_terms: Sequence[str] | None = None,
     technology: str | None = None,
+    include_hidden: bool = True,
 ) -> int:
-    where, params = _print_job_filters(printer, filament, name_terms, technology)
+    where, params = _print_job_filters(printer, filament, name_terms, technology, include_hidden)
     return conn.execute(f"SELECT COUNT(*) FROM print_jobs j{where}", params).fetchone()[0]
 
 
@@ -401,7 +428,7 @@ def print_job_sort_direction(sort: str | None) -> str:
     return base.lower()
 
 
-def print_job_totals(conn: sqlite3.Connection) -> sqlite3.Row:
+def print_job_totals(conn: sqlite3.Connection, *, include_hidden: bool = True) -> sqlite3.Row:
     """What the whole archive adds up to, for the page's one summary
     line. Cheap enough to run unfiltered every time - it is one pass over
     a table with thousands of rows, not the millions `models` has.
@@ -414,15 +441,17 @@ def print_job_totals(conn: sqlite3.Connection) -> sqlite3.Row:
     every FDM row carries would produce a total that is wrong by an
     unknowable amount and looks authoritative.
     """
+    where, params = _print_job_filters(None, None, None, include_hidden=include_hidden)
     return conn.execute(
-        """
+        f"""
         SELECT COUNT(*) AS jobs,
                COALESCE(SUM(print_seconds), 0) AS seconds,
                COALESCE(SUM(CASE WHEN technology = 'fdm' THEN material_g END), 0) AS filament_grams,
                COALESCE(SUM(CASE WHEN technology = 'resin' THEN material_cm3 END), 0) AS resin_ml,
                COALESCE(SUM(material_cost), 0) AS cost
-        FROM print_jobs
-        """
+        FROM print_jobs j{where}
+        """,
+        params,
     ).fetchone()
 
 
@@ -434,6 +463,7 @@ def print_job_facets(
     filament: str | None = None,
     technology: str | None = None,
     name_terms: Sequence[str] | None = None,
+    include_hidden: bool = True,
 ) -> list[sqlite3.Row]:
     """The values of one column with a count each, for one filter box.
 
@@ -456,7 +486,7 @@ def print_job_facets(
     """
     if column not in ("printer_profile", "filament_type", "technology"):
         raise ValueError(f"not a facetable column: {column}")
-    where, params = _print_job_filters(printer, filament, name_terms, technology)
+    where, params = _print_job_filters(printer, filament, name_terms, technology, include_hidden)
     joiner = " AND " if where else " WHERE "
     return conn.execute(
         f"""
@@ -526,15 +556,16 @@ def list_relinkable_print_job_objects(conn: sqlite3.Connection) -> list[sqlite3.
     ).fetchall()
 
 
-def list_ambiguous_print_job_objects(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+def list_ambiguous_print_job_objects(conn: sqlite3.Connection, *, include_hidden: bool = True) -> list[sqlite3.Row]:
     """Every object waiting on a person, newest job first. This is the
     queue the WebUI's chooser works through."""
+    shown = "" if include_hidden else f"AND j.id NOT IN ({HIDDEN_PRINTS_SQL})"
     return conn.execute(
-        """
+        f"""
         SELECT o.*, j.path, j.modified_at
         FROM print_job_objects o
         JOIN print_jobs j ON j.id = o.print_job_id
-        WHERE o.link_state = 'ambiguous'
+        WHERE o.link_state = 'ambiguous' {shown}
         ORDER BY j.modified_at DESC, o.id
         """
     ).fetchall()

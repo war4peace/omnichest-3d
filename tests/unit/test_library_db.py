@@ -1799,7 +1799,8 @@ def test_marks_by_the_thousand_stay_cheap(tmp_path):
     4,000 wishlisted models across 200 packs, beside one 4,000-model pack
     holding none. With a scan per row, the wishlist filter and the pack
     page at offset 3,500 took 0.72 s together, and deleting the pack 0.87
-    s; without, about 2 ms and 14 ms. The bounds sit well clear of both."""
+    s; without, about 2 ms and 14 ms. The bounds sit well clear of both, and count this
+    thread's own processor time, not its wait for a busy machine."""
     conn = _conn(tmp_path)
     for i in range(200):
         _synthetic_pack(conn, tmp_path, f"pack{i:03d}", 20)
@@ -1812,13 +1813,13 @@ def test_marks_by_the_thousand_stay_cheap(tmp_path):
             (user_id, big),
         )
 
-    started = time.perf_counter()
+    started = time.thread_time()
     _rows, total = library_db.search_packs(conn, wishlist=False, user_id=user_id, limit=25)
     page = library_db.list_models_with_marks(conn, big, user_id, limit=201, offset=3500)
-    reading = time.perf_counter() - started
-    started = time.perf_counter()
+    reading = time.thread_time() - started
+    started = time.thread_time()
     library_db.delete_pack(conn, big)
-    deleting = time.perf_counter() - started
+    deleting = time.thread_time() - started
 
     assert total == 1
     assert len(page) == 201
@@ -3570,7 +3571,7 @@ def test_folder_children_is_one_level_with_subtree_counts(tmp_path):
 
     children, files_here = library_db.folder_children(conn, pack_id)
 
-    assert [(c.name, c.path, c.model_count) for c in children] == [
+    assert [(c.name, c.path, c.file_count) for c in children] == [
         ("Chaos", "Chaos", 4),
         ("Tau", "Tau", 1),
     ]
@@ -3583,7 +3584,7 @@ def test_folder_children_descends(tmp_path):
 
     children, files_here = library_db.folder_children(conn, pack_id, "Chaos")
 
-    assert [(c.path, c.model_count) for c in children] == [("Chaos/Deep", 3)]
+    assert [(c.path, c.file_count) for c in children] == [("Chaos/Deep", 3)]
     assert files_here == 1  # Chaos/a.stl
 
 

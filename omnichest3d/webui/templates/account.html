@@ -3,7 +3,7 @@
 {% block content %}
 <h2>My account</h2>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
-{# .job-busy, as on My computers: nothing went wrong, so not .error. #}
+{# .job-busy, as on the Computers page: nothing went wrong, so not .error. #}
 {% if notice %}<p class="job-busy" role="status">{{ notice }}</p>{% endif %}
 
 <table class="model-list">
@@ -13,7 +13,7 @@
     <tr><th>Account made</th><td><time datetime="{{ account.created_at }}" data-date>{{ account.created_at[:10] }}</time></td></tr>
     <tr>
       <th>Computers</th>
-      <td>{{ computers }} paired (<a href="/computers">My computers</a>)</td>
+      <td>{{ computers }} paired (<a href="/computers">Computers</a> page)</td>
     </tr>
   </tbody>
 </table>

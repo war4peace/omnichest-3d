@@ -12,7 +12,9 @@ own: a resumed backfill renders the libraries started, and no paused one.
 A run a restart cut off is not resumed but tidied up
 (execution/cut_off_run.py): what it half-made is taken back, its downloads
 still in stl_dl, in the pipeline's slot holding the library lock, as Run…
-holds it. Nor is a move of packs resumed: a copy to another disk is finished
+holds it. Packs moved to another library go on, from the line that the database
+keeps (webui/pack_mover.py), once the pack in hand is settled below. No other
+move of packs is resumed: a copy to another disk is finished
 or removed (execution/library_moves.settle), the rows of a folder a category's
 rename or merge had moved are brought to it, and what it had not reached stays
 as it was (execution/rename_category.settle,
@@ -33,7 +35,7 @@ from fastapi import FastAPI
 
 from omnichest3d import library_db, library_folders
 from omnichest3d.config import Config
-from omnichest3d.execution import cut_off_run, library_moves, merge, merge_categories, rename_category
+from omnichest3d.execution import cut_off_run, library_moves, merge, merge_categories, move_packs, rename_category
 from omnichest3d.webui import library_lock as lib_lock
 from omnichest3d.webui.admin_common import _start_holding_the_library
 from omnichest3d.webui.routes_admin_libraries import start_import_job
@@ -48,7 +50,9 @@ def settle_moves(config: Config) -> list[str]:
     was finished, in words, for the log: the files of each copy to another
     disk (library_moves.settle), then the packs of a category's rename, or
     the one pack a merge of categories had in hand, brought to where their
-    folder is, and a merge of packs finished (merge.settle).
+    folder is, a merge of packs finished (merge.settle), and the pack that was
+    on its way to another library brought there, or left where it was
+    (move_packs.settle).
     Before any job that walks a library starts: to it, each of those
     packs would be there twice, or gone from one place and new in
     another."""
@@ -60,6 +64,7 @@ def settle_moves(config: Config) -> list[str]:
             lambda: rename_category.settle(conn, config),
             lambda: merge_categories.settle(conn, config),
             lambda: merge.settle(conn, config),
+            lambda: move_packs.settle(conn, config),
         ):
             try:
                 finished += settle()

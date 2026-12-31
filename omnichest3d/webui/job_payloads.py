@@ -12,10 +12,11 @@ Three jobs have one fact more that a page reads, each a subclass: a
 forget's `again`, the renames' `result`, a thumbnail pass's own Pause
 (`pausing`). The pages ask for those by the subclass.
 
-Three payloads name no library: the pre-check's `DryRunReport` and a
+Four payloads name no library: the pre-check's `DryRunReport` and a
 finished backfill's `ThumbnailPasses`, results kept to be acted on and
-drawn, and what the Categories page does, which is every library's
-(`CategoryRename`, `CategoryMerge`).
+drawn, what the Categories page does, which is every library's
+(`CategoryRename`, `CategoryMerge`), and a move of packs from one library
+to another (`MovingPacks`).
 
 It imports nothing of the WebUI's, so the progress control
 (webui/activity.py), which the routes that build these import, can ask
@@ -32,6 +33,7 @@ from omnichest3d.execution.category_folders import quoted
 
 if TYPE_CHECKING:
     from omnichest3d.execution.merge_categories import Merged
+    from omnichest3d.execution.move_packs import Progress
     from omnichest3d.execution.rename_category import Renamed
     from omnichest3d.execution.rename_packs import RenameResult
     from omnichest3d.execution.thumbnailing import ThumbnailBackfillResult
@@ -112,6 +114,23 @@ class CategoryMerge:
     @property
     def words(self) -> str:
         return f"Merging {quoted(self.names)} into “{self.target}”"
+
+
+@dataclass(frozen=True)
+class MovingPacks:
+    """A move of packs to another library (webui/pack_mover.py). How far it
+    is is its thread's own `progress`, which every reader asks as it is."""
+
+    move_id: int
+    #: *Moving 10 packs to “Models”*.
+    words: str
+    progress: Progress = field(compare=False)
+    #: Stop was pressed, not Pause.
+    ending: threading.Event = field(default_factory=threading.Event, compare=False)
+
+    @property
+    def waits_for(self) -> str | None:
+        return self.progress.waits_for
 
 
 @dataclass(frozen=True)

@@ -53,7 +53,7 @@ def test_every_mark_shows_its_text_inside_the_window(browser, served, width):
         page.goto(served + path)
         counted[path] = _every_mark_opens_inside_the_window(page, width)
 
-    # The title's on every page; My computers' size, Copy and Pair a
+    # The title's on every page; the Computers page's size, Copy and Pair a
     # computer; on each of the Import page's tabs, the one beside its
     # button: Prepare's, and Run…'s, which the Actions heading had. Its
     # section headings went: Show the log's, the print archive scan's to

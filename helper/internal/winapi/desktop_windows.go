@@ -106,7 +106,7 @@ func (d *Desktop) OpenShare(context.Context, string) (string, error) {
 }
 
 // StartUpdate is not offered on Windows (Platform.UpdatesItself): its
-// update is downloaded from My computers.
+// update is downloaded from the Computers page.
 func (d *Desktop) StartUpdate(string) error {
 	return errors.New("the helper does not install its own update on Windows")
 }

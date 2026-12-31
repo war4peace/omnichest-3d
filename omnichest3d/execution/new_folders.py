@@ -88,11 +88,13 @@ def add(
     reached: int = 0,
     total: int = 0,
     on_progress: Callable[[int, int], None] | None = None,
+    adopted: Callable[[], None] = lambda: None,
 ) -> Added:
     """Make each of `folders` a pack. The caller holds its library, and
     has `reached` so much of its own `total`, these included. `cancel`
     stops at once, within a folder too: one read in part is a pack
-    already, and the library's next reading reads the rest."""
+    already, and the library's next reading reads the rest. `adopted` is
+    called once those of a library are packs, before their files are read."""
     if not folders:
         return Added()
     marketing_db = load_with_override(config.config_path)
@@ -108,6 +110,7 @@ def add(
     done: list[Path] = []
     for folder_id, here in by_library.items():
         _read(config, folder_id, here, cancel)
+        adopted()
         packs: list[tuple[int, str]] = []
         for folder in here:
             pack = library_db.find_pack_by_stl_out_path(conn, str(folder.path))

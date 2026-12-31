@@ -40,7 +40,7 @@ role: a click in one household account never launches anything on
 another account's desktop. Among those, this browser's pin, or the one
 online computer at the browser's address (relay.resolve). Every status
 line names the computer, so a wrong guess is visible and can be pinned
-away on My computers.
+away on the Computers page.
 
 Refusals are sentences inside the status line, with status 200: htmx
 does not swap an error status, and the buttons that post here want the
@@ -66,7 +66,7 @@ from fastapi.responses import Response
 from omnichest3d import library_db, library_folders
 from omnichest3d.config import Config
 from omnichest3d.paths import ensure_within, pack_folder_within_library
-from omnichest3d.webui import client_folders, file_checks, import_tabs, model_selection, session_prefs
+from omnichest3d.webui import file_checks, import_tabs, model_selection, print_file, session_prefs
 from omnichest3d.webui import relay as relay_mod
 from omnichest3d.webui.deps import (
     get_config,
@@ -173,7 +173,7 @@ def browser_target(
 
 def target_summary(target: Resolution, *, here: str = "below") -> str:
     """One sentence on where this browser's models open, and why. `here`
-    says where the choice is made: "below" on My computers itself."""
+    says where the choice is made: "below" on the Computers page itself."""
     if target.reason == relay_mod.BY_PIN:
         state = "" if target.link is not None else " Its helper is not running right now."
         return f"Models open on {target.computer_name}, chosen for this browser.{state}"
@@ -306,7 +306,7 @@ def open_offer(request: Request, conn: sqlite3.Connection, session, pack) -> Ope
     )
     link = target.link
     if link is None:
-        return OpenOffer(True, None, target_summary(target, here="on My computers"), ())
+        return OpenOffer(True, None, target_summary(target, here="on the Computers page"), ())
     # The same check open_model refuses on: a helper that has not been
     # told where this pack's library is would fail every button in the
     # menu, so the menu says that instead of drawing them.
@@ -316,7 +316,7 @@ def open_offer(request: Request, conn: sqlite3.Connection, session, pack) -> Ope
     return OpenOffer(
         True,
         link.name,
-        target_summary(target, here="on My computers"),
+        target_summary(target, here="on the Computers page"),
         link.state.slicers,
         link.state.kinds,
         ready=True,
@@ -397,7 +397,7 @@ def render_status(
 ) -> Response:
     """The status line: a partial for htmx, a small page otherwise. With
     neither a request nor a problem, the request is no longer known.
-    `computers_link` adds a link to My computers, for a problem that is
+    `computers_link` adds a link to the Computers page, for a problem that is
     fixed there."""
     if view is None and problem is None:
         problem = "This request is no longer known - the server may have restarted. Try again."
@@ -475,7 +475,7 @@ def _reachable(
     the helper has a folder for THAT library."""
     target = browser_target(conn, session, request, relay, prefs)
     if target.computer_id is None:
-        return target, target_summary(target, here="on My computers")
+        return target, target_summary(target, here="on the Computers page")
     if target.link is None:
         return target, f"{target.computer_name}'s helper is not running."
     if not target.link.state.has_library(str(library.path)):
@@ -714,7 +714,7 @@ def _downloads_problem(config: Config, target: Resolution) -> str | None:
     now, or None: the checks _reachable makes for a library, for the one
     folder that is in none."""
     if target.computer_id is None:
-        return target_summary(target, here="on My computers")
+        return target_summary(target, here="on the Computers page")
     name = target.computer_name
     if target.link is None:
         return f"{name}'s helper is not running."
@@ -787,7 +787,7 @@ def _print_problem(
     a helper that may be from before prints and a folder that may be a
     print folder."""
     if target.computer_id is None:
-        return target_summary(target, here="on My computers")
+        return target_summary(target, here="on the Computers page")
     name = target.computer_name
     if target.link is None:
         return f"{name}'s helper is not running."
@@ -818,7 +818,7 @@ def open_print_folder(
 ):
     """Show a print's file in this browser's computer's file manager,
     selected in its folder, for every account, as the Prints page is."""
-    job = library_db.get_print_job(conn, print_job_id)
+    job = library_db.get_visible_print_job(conn, print_job_id, include_hidden=sees_hidden(session))
     if job is None:
         raise HTTPException(status_code=404, detail="No such print job")
     back_url = f"/prints/{print_job_id}"
@@ -826,26 +826,16 @@ def open_print_folder(
     def refuse(problem: str, computers_link: bool = False) -> Response:
         return render_status(request, session, problem=problem, back_url=back_url, computers_link=computers_link)
 
-    path = Path(job["path"])
-    root, is_print_folder = client_folders.holding(conn, config, path)
-    if root is None:
-        return refuse("This print's file is in no library and no print folder.")
     try:
-        # Resolved, as a model's file is: a link out of the folder is refused.
-        file = ensure_within(path, root, action="open", root_label="the print folder")
-    except RuntimeError, OSError:
-        return refuse("This print's file is not inside its folder on the server.")
-    _, unreadable = file_checks.readable_file(file)
-    if unreadable is not None:
-        if unreadable.status == 404:
-            return refuse("This print's file is missing on the server, so there is nothing to open.")
-        return refuse(unreadable.message)
+        file = print_file.find(conn, config, job, to="open")
+    except print_file.PrintFileRefused as refused:
+        return refuse(refused.message)
 
     target = browser_target(conn, session, request, relay, prefs)
-    problem = _print_problem(conn, target, root, is_print_folder)
+    problem = _print_problem(conn, target, file.root, file.in_print_folder)
     if problem is not None:
         return refuse(problem, computers_link=True)
-    segments = list(file.relative_to(root.resolve()).parts)
+    segments = list(file.path.relative_to(file.root.resolve()).parts)
     try:
         view = relay.enqueue(
             kind=relay_mod.KIND_SHOW_PRINT,
@@ -853,7 +843,7 @@ def open_print_folder(
             computer_id=target.computer_id,
             payload={
                 "print": {"id": print_job_id, "name": segments[-1]},
-                "library_root": str(root),
+                "library_root": str(file.root),
                 "path": segments,
             },
             requested_by=session["display_name"],
@@ -897,7 +887,7 @@ def _selection_problem(
     selected: model_selection.Selected, offer: OpenOffer, asked: bool, corrupted: set[int]
 ) -> tuple[str | None, bool]:
     """Why the selection's menu has no slicer to offer, if it has none -
-    and whether My computers is where that is put right. In the order
+    and whether the Computers page is where that is put right. In the order
     open_selected would refuse, so the menu never draws a button whose
     only answer is a refusal it could have seen coming."""
     if not asked:

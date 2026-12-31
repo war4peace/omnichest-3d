@@ -13,6 +13,7 @@ for libraries with hundreds of thousands of models.
 | [The index behind the search](#the-index-behind-the-search) | Why the index is fast, and when the search does without the index |
 | [The pack list](#the-pack-list) | Filters, order, and coming back |
 | [The pack page](#the-pack-page) | Models, folders and editing |
+| [Documents](#documents) | Instructions, credits and licenses, shown safely |
 | [A selection](#a-selection) | Acting on several packs or models |
 | [Print technology, printed status, marks](#print-technology-printed-status-marks) | What people set |
 | [Tags](#tags) | Shared words, and hiding one |
@@ -80,6 +81,38 @@ every path.
 - **The search on this page has no keys.** Within one pack there is nothing for a key to
   narrow.
 - **An admin sees more on the same page**, and not on a page of their own.
+- **Models and documents are two tabs of one list.** A click on a tab swaps the list and
+  the bar of the selection above the list. Nothing else on the page moves. The search and
+  the folder hold for both tabs, and each tab shows how many files they leave.
+
+## Documents
+
+A document is a `.pdf`, `.txt` or `.md` file in the folder of a pack. In the library that
+the tab was measured on, one pack in five holds documents, and most of these packs hold
+fewer than ten.
+
+- **Documents have no table of their own.** The content index lists every file of every
+  pack, and the end of the name says which files are documents.
+- **PDFs come first in the list.** Instructions are usually PDFs, and most text files are
+  credits and licenses.
+- **The address of a document holds a key made from the document's path.** A document has
+  no number, because each reading of a pack writes the index anew. The server looks the
+  key up among the documents of the pack, so no path ever comes from the browser.
+- **The browser shows a PDF, in a tab of its own.** The tool sends the file as a PDF and
+  forbids the browser to guess another type.
+- **The tool shows a text in a pop-up.** A text file does not say how its letters are
+  stored. The tool reads the marks at the start of the file, then tries UTF-8, then the
+  Windows code page of western Europe. In a sample of 3,000 text files, 352 were not
+  UTF-8, and nearly all of them were written on such a Windows computer.
+- **A Markdown file is drawn without its HTML.** A stranger wrote the file, so its HTML
+  is shown as text. Web addresses, struck text and check lists are drawn as GitHub draws
+  them.
+- **A Markdown file shows the pictures of its pack, and no others.** A picture on the
+  internet becomes a link, because showing the picture would ask a server on the
+  internet. The address of a shown picture holds the picture's number in the file. The
+  server reads the place of the picture from the file, and the browser never sends a path.
+- **`.html` files are not documents.** Such a page can run scripts under the tool's
+  address, and most of the pages in packs load pictures from the internet.
 
 ## A selection
 
@@ -92,8 +125,13 @@ takes off.
   selected.
 - **Renaming and covers go pack by pack.** Each pack needs its own new name or its own
   cover.
-- **Moving, merging and deleting change the disk.** All three take the library's lock,
-  and a move that fails in part ends on a page that names what was not moved.
+- **Changing the category, merging and deleting change the disk.** All three take the
+  library's lock. A change of category that fails in part ends on a page that names the
+  packs that were not moved.
+- **Packs that move to another library leave the selection at the press.** The packs are in
+  no list until they have moved, and a selection of packs that nobody can see would
+  confuse. [Moving packs to another library](libraries.md#moving-packs-to-another-library)
+  explains the move.
 
 ## Print technology, printed status, marks
 
@@ -131,6 +169,9 @@ the database.
   hidden.
 - **A category is hidden by its name**, so that a pack that comes later is hidden too.
 - **A pack that leaves a hidden category stays hidden**, with a mark of its own.
+- **The sliced files of a hidden pack are hidden too.** The path of a sliced file names
+  the pack. The history of a printer keeps such a print, under the name that the printer
+  knows, without a link to the file.
 - **Everything else treats a hidden pack like any other pack.** The tool reads, draws
   and cleans up hidden packs too.
 - **Hiding is no protection.** The share shows the files to everyone who may open it,
@@ -157,5 +198,6 @@ the database.
 | `library_db/` | The queries, the index, marks, tags and hidden packs |
 | `webui/routes_library.py`, `webui/routes_tags.py` | The pack list, the pack page and the Tags page |
 | `webui/routes_admin_packs.py`, `webui/routes_admin_pack_files.py`, `webui/queue_walk.py` | What an admin does to packs |
+| `library_db/documents.py`, `webui/pack_documents.py`, `webui/routes_documents.py` | The documents of a pack |
 | `webui/model_selection.py`, `webui/downloads.py` | Selected models, and zips |
 | `webui/going.py` | What a pop-up shows before a deletion |

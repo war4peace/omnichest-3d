@@ -1,4 +1,4 @@
-"""My computers' Tested column in a browser: a tick saves itself when
+"""The Computers page's Tested column in a browser: a tick saves itself when
 clicked, with no button, and
 - one tick a slicer for the whole server - every computer's line for that
 slicer shows it at once, with no reload."""

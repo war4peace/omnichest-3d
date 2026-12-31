@@ -76,7 +76,7 @@ def _flat(page: str) -> str:
         ("/tags", "h2>Tags", "tags-help", "A tag belongs to the pack, not to the folder it sits in."),
         ("/prints", "h2>Prints", "prints-help", "The sliced files the tool found"),
         ("/printers", "h2>Printers", "printers-help", "What each printer is doing now, and what it printed."),
-        ("/computers", "h2>My computers", "computers-help", "Computers paired with your account."),
+        ("/computers", "h2>Computers", "computers-help", "Computers paired with your account."),
         ("/computers", "h3>Pair a computer", "pair-help", "Start pairing in the helper, then type the code it shows."),
         # An admin's: the scan on the Prints page's title row, and what
         # it reads in the page's (?).

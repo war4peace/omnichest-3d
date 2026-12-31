@@ -22,7 +22,7 @@ update fails is put back, and the walk continues.
 the library the pack is in, created there if it is new. A selection can
 span libraries, and a pack in one that cannot be written is a refusal
 like any other, with its sentence. Moving a pack to another library is a
-different action, not built yet.
+different action (execution/move_packs.py).
 """
 
 from __future__ import annotations

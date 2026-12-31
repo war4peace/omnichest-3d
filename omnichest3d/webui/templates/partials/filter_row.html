@@ -13,8 +13,9 @@
    it with the order the session last chose when a page comes back from
    the browser's memory rather than from the server. data-search: the
    search it was drawn for, which packs.html puts in the search box after
-   a chip or a letter swaps this in. #}
-<div class="filter-row" data-list-sort="{{ sort }}" data-list-view="{{ view }}" data-search="{{ q }}">
+   a chip or a letter swaps this in. data-packs-moved: what moves to
+   another library had changed in the lists when it was drawn. #}
+<div class="filter-row" data-list-sort="{{ sort }}" data-list-view="{{ view }}" data-search="{{ q }}" data-packs-moved="{{ moved_mark }}">
   <div class="filter-selects">
   {# Which library: to look at one alone, say to see what should move to
      another. Once the reader sees two - a viewer does not see a library

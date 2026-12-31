@@ -450,7 +450,7 @@ def _notices_url(platform: str) -> str:
 
 def test_each_helper_s_licences_are_linked_beside_its_hash_and_read_as_text(client, conn, built_both):
     """Each helper holds modules whose licences ask that their notices go
-    with a copy handed on, and neither My computers nor the build named
+    with a copy handed on, and neither the Computers page nor the build named
     one."""
     for platform in ("windows", "linux"):
         (built_both / platform / helper_dist.NOTICES_NAME).write_text(f"The {platform} helper's notices\n")
@@ -487,7 +487,7 @@ def test_the_licences_ask_for_a_login_and_a_platform_built(client, conn, built_b
 
 
 def _tabs(page: str) -> list[tuple[str, bool]]:
-    """The helper's tabs on My computers, in order, and whether each is
+    """The helper's tabs on the Computers page, in order, and whether each is
     the open one."""
     return [
         (label, selected == "true")

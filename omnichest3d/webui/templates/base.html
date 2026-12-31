@@ -1,8 +1,9 @@
 <!doctype html>
 {# The theme is written here, by the server, so a page is drawn in the
    account's theme from its first line, never light and then dark. A page
-   with no account follows the computer. #}
-{% set page_theme = theme_of(user) if user else 'system' %}
+   with no account follows the computer. Help has no menu and so no `user`:
+   it names the account as `reader` (webui/routes_help.py). #}
+{% set page_theme = theme_of(user or reader) if user or reader else 'system' %}
 {# How its dates are written: the script below reads it, as the
    stylesheet reads the theme. #}
 {% set page_dates = date_format_of(user) if user else 'browser' %}
@@ -959,6 +960,75 @@
     document.addEventListener('htmx:afterSettle', markActivityButton);
     document.addEventListener('omnichest:redrawn', markActivityButton);
 
+    // Packs that a move to another library took out of the lists, or brought
+    // back into them, while this page was open: a move runs by itself, so
+    // nothing pressed here redraws anything when a pack is there, and a list
+    // under a category went on showing a pack that had left the category. What
+    // shows packs carries the mark it was drawn at (data-packs-moved), and the
+    // top bar the mark now, asked for every few seconds while a move runs. Where
+    // they differ, the server says which packs. They leave the selection,
+    // which was made before the move. A pack's own page draws the pack's place
+    // again here; the list does its own (packs.html), on
+    // omnichest:packs-moved.
+    var askingMoved = false;
+    // Whether the bar's mark is after the page's: a page drawn since the bar
+    // was has the later one, and marks of two starts cannot be compared.
+    function movedSince(shown, now) {
+      var a = shown.split('-'), b = now.split('-');
+      return a[0] !== b[0] || Number(b[1]) > Number(a[1]);
+    }
+    function lookForMoved() {
+      var bar = document.querySelector('#activity [data-packs-moved-now]');
+      var shown = document.querySelector('main [data-packs-moved]');
+      if (!bar || !shown || askingMoved) { return; }
+      var mark = shown.getAttribute('data-packs-moved');
+      if (!movedSince(mark, bar.getAttribute('data-packs-moved-now'))) { return; }
+      askingMoved = true;
+      fetch('/activity/moved?since=' + encodeURIComponent(mark), { headers: { Accept: 'application/json' } })
+        .then(function (answer) { return answer.ok ? answer.json() : null; })
+        .then(function (said) {
+          askingMoved = false;
+          // Drawn again meanwhile: compared again, with its own mark.
+          if (!said || !shown.isConnected) { return; }
+          if (said.packs && !said.packs.length) { shown.setAttribute('data-packs-moved', said.mark); return; }
+          unselect(said.packs || []);
+          if (shown.hasAttribute('data-moved-pack')) { drawPlaceAgain(shown, said); return; }
+          document.dispatchEvent(new CustomEvent('omnichest:packs-moved', { detail: said }));
+        })
+        .catch(function () { askingMoved = false; /* the bar's next answer asks again */ });
+    }
+    function unselect(packs) {
+      var ids = readSelection(PACK_SELECTION_KEY);
+      var before = ids.size;
+      packs.forEach(function (id) { ids.delete(String(id)); });
+      if (ids.size === before) { return; }
+      writeSelection(PACK_SELECTION_KEY, ids);
+      syncSelections();
+    }
+    function drawPlaceAgain(place, said) {
+      if (said.packs && said.packs.indexOf(Number(place.getAttribute('data-moved-pack'))) < 0) {
+        place.setAttribute('data-packs-moved', said.mark);
+        return;
+      }
+      fetch(window.location.pathname)
+        .then(function (answer) { return answer.ok ? answer.text() : null; })
+        .then(function (html) {
+          var fresh = html === null ? null : answerOf(html);
+          // Not the pack's page: signed out, say.
+          if (!fresh || !fresh.getElementById('pack-place')) { return; }
+          ['pack-notice', 'pack-name', 'pack-place'].forEach(function (id) {
+            var was = document.getElementById(id);
+            var now = fresh.getElementById(id);
+            if (was && now) { was.replaceWith(now); }
+          });
+          greyOut();
+        })
+        .catch(function () { /* the bar's next answer asks again */ });
+    }
+    document.addEventListener('DOMContentLoaded', lookForMoved);
+    document.addEventListener('htmx:afterSettle', lookForMoved);
+    document.addEventListener('omnichest:redrawn', lookForMoved);
+
     // The top bar's theme menu: the ◐ button opens the three as a list,
     // the one in use ticked. A choice is saved at once, and only once
     // the server has kept it does the page change - a save that fails
@@ -1176,7 +1246,13 @@
         closeLabel: 'Close',
         build: function (body) {
           body.classList.add('modal-fetched');
-          body.textContent = 'Loading…';
+          var loading = document.createElement('p');
+          loading.className = 'modal-loading';
+          loading.textContent = 'Loading… ';
+          var bar = document.createElement('span');
+          bar.className = 'items-bar is-moving';
+          loading.appendChild(bar);
+          body.appendChild(loading);
         }
       });
       if (!modal) { return; }
@@ -1208,9 +1284,24 @@
         } else {
           init.body = new URLSearchParams(data);
         }
+        if (form.hasAttribute('data-checking')) {
+          // Pressed once: neither the button nor a choice can be used
+          // until the answer is there.
+          form.inert = true;
+          sayChecking(form, null);
+        }
         fetch(target, init)
           .then(function (response) {
-            if (response.redirected) { window.location.href = response.url; return null; }
+            if (response.redirected) {
+              // The action has happened: its packs are selected no longer,
+              // whether or not the page it leads to is waited for.
+              if (new URL(response.url).searchParams.get('selection') === 'clear') {
+                writeSelection(PACK_SELECTION_KEY, new Set());
+                syncSelections();
+              }
+              window.location.href = response.url;
+              return null;
+            }
             if (!response.ok) { throw new Error('HTTP ' + response.status); }
             return response.text();
           })
@@ -1231,6 +1322,75 @@
           window.location.href = url;
         });
     }
+
+    // A pop-up whose answers need a look through the shares - Move to
+    // library…, whose first look at a large category takes seconds, and
+    // at thousands of packs longer - says how far the look is. Its form
+    // carries the address to ask (data-checking) and the line that says
+    // it (data-checking-line). The line comes after 0.4 s, since most
+    // answers are there before; what the answer replaces (`part`) is
+    // hidden then, since it speaks of the choice before, and the button
+    // waits. A choice made meanwhile is a new request, and the line stays.
+    var CHECKING_AFTER = 400;
+    var CHECKING_EVERY = 500;
+    function sayChecking(form, part, request) {
+      var before = form.omnichestChecking;
+      var check = { request: request, shown: false, over: false };
+      form.omnichestChecking = check;
+      function line() { return form.querySelector('[data-checking-line]'); }
+      function draw(step) {
+        line().querySelector('[data-checking-words]').textContent = step.words;
+        var counted = step.percent !== null;
+        var bar = line().querySelector('.items-bar');
+        bar.querySelector('.items-bar-fill').style.width = counted ? step.percent + '%' : '0';
+        bar.querySelectorAll('.items-bar-text').forEach(function (text) {
+          text.textContent = counted ? step.percent + '%' : '';
+        });
+        if (counted) { bar.setAttribute('aria-valuenow', step.percent); } else { bar.removeAttribute('aria-valuenow'); }
+      }
+      function ask() {
+        if (check.over || !line() || !form.isConnected) { return; }
+        fetch(form.getAttribute('data-checking'), { credentials: 'same-origin' })
+          .then(function (response) { return response.status === 200 && !response.redirected ? response.json() : null; })
+          .then(function (step) { if (step && !check.over && line()) { draw(step); } })
+          .catch(function () { /* asked again */ })
+          .then(function () { setTimeout(ask, CHECKING_EVERY); });
+      }
+      function show() {
+        if (check.over || !line()) { return; }
+        check.shown = true;
+        line().classList.remove('is-failed');
+        line().hidden = false;
+        if (part) { part.classList.add('is-checking'); }
+        form.querySelectorAll('.confirm-actions button').forEach(function (button) { button.disabled = true; });
+        ask();
+      }
+      var timer = null;
+      check.end = function () { check.over = true; clearTimeout(timer); };
+      check.fail = function () {
+        check.end();
+        if (!line()) { return; }
+        line().querySelector('[data-checking-words]').textContent = line().getAttribute('data-checking-failed');
+        line().classList.add('is-failed');
+        line().hidden = false;
+      };
+      if (before) { before.end(); }
+      if (before && before.shown) { show(); } else { timer = setTimeout(show, CHECKING_AFTER); }
+    }
+    document.addEventListener('htmx:beforeRequest', function (evt) {
+      var form = evt.target.closest ? evt.target.closest('form[data-checking]') : null;
+      if (form) { sayChecking(form, evt.detail.target, evt.detail.xhr); }
+    });
+    // An answer that came is drawn by now, with a line of its own. One
+    // that was given up for a newer request says nothing here.
+    ['htmx:afterRequest', 'htmx:responseError', 'htmx:sendError'].forEach(function (name) {
+      document.addEventListener(name, function (evt) {
+        var form = evt.target.closest ? evt.target.closest('form[data-checking]') : null;
+        var check = form && form.omnichestChecking;
+        if (!check || check.request !== evt.detail.xhr) { return; }
+        if (name !== 'htmx:afterRequest') { check.fail(); } else if (evt.detail.successful) { check.end(); }
+      });
+    });
 
     // What a fetched page does to the pop-up it lands in: its
     // [data-modal-title] becomes the title, its times are written as everywhere else (they stay
@@ -1906,6 +2066,10 @@
   {% block head %}{% endblock %}
 </head>
 <body>
+  {# The manual's page for this one, in a tab of its own (webui/manual.py). #}
+  {% macro help_button() %}
+  <a class="site-help" href="{{ help_address(request.url.path) }}" target="_blank" rel="noopener" title="Help" aria-label="Help">?</a>
+  {% endmacro %}
   <header class="site-header">
     <h1><a href="/packs">OmniChest 3D</a> <span class="site-version">{{ tool_version }}</span></h1>
     {# The setup wizard, the first time, is a page with no way past it but
@@ -1984,7 +2148,11 @@
           {% endfor %}
         </form>
       </div>
+      {{ help_button() }}
     </div>
+    {% elif not manual %}
+    {# Signing in and setting up have no menu, but help. #}
+    <div class="nav">{{ help_button() }}</div>
     {% endif %}
   </header>
   <div class="shell">

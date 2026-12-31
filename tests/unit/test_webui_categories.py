@@ -231,7 +231,7 @@ def test_a_hide_refused_while_a_category_is_renamed_says_why_once(client, conn, 
     page = client.get(answer.headers["location"], headers=follows).text
 
     said = "The library is being walked or moved right now (a category being renamed)."
-    assert page.count(said) == 1 and said in page[page.index('<div id="categories">') : page.index("</table>")]
+    assert page.count(said) == 1 and said in page[page.index('<div id="categories"') : page.index("</table>")]
     assert library_db.list_hidden_categories(conn) == []
     lock.release(lib_lock.CATEGORY_RENAME)
     assert said not in client.get("/admin/categories", headers=follows).text

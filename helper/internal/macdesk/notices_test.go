@@ -10,7 +10,7 @@ import (
 func TestAClickedNotificationDoesWhatItWasShownFor(t *testing.T) {
 	var did []string
 	book := &noticeBook{}
-	book.setPlain(func() { did = append(did, "My computers") })
+	book.setPlain(func() { did = append(did, "the Computers page") })
 	update := book.add(func() { did = append(did, "update") })
 	plain := book.add(nil)
 	if update == plain {
@@ -19,7 +19,7 @@ func TestAClickedNotificationDoesWhatItWasShownFor(t *testing.T) {
 	book.clicked(plain)()
 	book.clicked(update)()
 	book.clicked(update)()
-	if len(did) != 3 || did[0] != "My computers" || did[1] != "update" || did[2] != "update" {
+	if len(did) != 3 || did[0] != "the Computers page" || did[1] != "update" || did[2] != "update" {
 		t.Errorf("did %v", did)
 	}
 }

@@ -2,6 +2,9 @@
 
 Read the first three pages in order. After that, open the page you need.
 
+The manual is in the tool too. Press **?** at the right of the top bar to open the
+manual in a new tab, at the page about the part of the tool you are using.
+
 | Page                                            | Content |
 |-------------------------------------------------|---|
 | **Start here**                                  | |
@@ -13,7 +16,7 @@ Read the first three pages in order. After that, open the page you need.
 | [Finding packs](finding-packs.md)               | Search, filter and sort; mark favorites and wishlist packs |
 | [A pack's page](pack-page.md)                   | Display models in 3D, choose a cover, match filament colors, and download files |
 | [Model formats](model-formats.md)               | See which model files the tool can show, and how |
-| [Organizing packs](organizing.md)               | Use categories and tags; rename, merge, split and delete packs |
+| [Organizing packs](organizing.md)               | Use categories and tags; rename, merge, split, move and delete packs |
 | [Cleaning up a library](cleaning-up.md)         | Find junk, duplicates, archives and damaged files; correct names |
 | **Printing**                                    | |
 | [Opening models in your slicer](slicer.md)      | Install the helper on your computer and pair it with the tool |

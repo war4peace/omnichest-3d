@@ -49,15 +49,20 @@ WHILE_HELD = (
     'button[formaction^="/packs/"][formaction$="/move-folders"]',
     # Several packs at once: the pack list's, and the pages it opens.
     'a.button[href^="/admin/packs/category"]',
+    'a.button[href^="/admin/packs/library"]',
     'button[formaction="/admin/packs/category"]',
+    'button[formaction="/admin/packs/library"]',
     'button[formaction="/admin/packs/merge"]',
     'button[formaction="/admin/packs/delete"]',
     'button[formaction="/packs/rename/queue"]',
     'form[action^="/admin/packs/category"] button',
+    'form[action="/admin/packs/library"] button',
     'form[action^="/admin/packs/merge"] button',
     'form[action="/admin/packs/delete"] button',
-    # Hiding marks a category by the name that is going.
+    # Hiding marks a category by the name that is going, and so does a box
+    # of the Categories page. Its Move to library… is among those above.
     'form[action="/admin/categories/hidden"] button',
+    '.cat-table input[form="category-ticks"]',
 )
 
 

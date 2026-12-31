@@ -14,6 +14,7 @@ import os
 import re
 import sqlite3
 import threading
+from dataclasses import replace
 from urllib.parse import quote
 
 import pytest
@@ -181,7 +182,7 @@ def test_a_folder_with_stray_files_and_no_packs_reads_as_one(client, tmp_path):
     """A folder of downloads: nine pictures, no folder."""
     text = _text(_page(client, _files(tmp_path / "Out", "a.png", "notes.txt")))
 
-    assert "There are no packs in this folder. Packs you download will be filed here." in text
+    assert "There are no packs in this folder." in text
     assert "2 files are outside any pack" in text and "0 categories" not in text
     assert "What will happen Clean" not in text
 
@@ -251,17 +252,45 @@ def test_a_library_listed_and_never_read_is_added_the_same_way(client, tmp_path)
     assert _latest(client.config, MODELS)["ready_at"]
 
 
+def test_the_library_that_downloads_go_to_says_so(client, tmp_path):
+    """The default one, or the first one of an empty list. A second library
+    said it too, while its downloads went to the default one."""
+    root = tmp_path / "New"
+    root.mkdir()
+    _add_all(client, root)
+    conn = _conn(client.config)
+    try:
+        library_folders.choose_default(conn, client.config, OTHER, user_id=None)
+        assert library_folders.takes_downloads(conn, client.config, library_folders.folder(conn, OTHER))
+        assert not library_folders.takes_downloads(conn, client.config, None)
+    finally:
+        conn.close()
+    tab = _text(client.get(f"/admin/libraries?library={OTHER}").text)
+    assert "The library is empty. Packs you download will be filed here." in tab
+
+
+def test_the_first_library_takes_the_downloads(tmp_path):
+    config = replace(_config(tmp_path), stl_out_path=None, other_library_paths=())
+    conn = _conn(config)
+    try:
+        assert library_folders.takes_downloads(conn, config, None)
+    finally:
+        conn.close()
+
+
 def test_an_empty_folder_is_added_and_its_first_packs_need_no_review(client, tmp_path):
     root = tmp_path / "New"
     root.mkdir()
-    assert "This folder is empty. Packs you download will be filed here." in _text(_page(client, root))
+    # Downloads go on to the default library.
+    said = _text(_page(client, root))
+    assert "This folder is empty." in said and "will be filed here" not in said
 
     _add_all(client, root)
     tab = _text(client.get(f"/admin/libraries?library={OTHER}").text)
     _packs(root, {"Cat": ["Later"]})
     _import(client.config, OTHER)
 
-    assert "“New” is ready The library is empty." in tab
+    assert "“New” is ready The library is empty." in tab and "will be filed here" not in tab
     assert _latest(client.config, OTHER)["status"] == "finished" and "Later" in _seen_by_viewers(client.config)
 
 

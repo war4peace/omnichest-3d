@@ -1,0 +1,26 @@
+{% for document in documents %}
+<tr>
+  <td class="select-cell"><label><input class="model-select" type="checkbox" form="document-selection" name="ids"
+         value="{{ document.key }}" aria-label="Select {{ document.path }}" autocomplete="off"></label></td>
+  <td class="thumb-cell"><div class="document-kind{% if document.is_pdf %} is-pdf{% endif %}">{{ document.kind }}</div></td>
+  <td class="path-cell">
+    {%- if document.is_pdf -%}
+    <a href="{{ document.view_url }}" target="_blank" rel="noopener" title="Opens the document in a new tab">{{ document.path }}</a>
+    {%- else -%}
+    <a href="{{ document.view_url }}" data-fetch-modal="{{ document.path }}" title="Shows the document">{{ document.path }}</a>
+    {%- endif -%}
+  </td>
+  <td class="size-cell">{{ document.size }}</td>
+  <td><a href="{{ document.download_url }}">Download</a></td>
+</tr>
+{% endfor %}
+{% if next_url %}
+{# The next chunk, as at the end of the models (partials/model_rows.html). #}
+<tr class="scroll-more-row">
+  <td colspan="5">
+    <a class="scroll-more" href="{{ next_page_url }}"
+       hx-get="{{ next_url }}" hx-trigger="revealed"
+       hx-target="closest tr" hx-swap="outerHTML">Show more</a>
+  </td>
+</tr>
+{% endif %}

@@ -228,6 +228,26 @@ def test_every_shipped_web_asset_is_package_data():
     assert not missing, f"not matched by [tool.setuptools.package-data]: {missing}"
 
 
+def test_the_manual_is_package_data_where_the_image_puts_it():
+    """The image's build copies docs/manual into the package for Help
+    (webui/manual.py), which has to look for it there, and the wheel has to
+    take the folder's pages and its pictures."""
+    from omnichest3d.webui import manual
+
+    package = REPO_ROOT / "omnichest3d"
+    inside = manual._IN_THE_PACKAGE.relative_to(package)
+    assert f"cp -r docs/manual omnichest3d/{inside} " in (REPO_ROOT / "Dockerfile").read_text()
+    patterns = tomllib.loads(PYPROJECT.read_text())["tool"]["setuptools"]["package-data"]["omnichest3d"]
+    assert f"{inside}/**/*" in patterns
+    if (REPO_ROOT / ".git").exists():
+        assert not manual._IN_THE_PACKAGE.exists(), "a copy of the manual in the checkout: only the image has one"
+    elif manual._IN_THE_PACKAGE.exists():
+        # The image's own tests run where its build made the copy.
+        there, here = ({str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+                       for root in (REPO_ROOT / "docs" / "manual", manual._IN_THE_PACKAGE))
+        assert here == there
+
+
 def test_every_helper_build_is_package_data(tmp_path):
     """A release ships every helper built, so no one who installs it
     compiles anything; `webui/helper/*` matched none of them once each

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{# A document on a page of its own: what a link in the list opens in a new tab,
+   or without JavaScript. #}
+{% block title %}{{ document.name }} - OmniChest 3D{% endblock %}
+{% block content %}
+<p class="viewer-breadcrumb">
+  <a href="/packs/{{ pack.id }}?tab=documents">&laquo; {{ pack.display_name }}</a>
+  <span class="crumb-sep">/</span> {{ document.path }}
+</p>
+{% include "partials/document_text.html" %}
+{% endblock %}

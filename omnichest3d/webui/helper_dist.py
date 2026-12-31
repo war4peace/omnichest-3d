@@ -25,7 +25,7 @@ WINDOWS = "windows"
 LINUX = "linux"
 #: A Mac, by the name Go and the helper give it.
 DARWIN = "darwin"
-#: Every platform a helper is built for, in the order My computers offers
+#: Every platform a helper is built for, in the order the Computers page offers
 #: them to a browser that is on none of them.
 PLATFORMS = (WINDOWS, LINUX, DARWIN)
 

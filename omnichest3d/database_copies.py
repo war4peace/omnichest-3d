@@ -604,7 +604,7 @@ _NOT_CONTENT_KEY_PREFIXES = ("daily_backup_", "external_backup_", library_db.CHA
 #: Who is signed in: a copy holds no session and a restore signs
 #: everyone out, so the live database's sessions are no change.
 _NOT_CONTENT_TABLES = frozenset({"sessions"})
-#: When a computer's helper was last seen, shown on My computers alone;
+#: When a computer's helper was last seen, shown on the Computers page alone;
 #: pairing one, or naming it, is a change. And a printer's key, which a
 #: copy leaves out.
 _NOT_CONTENT_COLUMNS = {

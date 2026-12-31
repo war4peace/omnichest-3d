@@ -64,7 +64,7 @@ import logging
 import os
 import shutil
 import stat
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -306,6 +306,38 @@ def remove_file(target: Path) -> Removal:
     return removal
 
 
+def _remove_known(old: Path, same_as: Callable[[str], tuple[int, int] | None], removal: Removal, what: str) -> None:
+    """The folder `old` with every file in it that is as `same_as` has it,
+    again while the share shows another copy of one. Anything else stays."""
+    for _ in range(EXTRA_PASSES + 1):
+        if not _remove_copies(old, same_as, removal, what, name_unmatched=True):
+            break
+        if _gone(old) is True:
+            break
+    removal.gone = _gone(old) is True
+    removal.problems.extend((inside, DIFFERENT) for inside in removal.different)
+    if not removal.gone and not removal.problems:
+        others, locked = files_below(old)
+        if locked and not others:
+            removal.locked = locked
+
+
+def remove_copied(old: Path, copied: Mapping[str, tuple[int, int]]) -> Removal:
+    """The folder `old`, whose files were copied to another disk: each file
+    that still has the size and the modification time it was copied at
+    (`copied`, by its path inside `old`), and each folder that empties. A
+    file that was changed or put in since stays, named in `different`."""
+    removal = Removal()
+    state = _gone(old)
+    if state is True:
+        removal.gone = True
+    elif isinstance(state, OSError):
+        removal.problems.append((".", access_problems.report(old, state, doing="look at")))
+    else:
+        _remove_known(old, copied.get, removal, _COPIED_AWAY)
+    return removal
+
+
 def remove_left_behind(old: Path, new: Path, *, copied: bool = False) -> Removal:
     """After `old` was renamed to `new`, or `copied` there: whatever the share still shows
     under `old` that is the same size and time as its counterpart under `new` is a second
@@ -328,17 +360,7 @@ def remove_left_behind(old: Path, new: Path, *, copied: bool = False) -> Removal
             except OSError:
                 return None
 
-        for _ in range(EXTRA_PASSES + 1):
-            if not _remove_copies(old, counterpart, removal, what, name_unmatched=True):
-                break
-            if _gone(old) is True:
-                break
-        removal.gone = _gone(old) is True
-        removal.problems.extend((inside, DIFFERENT) for inside in removal.different)
-        if not removal.gone and not removal.problems:
-            others, locked = files_below(old)
-            if locked and not others:
-                removal.locked = locked
+        _remove_known(old, counterpart, removal, what)
         return removal
     try:
         same = _signature(os.lstat(new))

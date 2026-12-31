@@ -43,7 +43,7 @@ def _entries(page) -> list[str]:
 
 
 @pytest.mark.parametrize("width", [1280, 1920])
-def test_the_bar_is_a_white_tick_the_menu_and_the_theme_in_that_order(browser, served, width):
+def test_the_bar_is_a_white_tick_the_menu_the_theme_and_help_in_that_order(browser, served, width):
     page = browser.new_page(viewport={"width": width, "height": 900})
     login(page, served)
     page.goto(f"{served}/packs")
@@ -55,17 +55,18 @@ def test_the_bar_is_a_white_tick_the_menu_and_the_theme_in_that_order(browser, s
     expect(page.locator(".activity-idle")).to_have_css("color", WHITE)
     expect(menu).to_have_attribute("title", "Logged in as owner")
     # Nothing else is in the bar while the menu is shut.
-    assert page.locator(".site-header a:visible").all_inner_texts() == ["OmniChest 3D"]
+    assert page.locator(".site-header a:visible").all_inner_texts() == ["OmniChest 3D", "?"]
     assert not page.locator(".site-menu-list").is_visible()
 
-    boxes = [_box(tick), _box(menu), _box(theme)]
+    boxes = [_box(tick), _box(menu), _box(theme), _box(page.locator(".site-help"))]
     for box in boxes[1:]:
         assert box["width"] == pytest.approx(boxes[0]["width"], abs=0.5)
         assert box["height"] == pytest.approx(boxes[0]["height"], abs=0.5)
         assert box["y"] == pytest.approx(boxes[0]["y"], abs=0.5)
     assert boxes[0]["x"] + boxes[0]["width"] < boxes[1]["x"]
     assert boxes[1]["x"] + boxes[1]["width"] < boxes[2]["x"]
-    assert boxes[2]["x"] + boxes[2]["width"] <= width
+    assert boxes[2]["x"] + boxes[2]["width"] < boxes[3]["x"]
+    assert boxes[3]["x"] + boxes[3]["width"] <= width
 
 
 @pytest.mark.parametrize("width", [1280, 1920])

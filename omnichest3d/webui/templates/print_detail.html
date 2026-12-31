@@ -11,11 +11,15 @@ the job - its picture, its printer, and what else was on the plate.
 <p class="meta"><a href="/prints">&larr; Prints</a></p>
 <h2>{{ name }} {{ macros.tech_badge(job.technology) }}</h2>
 <p class="meta">{{ job.path }}</p>
-{% if paired %}
-{% from "partials/print_open_folder.html" import open_folder %}
-{{ open_folder(job.id, 'print-opened', csrf_token) }}
-<div id="print-opened" class="print-opened"></div>
-{% endif %}
+{# A <div> and not a <p>: Open folder is a form. #}
+<div class="pack-actions print-actions">
+  <a class="button" href="/prints/{{ job.id }}/download">Download</a>
+  {% if paired %}
+  {% from "partials/print_open_folder.html" import open_folder %}
+  {{ open_folder(job.id, 'print-opened', csrf_token) }}
+  {% endif %}
+</div>
+{% if paired %}<div id="print-opened" class="print-opened"></div>{% endif %}
 
 <div class="print-detail">
   {% if has_preview %}

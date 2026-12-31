@@ -2,7 +2,7 @@
 
 // The OmniChest 3D helper on a Mac: the same program as on Windows and
 // Linux - internal/app - on internal/macdesk. It is an app, OmniChest 3D
-// Helper.app, downloaded from My computers as a zip that Safari unpacks; on
+// Helper.app, downloaded from the Computers page as a zip that Safari unpacks; on
 // its first start it installs itself in the person's own Applications
 // folder, then pairs with the server and waits for work, like the other
 // two.
@@ -252,7 +252,7 @@ func startInstalled(logger *slog.Logger) {
 }
 
 // runUninstall is --uninstall: what "Remove from this computer…" runs. It
-// also revokes this computer's key, so the entry on My computers goes
+// also revokes this computer's key, so the entry on the Computers page goes
 // away with it.
 func runUninstall(store *config.Store, logger *slog.Logger) {
 	if !ask.Question("Remove the OmniChest 3D helper from this Mac?\n\n" +
@@ -272,7 +272,7 @@ func runUninstall(store *config.Store, logger *slog.Logger) {
 	}
 	message := "The OmniChest 3D helper has been removed."
 	if !revoked {
-		message += "\n\nThe server could not be reached, so this Mac is still listed there. Revoke it on My computers."
+		message += "\n\nThe server could not be reached, so this Mac is still listed there. Revoke it on the Computers page."
 	}
 	ask.Info(message)
 }

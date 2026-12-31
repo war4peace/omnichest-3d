@@ -1,0 +1,85 @@
+{#
+Move to library…: the library and the category chosen, and under them what
+happens to whose packs (partials/pack_move_says.html). The body of the pop-up
+that the dock's button, the pack page's and the Categories page's open
+(base.html, data-fetch-modal), and of admin/pack_move_form.html without
+JavaScript. The packs are those selected, or every pack of the categories
+checked (popup.whole).
+
+The form answers inside the pop-up (data-modal-form): pressed after something
+changed that the pop-up had not said, it draws this again.
+
+It opens before the libraries have been asked, and asks for the rest as it
+opens. While it waits for a check, base.html says how far the check is
+(data-checking, the line in partials/pack_move_says.html).
+#}
+<span hidden data-modal-title>{{ popup.title }}</span>
+{% if busy %}<p class="error">{{ busy }}</p>{% endif %}
+{% if popup.vanished %}
+<p class="meta">
+  {{ popup.vanished }} of the pack{{ '' if popup.vanished == 1 else 's' }} you selected
+  {{ 'is' if popup.vanished == 1 else 'are' }} no longer in the library: merged
+  into something else, or deleted. Press <strong>Clear</strong> in the action
+  panel to start a fresh selection.
+</p>
+{% endif %}
+{% if not popup.ids and not popup.whole %}
+<p>Select one or more packs on the <a href="{{ back }}">packs page</a> and press
+   &ldquo;Move to library&hellip;&rdquo;.</p>
+{% elif not popup.libraries %}
+<p>There is no other library that packs can be moved to.</p>
+{% for refusal in popup.refusals %}<p class="error">{{ refusal }}</p>{% endfor %}
+<p class="confirm-actions"><a href="{{ back }}" data-modal-dismiss>Close</a></p>
+{% else %}
+{% set single = popup.ids | length == 1 %}
+<form method="post" action="/admin/packs/library" class="pack-move-form" data-modal-form
+      data-checking="/admin/packs/library/checking/{{ check }}">
+  <input type="hidden" name="check" value="{{ check }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  {% if popup.whole %}
+  {% for name in popup.whole %}
+  <input type="hidden" name="name" value="{{ name }}">
+  {% endfor %}
+  <p class="meta">The packs in {{ 'the category' if popup.whole | length == 1 else 'these categories' }} move to the other library. Each pack keeps its name, tags, marks,
+    cover, thumbnails, printed status and prints.</p>
+  {% if popup.whole | length > 1 %}<p class="pack-move-whole">{{ popup.whole | join(', ') }}</p>{% endif %}
+  {% else %}
+  {% for pack_id in popup.ids %}
+  <input type="hidden" name="ids" value="{{ pack_id }}">
+  {% endfor %}
+  <p class="meta">The folder of each pack moves to the other library. The pack keeps its name, tags, marks,
+    cover, thumbnails, printed status and prints.</p>
+  {% endif %}
+  {# Each asks for what is below as it is chosen: the names that nobody
+     typed are proposed again (afresh). #}
+  <div class="pack-move-where" data-modal-live hx-post="/admin/packs/library/check"
+       hx-trigger="{% if popup.unchecked %}load, {% endif %}input delay:250ms"
+       hx-vals='{"afresh": "1"}' hx-target="#pack-move-says" hx-swap="outerHTML" hx-sync="closest form:replace">
+    <label class="merge-field">
+      <span>Library</span>
+      <select name="to" required{% if popup.to is none %} autofocus{% endif %}>
+        {% if popup.to is none %}<option value="">Choose a library</option>{% endif %}
+        {% for library in popup.libraries %}
+        <option value="{{ library.id }}"{% if popup.to and library.id == popup.to.id %} selected{% endif %}>{{ library.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="merge-field">
+      <span>Category</span>
+      <select name="category"{% if popup.to and popup.all_unsorted %} autofocus{% endif %}>
+        <option value="">{% if popup.all_unsorted %}Choose a category{% elif single and not popup.whole %}The pack keeps its category{% else %}Each pack keeps its category{% endif %}</option>
+        {% for name in popup.categories %}
+        <option value="{{ name }}"{% if name == popup.category %} selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="merge-field">
+      <span>&hellip; or a new one</span>
+      <input type="text" name="new_category" value="{{ popup.new_category }}" autocomplete="off" spellcheck="false">
+    </label>
+  </div>
+  {% for refusal in popup.refusals %}<p class="meta">{{ refusal }}</p>{% endfor %}
+  {% include "partials/pack_move_says.html" %}
+</form>
+{% endif %}

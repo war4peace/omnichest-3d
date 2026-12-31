@@ -14,6 +14,7 @@ the tool then keeps up with what changes there.
 | [Keeping up with a library](#keeping-up-with-a-library) | Monitoring, scheduled looks and nightly checks |
 | [Forgetting a library](#forgetting-a-library) | How a library leaves the database and not the disk |
 | [The Categories page](#the-categories-page) | Renaming and merging categories |
+| [Moving packs to another library](#moving-packs-to-another-library) | The copy, its check, and what a restart finds |
 | [A library's statistics](#a-librarys-statistics) | Where the figures come from |
 | [Where the code is](#where-the-code-is) | The modules |
 
@@ -91,6 +92,8 @@ a pack in one library is possible while another is being read.
 - **An import holds its library only for the stages that change something.** After the
   covers the import releases the library, because the later stages only read.
 - **A refused button says who holds the library**, and stays gray while that is so.
+- **A move to another library holds one pack**, and its libraries only for a moment. See
+  [Moving packs to another library](#moving-packs-to-another-library).
 - **What the tool does by itself gives way.** A look or a reading by the monitoring
   holds a library for one pack at a time. A press waits for that pack at most, and is
   never refused because of it. Afterward the look asks the database again for what the
@@ -160,6 +163,52 @@ one category.
 - **A restart does not continue the work.** What was in hand is written down first, and
   the next start only brings the rows and the folders into agreement.
 
+## Moving packs to another library
+
+**Move to library…** moves selected packs, or whole categories. Another library is often
+on another disk, so a move is a copy of each pack and then a deletion. A pack can have
+hundreds of gigabytes, so the packs move in the background. The deletion cannot be undone,
+and every rule here protects the only other copy.
+
+**One pack moves in five steps:**
+
+1. **The copy** gets a hidden name in the other library, and no reading lists the copy.
+   Each file is compared with its checksum in the database during the copy. If a file is
+   damaged, the pack stays where it is.
+2. **The copy is forced to the disk.** Until then the copy may exist only in the memory of
+   the server.
+3. **The old folder is listed again.** What changed during the copy is copied again.
+4. **The exchange.** The copy gets the name of the pack, the row of the pack gets its new
+   path, and the old folder gets a hidden name. A reading finds the pack exactly once,
+   before the exchange or after it.
+5. **The old folder is deleted**, each file only if the file is unchanged since the copy.
+
+If both libraries are on one disk, a rename replaces the copy, and nothing is deleted.
+
+- **Each step is written down before it begins.** The next start finishes an exchange that
+  was cut off, or removes the incomplete copy. The move then continues by itself.
+- **Only the pack in hand is locked.** A pack that has moved can be used at once, and a
+  waiting pack can still be changed. The two libraries are held only during the exchange,
+  so a refresh can run while packs move.
+- **A pack is in no list from the press until the pack has moved.** Otherwise an admin could
+  select the same pack for a second move.
+- **The free space is checked before the move, and again after each pack.** The packs that
+  are left must fit, and a reserve stays free. If the packs do not fit, the move pauses and
+  waits for an admin. Two libraries on the same storage need room only for the largest
+  pack, because the space of each pack comes back after its move.
+- **Moves wait in line, and run one after another.** A move in line is checked as if the
+  moves ahead had finished. Two copies at once would slow down both.
+- **What the pop-up said is checked again at the press.** If something changed, the pop-up
+  says so, and the admin presses again.
+- **A folder that the tool has not read yet becomes a pack first.** The tool reads all such
+  folders of a library before the first pack moves, because each reading goes through the
+  whole library.
+- **A category folder is removed when the last pack has left the folder**, and only if the
+  folder is empty.
+- **A pack in `_UNSORTED` moves only if the admin chooses a category for the move.** Packs
+  come to `_UNSORTED` only by importing, so the pack cannot go to the `_UNSORTED` of the
+  other library.
+
 ## A library's statistics
 
 **The figures come from the database and not from the disk**, so a file added by hand
@@ -190,4 +239,7 @@ kept.
 | `inotify.py`, `execution/library_watch.py`, `webui/library_watching.py` | Monitoring |
 | `execution/forget_library.py` | Forgetting a library |
 | `execution/rename_category.py`, `execution/merge_categories.py`, `execution/new_folders.py` | Categories |
+| `execution/plan_move.py`, `execution/category_moves.py`, `execution/move_room.py` | What a move to another library will do, and the free space |
+| `execution/move_packs.py`, `webui/pack_mover.py` | The move of each pack, and the line of moves |
+| `webui/move_popup.py`, `webui/routes_pack_moves.py` | The pop-up, and the page of a move |
 | `library_db/statistics.py`, `webui/library_statistics.py`, `webui/charts.py` | Statistics |

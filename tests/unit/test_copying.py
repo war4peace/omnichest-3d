@@ -1,9 +1,13 @@
 import ast
+import errno
+import hashlib
 import importlib
 import os
 import shutil
 import subprocess
 import sys
+import threading
+import zlib
 from pathlib import Path
 
 import pytest
@@ -218,3 +222,52 @@ def test_copying_is_importable_without_the_private_cpython_flag(monkeypatch):
     importlib.reload(copying)
 
     assert not hasattr(shutil, "_USE_CP_COPY_FILE_RANGE")
+
+
+# --- a copy whose bytes are known ---
+
+
+def test_a_hashed_copy_has_the_dates_and_tells_what_it_read(tmp_path, monkeypatch):
+    monkeypatch.setattr(copying, "_CHUNK_BYTES", 5)
+    source, data = tmp_path / "a.stl", b"solid something" * 3
+    source.write_bytes(data)
+    os.utime(source, ns=(1, 1_600_000_000_123_456_789))
+    counted = []
+
+    read = copying.copy_hashed(source, tmp_path / "b.stl", head_bytes=3, on_bytes=counted.append)
+
+    assert (tmp_path / "b.stl").read_bytes() == data
+    assert (tmp_path / "b.stl").stat().st_mtime_ns == 1_600_000_000_123_456_789
+    assert read == copying.Copied(zlib.crc32(data), hashlib.sha256(data).digest(), len(data), data[:3])
+    assert sum(counted) == len(data)
+
+
+def test_a_hashed_copy_never_writes_over_a_file_and_stops_when_told(tmp_path):
+    source, there, stop = tmp_path / "a", tmp_path / "b", threading.Event()
+    source.write_bytes(b"a")
+    there.write_bytes(b"another's")
+    with pytest.raises(FileExistsError):
+        copying.copy_hashed(source, there, head_bytes=1)
+    assert there.read_bytes() == b"another's"
+    stop.set()
+    with pytest.raises(copying.CopyStopped):
+        copying.copy_hashed(source, tmp_path / "c", head_bytes=1, cancel=stop)
+
+
+def test_a_filesystem_that_cannot_be_asked_to_write_is_taken_at_its_word(tmp_path, monkeypatch):
+    for path in (tmp_path, tmp_path / "a"):
+        if path != tmp_path:
+            path.write_bytes(b"a")
+        copying.force_to_disk(path)
+
+    def answers(number):
+        def fsync(fd):
+            raise OSError(number, os.strerror(number))
+
+        return fsync
+
+    monkeypatch.setattr(os, "fsync", answers(errno.EINVAL))
+    copying.force_to_disk(tmp_path / "a")
+    monkeypatch.setattr(os, "fsync", answers(errno.EIO))
+    with pytest.raises(OSError):
+        copying.force_to_disk(tmp_path / "a")

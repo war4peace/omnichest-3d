@@ -286,7 +286,7 @@ def _server_prints(config: Config, host: str | None = None) -> list[dict]:
 
 
 def _tested_slicers(config: Config, platform: str) -> list[str]:
-    """The slicers ticked as tested on My computers for `platform`'s
+    """The slicers ticked as tested on the Computers page for `platform`'s
     helpers, for the helper's tray (per platform) - on a connection of
     its own, as _server_libraries reads."""
     conn = library_db.connect(config.database_path)
@@ -446,7 +446,7 @@ def download_update(request: Request, computer: sqlite3.Row = Depends(require_co
     names in its User-Agent, behind the helper's key: the Mac helper
     fetching its own update from its menu, which a download in Safari
     would mark, bringing macOS's six steps back at every update. The
-    same file My computers serves, with no browser in between; the
+    same file the Computers page serves, with no browser in between; the
     helper checks it against the size and SHA-256 its wait answer gave
     before it unpacks it."""
     platform = helper_dist.helper_platform(request.headers.get("user-agent"))

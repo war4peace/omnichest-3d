@@ -71,14 +71,21 @@ def _middle_clicked(context, page, selector):
     """The tab a middle-click opens. Headless Chromium now and then opens
     none, though the page gets the whole click: 2 of 160 on a page of one
     bare link, 10 of 140 on the list, with several browsers running at
-    once. So it is clicked again."""
+    once. Or it opens one that stays blank, though the server has answered
+    its request with a 200: 7 of 40, ten browsers at once. So it is clicked
+    again."""
     for _ in range(4):
         try:
             with context.expect_page(timeout=5000) as opened:
                 page.click(selector, button="middle")
-            return opened.value
         except sync_api.TimeoutError:
             continue
+        tab = opened.value
+        try:
+            tab.wait_for_url(lambda address: address != "about:blank", timeout=5000)
+            return tab
+        except sync_api.TimeoutError:
+            tab.close()
     raise AssertionError("four middle-clicks opened no tab")
 
 

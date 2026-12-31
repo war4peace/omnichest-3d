@@ -68,7 +68,7 @@ type menuState struct {
 	// start-at-login tick's name, and which of the menu's items it has.
 	Platform desktop.Platform
 	Slicers  []slicers.Slicer
-	// Tested are the slicers ticked as tested on My computers; nil until
+	// Tested are the slicers ticked as tested on the Computers page; nil until
 	// the server has said, when no slicer is called untested.
 	Tested map[string]bool
 }
@@ -89,6 +89,8 @@ type menuActions struct {
 	// or of its download folder, by that one's root.
 	ChooseLibrary func(root string)
 	OpenPacks     func()
+	// OpenManual opens the manual, in the browser.
+	OpenManual    func()
 	ToggleStartup func()
 	ToggleFront   func()
 	ChangeServer  func()
@@ -98,7 +100,7 @@ type menuActions struct {
 	Remove func()
 	// UpdateItself fetches the update and installs it, on a desktop that
 	// does (desktop.Platform.UpdatesItself); elsewhere "Update available"
-	// opens My computers.
+	// opens the Computers page.
 	UpdateItself func()
 	Quit         func()
 	Slicers      slicerActions
@@ -131,8 +133,8 @@ func buildMenu(state menuState, do menuActions) []desktop.MenuItem {
 	}
 	if state.PairingCode != "" {
 		items = append(items,
-			desktop.MenuItem{Label: "Type this code on My computers: " + state.PairingCode, Disabled: true},
-			desktop.MenuItem{Label: "Open My computers", Do: do.OpenComputers},
+			desktop.MenuItem{Label: "Type this code on the Computers page: " + state.PairingCode, Disabled: true},
+			desktop.MenuItem{Label: "Open the Computers page", Do: do.OpenComputers},
 			desktop.MenuItem{Label: "Stop pairing", Do: do.StopPairing},
 		)
 	} else if state.Paired {
@@ -149,6 +151,7 @@ func buildMenu(state menuState, do menuActions) []desktop.MenuItem {
 		desktop.MenuItem{Label: "Slicers", Children: slicerItems(state.Slicers, state.Tested, do.Slicers, state.Platform.ChoicesInline)},
 		desktop.MenuItem{Separator: true},
 		desktop.MenuItem{Label: "Open OmniChest 3D", Do: do.OpenPacks},
+		desktop.MenuItem{Label: "Open the manual", Do: do.OpenManual},
 		desktop.MenuItem{Label: state.Platform.StartAtLogin, Checked: state.RunsAtLogin, Do: do.ToggleStartup},
 	)
 	if state.Platform.BringToFront {
@@ -483,7 +486,7 @@ func libraryLabel(name, path string) string {
 }
 
 // slicerItems are the Slicers submenu. A slicer not ticked as tested on
-// My computers says so, once the server has said which are (`tested` not
+// the Computers page says so, once the server has said which are (`tested` not
 // nil); one added by hand never does - whoever added it vouched for it.
 // `inline` puts a slicer's choices on lines under it (inlineChoices).
 func slicerItems(list []slicers.Slicer, tested map[string]bool, do slicerActions, inline bool) []desktop.MenuItem {

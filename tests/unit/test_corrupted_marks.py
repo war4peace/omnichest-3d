@@ -262,7 +262,7 @@ def test_the_pack_page_lists_its_corrupted_files(who, request, library):
     assert "C - Tower.stl" not in block
     # Above the models, and the header's badge beside the others.
     assert page.index('<div class="corrupted-files">') < page.index('<div id="pack-models">')
-    header = page.split("<h2>", 1)[1].split("</p>", 1)[0]
+    header = page.split('<h2 id="pack-name">', 1)[1].split("</p>", 1)[0]
     assert '<span class="badge badge-corrupted" title="2 of its models are corrupted">corrupted</span>' in header
 
 

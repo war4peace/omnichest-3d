@@ -311,12 +311,12 @@ def test_a_release_gives_back_only_its_own_hold():
 def test_take_over_takes_it_from_the_import_and_from_nothing_else():
     lock = LibraryLock()
     lock.take(lib_lock.MERGE)
-    assert lock.take_over(lib_lock.RESTART, from_holder=lib_lock.IMPORT) == lib_lock.MERGE
+    assert lock.take_over(lib_lock.RESTART, from_holders=(lib_lock.IMPORT,)) == lib_lock.MERGE
     assert lock.holder == lib_lock.MERGE
 
     lock.release(lib_lock.MERGE)
     lock.take(lib_lock.IMPORT)
-    assert lock.take_over(lib_lock.RESTART, from_holder=lib_lock.IMPORT) is None
+    assert lock.take_over(lib_lock.RESTART, from_holders=(lib_lock.IMPORT,)) is None
     assert lock.holder == lib_lock.RESTART
     # The import's worker ending afterwards does not hand it back.
     lock.release(lib_lock.IMPORT)
@@ -325,5 +325,5 @@ def test_take_over_takes_it_from_the_import_and_from_nothing_else():
 
 def test_take_over_of_a_free_lock_takes_it():
     lock = LibraryLock()
-    assert lock.take_over(lib_lock.RESTART, from_holder=lib_lock.IMPORT) is None
+    assert lock.take_over(lib_lock.RESTART, from_holders=(lib_lock.IMPORT,)) is None
     assert lock.holder == lib_lock.RESTART

@@ -60,7 +60,7 @@ import sqlite3
 import stat
 import threading
 import time
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
@@ -704,7 +704,12 @@ def changed_files_line(count: int) -> str:
 
 
 def refresh_pack(
-    conn: sqlite3.Connection, pack_id: int, pack_dir: Path, marketing_db: MarketingStringDB
+    conn: sqlite3.Connection,
+    pack_id: int,
+    pack_dir: Path,
+    marketing_db: MarketingStringDB,
+    *,
+    known: Mapping[str, library_db.IndexedFile] | None = None,
 ) -> ReconcileResult:
     """One pack brought back in line with its folder after the tool itself
     changed what is in it - a run adding a download's new files to it: its
@@ -715,7 +720,7 @@ def refresh_pack(
     A cover it already has is kept. The files just added are more of the
     same pack, not a reason to pick its picture again - and a cover the
     admin chose, or one the cover rules preferred, is not the run's to
-    replace."""
+    replace. `known` is content_index.index_pack's."""
     result = ReconcileResult()
     scan = scan_pack(pack_dir, result.access)
     existing = library_db.get_pack(conn, pack_id)
@@ -725,7 +730,7 @@ def refresh_pack(
     # rows go as they always did.
     finder = moved_packs.one_pack_finder(conn, holding=False)
     _resync(conn, pack_dir, existing, scan, result, dry_run=False, ins=finder)
-    indexed = content_index.index_pack(conn, pack_id, pack_dir, scan=scan, tally=result.access)
+    indexed = content_index.index_pack(conn, pack_id, pack_dir, scan=scan, tally=result.access, known=known)
     result.index_files_read += indexed.hashed
     result.index_rows_removed += indexed.removed
     result.index_rows_moved += indexed.moved

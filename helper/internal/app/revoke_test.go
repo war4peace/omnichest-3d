@@ -135,7 +135,7 @@ func TestAServerThatDoesNotAnswerInTimeLeavesTheComputerListedThere(t *testing.T
 }
 
 func TestAKeyTheServerNoLongerAcceptsIsNotStillListed(t *testing.T) {
-	// Revoked on My computers already, or the account disabled: nothing
+	// Revoked on the Computers page already, or the account disabled: nothing
 	// can use that key, so there is nothing to tell the person to do.
 	refusing := newServer(t, keyRefused)
 

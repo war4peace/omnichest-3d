@@ -8,7 +8,7 @@ If you miss a feature here, [suggest the feature](../CONTRIBUTING.md#suggest-a-f
 
 ## Next
 
-The next features are not chosen yet.
+The next features have not been chosen yet.
 
 ## Importing and cleaning up
 
@@ -26,7 +26,6 @@ The next features are not chosen yet.
 | Feature | Description |
 |---|---|
 | Subcategories | A category will hold subcategories, such as `Vehicles / Ships` |
-| Moving a pack to another library | An admin will move a pack to another library in the web interface. Today, an admin moves the pack's folder in a file manager |
 | Search by color | Users will find packs by the colors of their slicer projects, or packs whose colors are all in stock in Spoolman |
 | One turn for many models | An admin will turn all the models in a folder upright at once. Today, an admin turns and saves each model on its own in the 3D view |
 | Smooth surfaces on large models | The 3D view will show models with more than a million triangles as smoothly as small models. Today, such large models have flat facets |
@@ -36,7 +35,7 @@ The next features are not chosen yet.
 
 | Feature | Description |
 |---|---|
-| More files to open from the browser | The helper will open print files, such as `.gcode`, in a program that can show them. The helper will also offer each slicer for every model format which that slicer can read. Today, the helper offers a slicer only for the most common formats |
+| More files to open from the browser | The helper will open print files, such as `.gcode`, in a program that can show them, and documents in the program that the computer uses for them. The helper will also offer each slicer for every model format which that slicer can read. Today, the helper offers a slicer only for the most common formats |
 | A standalone application | A core change of the helper, which will transform it into a standalone application. The goal is for users to be able to perform all the tool's functions directly from their native client, rather than only from the web interface. Today, the helper shows everything but notifications in a menu, which is too small for a workshop with a hundred printers |
 | Computers that share an address | The tool will try to recognize the user's computer among several computers with the same address, for example behind a proxy. Today, the user chooses the computer on the **Computers** page |
 
@@ -47,7 +46,6 @@ The next features are not chosen yet.
 | Live status of Bambu Lab printers | The tool will show what a Bambu Lab printer is doing, if the tool can read the printer without any risk of changing something on the printer. Today, live status needs a printer that runs Moonraker |
 | More print files | The tool will read the slicer settings from Cura's and Simplify3D's print files, and will read PrusaSlicer's binary `.bgcode` files |
 | Monitored print folders | New print files will appear on the **Prints** page by themselves. Today, an admin presses **Refresh print archive** |
-| Filament statistics | The **Filaments** page will show statistics of the stock, such as the kilograms in stock and on order |
 | Preferred filaments | Users will choose a filament for any model. Today, users can save filaments only for slicer projects with several colors |
 | Resin | The tool will list bottles of resin, as the tool lists spools of filament today |
 | A Spoolman behind a login | The tool will sign in to a Spoolman that asks for a password |
@@ -58,7 +56,6 @@ The next features are not chosen yet.
 |---|---|
 | Notifications through other services | The tool will send notifications through Discord, Telegram, ntfy or MQTT, for example when a library is ready. The notifications will be optional, because Discord and Telegram need internet access |
 | A restore at the first start | A new installation will offer to restore a backup. Today, an admin must first create an account, which the restore then replaces |
-| Help in the web interface | The web interface will explain itself in a help section, so that a user does not have to leave the tool to read the manual |
 | A smaller Docker image | The image will leave out the parts of its drawing library that the tool never uses |
 
 ## Not planned
@@ -68,4 +65,5 @@ The next features are not chosen yet.
 | Offsite or cloud backups | The tool works inside a local network. See [Backups](manual/backups.md) |
 | A replacement for Spoolman | Spoolman is made for managing filaments. The tool reads the filaments from Spoolman |
 | Access from the internet | The security of accounts is basic. See [Accounts](manual/accounts.md) |
+| Sending G-code to a printer | The tool is not meant for controlling printers. A click could send the wrong print job to a printer, or start a print on a printer that is not prepared |
 | The helper on Macs with an Intel processor | Lack of funding for buying an Intel-based Mac, combined with a probable lack of demand. The helper runs on Macs with Apple's own chip |

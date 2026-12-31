@@ -768,7 +768,7 @@ def rename_pack(
     # decidable. Over the pack's own library, so a rename in one goes ahead
     # while another is imported.
     scope = library_db.library_folder_of_pack(conn, pack_id)
-    with lock.held_by(lib_lock.RENAME, scope) as blocked_by:
+    with lock.held_by(lib_lock.RENAME, scope, packs=(pack_id,)) as blocked_by:
         if blocked_by is not None:
             return _leave_rename(request, pack_id, walk, lib_lock.busy_message(blocked_by))
         try:
@@ -806,7 +806,7 @@ def revert_pack_name(
     if row["original_name"] is None:
         return _back_to_pack(request, pack_id)
     scope = library_db.library_folder_of_pack(conn, pack_id)
-    with lock.held_by(lib_lock.RENAME, scope) as blocked_by:
+    with lock.held_by(lib_lock.RENAME, scope, packs=(pack_id,)) as blocked_by:
         if blocked_by is not None:
             return _back_to_pack(request, pack_id, lib_lock.busy_message(blocked_by))
         try:
@@ -982,8 +982,9 @@ def delete_packs(
         return RedirectResponse(selection_consumed(back), status_code=303)
 
     who = session["display_name"]
-    scope = library_folders.one_library_of(conn, [row["id"] for row in packs])
-    blocked_by = lock.take(lib_lock.DELETE, scope)
+    chosen = [row["id"] for row in packs]
+    scope = library_folders.one_library_of(conn, chosen)
+    blocked_by = lock.take(lib_lock.DELETE, scope, packs=chosen)
     if blocked_by is not None:
         deletions.log.warning(
             "%s could not delete %s: the library was busy (%s)", who, _packs(len(packs)), blocked_by
@@ -1159,7 +1160,7 @@ def merge_packs_apply(
     # is about a filesystem that anything else can have changed since.
     # The library lock covers the re-plan too, for the same reason the
     # rename holds it across its own plan.
-    with lock.held_by(lib_lock.MERGE, library_folders.one_library_of(conn, ids)) as blocked_by:
+    with lock.held_by(lib_lock.MERGE, library_folders.one_library_of(conn, ids), packs=ids) as blocked_by:
         if blocked_by is not None:
             return _merge_form(
                 request, session, conn, config,
@@ -1316,7 +1317,7 @@ def change_category_apply(
     reason the merge re-plans: the preview is a page a browser can sit on
     for an hour, and everything it checked is about a filesystem anything
     else can have changed since."""
-    with lock.held_by(lib_lock.RECATEGORIZE, library_folders.one_library_of(conn, ids)) as blocked_by:
+    with lock.held_by(lib_lock.RECATEGORIZE, library_folders.one_library_of(conn, ids), packs=ids) as blocked_by:
         if blocked_by is not None:
             return _category_form(
                 request, session, conn, pack_ids=ids, category=category,
@@ -1484,7 +1485,7 @@ def move_folders_apply(
             request, f"/packs/{pack_id}" + (f"?{urlencode({'folders': folders})}" if folders else ""), **said
         )
 
-    with lock.held_by(lib_lock.FOLDER_MOVES, pack["folder_id"]) as blocked_by:
+    with lock.held_by(lib_lock.FOLDER_MOVES, pack["folder_id"], packs=(pack_id,)) as blocked_by:
         if blocked_by is not None:
             return leave(error=lib_lock.busy_message(blocked_by))
         try:
@@ -1560,7 +1561,7 @@ def delete_pack(
     # still removed files, and a refusal is why a pack is still there.
     who = session["display_name"]
     scope = pack["folder_id"]
-    blocked_by = lock.take(lib_lock.DELETE, scope)
+    blocked_by = lock.take(lib_lock.DELETE, scope, packs=(pack_id,))
     if blocked_by is not None:
         deletions.log.warning(
             "%s could not delete %s: the library was busy (%s)", who, pack_deletion.what(pack), blocked_by

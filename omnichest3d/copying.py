@@ -42,8 +42,14 @@ the problem silently and nothing fails loudly enough to notice:
 
 from __future__ import annotations
 
+import errno
+import hashlib
 import os
 import shutil
+import threading
+import zlib
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 if hasattr(shutil, "_USE_CP_COPY_FILE_RANGE"):
@@ -136,3 +142,72 @@ def move(src: Path | str, dst: Path | str) -> str:
     the delete half's failure propagate as a hard error, so an artifact
     there fails the whole unit rather than leaving litter."""
     return shutil.move(str(src), str(dst), copy_function=copy_file)
+
+
+# --- a copy whose bytes are known (execution/move_packs.py) ---
+
+#: One read's size, and how often a copy asks whether it is to stop.
+_CHUNK_BYTES = 4 * 1024 * 1024
+
+#: What a filesystem answers that has no way to force a file to its disk.
+_NO_SYNC = frozenset({errno.EINVAL, errno.ENOTSUP, errno.ENOSYS})
+
+
+class CopyStopped(Exception):
+    """The copy was told to stop. What it had written is there still."""
+
+
+@dataclass(frozen=True)
+class Copied:
+    """What went through a copy: the two hashes the content index keeps, how
+    many bytes, and the first of them."""
+
+    crc32: int
+    sha256: bytes
+    size_bytes: int
+    head: bytes
+
+
+def copy_hashed(
+    src: Path,
+    dst: Path,
+    *,
+    head_bytes: int,
+    cancel: threading.Event | None = None,
+    on_bytes: Callable[[int], None] | None = None,
+) -> Copied:
+    """`src` copied to `dst`, which must not be there, with its dates, and
+    what was read of it hashed on the way: a copy and a check in one read of
+    the source. Raises CopyStopped between two chunks once `cancel` is set.
+
+    The bytes go through this process, so neither copy_file_range nor
+    sendfile can be used."""
+    crc, digest, size, head = 0, hashlib.sha256(), 0, b""
+    with open(src, "rb") as fsrc, open(dst, "xb") as fdst:
+        while chunk := fsrc.read(_CHUNK_BYTES):
+            if cancel is not None and cancel.is_set():
+                raise CopyStopped
+            if not size:
+                head = chunk[:head_bytes]
+            fdst.write(chunk)
+            digest.update(chunk)
+            crc = zlib.crc32(chunk, crc)
+            size += len(chunk)
+            if on_bytes is not None:
+                on_bytes(len(chunk))
+    shutil.copystat(src, dst)
+    return Copied(crc, digest.digest(), size, head)
+
+
+def force_to_disk(path: Path) -> None:
+    """Return once what was written to the file `path`, or which names the
+    folder `path` holds, is on its disk: a power cut later loses nothing of
+    it. A filesystem that cannot be asked is taken at its word."""
+    fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    except OSError as exc:
+        if exc.errno not in _NO_SYNC:
+            raise
+    finally:
+        os.close(fd)

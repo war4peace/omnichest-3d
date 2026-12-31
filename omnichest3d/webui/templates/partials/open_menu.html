@@ -66,7 +66,7 @@
   {% if corrupted %}<span class="open-menu-head">{{ offer.CORRUPTED }}</span>{% endif %}
   <span class="open-menu-head">{{ offer.summary }}</span>
   {% if not offer.computer_name %}
-  <a href="/computers#this-browser">My computers</a>
+  <a href="/computers#this-browser">Computers</a>
   {% endif %}
   {% endif %}
 </div>
@@ -88,7 +88,7 @@
      {%- if selected.stale %} data-selection-stale="{{ selected.stale|join(' ') }}"{% endif %}>
   {% if problem %}
   <span class="open-menu-head">{{ problem }}</span>
-  {% if computers_link %}<a href="/computers#this-browser">My computers</a>{% endif %}
+  {% if computers_link %}<a href="/computers#this-browser">Computers</a>{% endif %}
   {% else %}
   <span class="open-menu-head">Open {% if count == 1 %}{{ selected.models[0].relative_path.rsplit('/', 1)[-1] }}{% else %}{{ count }} models{% endif %} on {{ offer.computer_name }}</span>
   {% for slicer in slicers %}

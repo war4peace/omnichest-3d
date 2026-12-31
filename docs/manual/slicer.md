@@ -62,6 +62,9 @@ menu shows:
 - the slicers it found. You can switch a slicer off, or add another;
 - the path to each library, which you can change.
 
+**Open OmniChest 3D** opens the pack list in your browser. **Open the manual** opens
+this manual, even if the helper is not paired yet.
+
 When a new helper version is available, the menu and the top bar of the web
 interface tell you.
 

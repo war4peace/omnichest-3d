@@ -718,6 +718,7 @@ def _context(
         waits = chosen.library.id in in_line and not view["running"]
         view["in_line"] = library_line.waits_for(request.app.state, conn, chosen.library.id) if waits else ""
         view["share_away"] = tracker.share_away if view["running"] else ""
+        view["takes_downloads"] = library_folders.takes_downloads(conn, config, chosen.library)
     # One set aside has a panel of its own (partials/library_aside.html),
     # which nothing redraws under a path being typed.
     aside = view is not None and chosen.library.set_aside_at is not None and not view["forgetting"]
@@ -1718,7 +1719,9 @@ def _can_monitor(path: str) -> str:
     return "elsewhere" if share_address.on_another_computer(path) else "yes"
 
 
-def found_context(conn: sqlite3.Connection, checked: Checked | None, chosen: new_libraries.Choices) -> dict:
+def found_context(
+    conn: sqlite3.Connection, config: Config, checked: Checked | None, chosen: new_libraries.Choices
+) -> dict:
     """What the check found, and what adding the folder would do as
     `chosen` (partials/library_found.html)."""
     found = checked.found if checked is not None else None
@@ -1730,6 +1733,7 @@ def found_context(conn: sqlite3.Connection, checked: Checked | None, chosen: new
         "checked": checked,
         "found": found,
         "returning": returning,
+        "takes_downloads": found is not None and library_folders.takes_downloads(conn, config, back),
         "asks": found is not None and found.can_add and bool(found.packs or found.partial) and not returning,
         "chosen": chosen,
         "rules_in_all": len(NameRule),
@@ -1738,13 +1742,19 @@ def found_context(conn: sqlite3.Connection, checked: Checked | None, chosen: new
 
 
 def _add_page(
-    request: Request, session, conn: sqlite3.Connection, checked: Checked | None, *, busy_notice: str = ""
+    request: Request,
+    session,
+    config: Config,
+    conn: sqlite3.Connection,
+    checked: Checked | None,
+    *,
+    busy_notice: str = "",
 ) -> Response:
     """Add a library: the folder, what it holds once checked, and the
     ways to add it. A folder refused is said under what was typed, kept."""
     # What Settings has a new library do by itself.
     chosen = new_libraries.choices(conn)
-    context = found_context(conn, checked, chosen)
+    context = found_context(conn, config, checked, chosen)
     found = context["found"]
     return render(
         request,
@@ -1801,7 +1811,7 @@ def _choices_page(
     carried = new_library_pages.carried(chosen)
     if step is new_library_pages.LIBRARY:
         checked = checked or check_folder(conn, config, path)
-        context = found_context(conn, checked, chosen)
+        context = found_context(conn, config, checked, chosen)
         if context["found"] is not None:
             context["above_at"] = new_library_pages.address(context["found"].above, step, chosen)
         path = checked.typed
@@ -1851,7 +1861,7 @@ def add_library_page(
 ):
     """Add a library, the one way in: the folder, then, with `path`, what
     the check found in it. Only read: a reload checks again."""
-    return _add_page(request, session, conn, check_folder(conn, config, path) if path is not None else None)
+    return _add_page(request, session, config, conn, check_folder(conn, config, path) if path is not None else None)
 
 
 @router.get(new_library_pages.WIZARD)
@@ -1928,7 +1938,7 @@ def import_wizard_add(
     (library_folders.add), and on to the library's own page, at reading."""
     library, error = _add_folder(conn, config, lock, path, session["user_id"], new_libraries.choices(conn))
     if library is None:
-        return _add_page(request, session, conn, Checked(path, error=error))
+        return _add_page(request, session, config, conn, Checked(path, error=error))
     # Read by hand from here on.
     library_db.leave_line(conn, library.id)
     return RedirectResponse(f"/admin/libraries/add/{library.id}", status_code=303)
@@ -1990,7 +2000,7 @@ def add_library_in_one(
         return _choices_page(
             request, session, config, conn, path, step, chosen, checked=checked, busy_notice=notice
         )
-    return _add_page(request, session, conn, checked, busy_notice=notice)
+    return _add_page(request, session, config, conn, checked, busy_notice=notice)
 
 
 @router.post("/admin/libraries/{folder_id}/line/leave")

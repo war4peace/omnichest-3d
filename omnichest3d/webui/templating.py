@@ -19,6 +19,7 @@ from omnichest3d.webui import (
     date_formats,
     greyed,
     helper_updates,
+    manual,
     notices,
     polling,
     printer_view,
@@ -71,6 +72,8 @@ def build_templates(directory: Path) -> Jinja2Templates:
     env.globals["corrupted_title"] = corrupted_title
     # Beside the title of every page (omnichest3d/version.py).
     env.globals["tool_version"] = version.shown()
+    # Where the ? of the top bar leads (webui/manual.py).
+    env.globals["help_address"] = manual.address_for
     # The theme a page is drawn in, and the top bar's menu of them.
     env.globals["themes"] = themes.THEMES
     env.globals["theme_of"] = themes.theme_of

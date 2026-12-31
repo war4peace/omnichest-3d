@@ -177,6 +177,9 @@ with the server, without a new helper on each computer.
 
 - **Nothing in the menu stops or changes a task.** The helper's key does not allow
   stopping or changing a task, and the menu leads to the page that does.
+- **The helper holds the addresses of three pages itself**: the pack list, the
+  **Computers** page and the manual. The menu can open these pages before the helper
+  is paired.
 - **Small dots on the icon** say that a task runs, that a print runs, or that there is a
   warning. Each computer is told once about a failure.
 - **A time of day is written by the helper**, in the computer's own clock. The server

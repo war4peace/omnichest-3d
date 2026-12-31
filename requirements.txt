@@ -29,6 +29,9 @@ jinja2==3.1.6
 # written as markup jinja2 does not escape again); the version jinja2
 # resolves to in the lock.
 MarkupSafe==3.0.3
+# Turns the manual's pages into web pages for Help (webui/manual.py). Pure
+# Python, with one small package of its own beside it.
+markdown-it-py==4.4.0
 python-multipart==0.0.32
 bcrypt==5.0.0
 # Poster frames for a pack whose cover arrived as a video

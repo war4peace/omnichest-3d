@@ -1,0 +1,10 @@
+{# The way from the pack to the folder shown. #}
+{% for label, crumb in crumbs %}
+{%- if not loop.last %}
+<a href="{{ folder_url(crumb) }}" hx-get="{{ folder_url(crumb) }}"
+   hx-target="#pack-models" hx-push-url="true">{{ label }}</a>
+<span class="crumb-sep">/</span>
+{%- else %}
+<span class="crumb-current">{{ label }}</span>
+{%- endif %}
+{% endfor %}

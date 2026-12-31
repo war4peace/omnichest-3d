@@ -267,10 +267,20 @@ def printer_or_404(conn: sqlite3.Connection, printer_id: int) -> sqlite3.Row:
     return printer
 
 
-def _run_view(run: sqlite3.Row, roots: tuple[Path, ...]) -> dict:
-    job_path = run["job_path"]
+def _hidden_prints(conn: sqlite3.Connection, session) -> frozenset[int]:
+    """The prints this account is not shown: a hidden pack's, to a viewer."""
+    return frozenset() if sees_hidden(session) else library_db.prints_hidden_from_viewers(conn)
+
+
+def _run_view(run: sqlite3.Row, roots: tuple[Path, ...], hidden: frozenset[int]) -> dict:
+    """One run, as its row draws it. The print of a hidden pack reads to a viewer
+    as a run without a file: the printer ran it, under the printer's own name."""
+    row = dict(run)
+    if row["print_job_id"] in hidden:
+        row |= {"print_job_id": None, "job_path": None}
+    job_path = row["job_path"]
     return {
-        "row": run,
+        "row": row,
         "outcome": describe_outcome(run["status"]),
         "duration": format_duration_coarse(run["print_seconds"]) if run["print_seconds"] else "",
         "name": (job_path or run["remote_path"]).rsplit("/", 1)[-1],
@@ -310,7 +320,7 @@ def _live(conn: sqlite3.Connection, printer: sqlite3.Row, look: Look | None, gla
         name = status.filename.rsplit("/", 1)[-1]
         context["file_name"] = name
         match = match_print_job(status.filename, index_print_jobs(library_db.list_fdm_print_jobs_named(conn, name)))
-        if match.print_job_id is not None:
+        if match.print_job_id is not None and match.print_job_id not in _hidden_prints(conn, session):
             context["job_id"] = match.print_job_id
             context["packs"] = _visible_packs(conn, match.print_job_id, session)
     return context
@@ -372,11 +382,11 @@ def printer_about(
         return RedirectResponse(f"/printers/{printer_id}", status_code=303)
     context = _live(conn, printer, glance.look(printer), glance, session)
     runs = library_db.list_printer_runs(conn, library_db.PickedRuns(printer_id), LAST_PRINTS)
-    roots = print_folders.roots(config, conn)
+    roots, hidden = print_folders.roots(config, conn), _hidden_prints(conn, session)
     return render(
         request,
         "partials/printer_about.html",
-        context | {"facts": printer_view.facts(printer), "runs": [_run_view(run, roots) for run in runs]},
+        context | {"facts": printer_view.facts(printer), "runs": [_run_view(run, roots, hidden) for run in runs]},
     )
 
 
@@ -475,13 +485,13 @@ def _rows_context(
         return f"/printers/{printer['id']}?{urlencode(fields)}"
 
     more = len(runs) > rows
-    roots = print_folders.roots(config, conn)
+    roots, hidden = print_folders.roots(config, conn), _hidden_prints(conn, session)
     return {
         "user": session,
         "ticks": session["role"] == "admin" and printer["status"] == library_db.RETIRED,
         # Open folder on each print whose file is in the print archive.
         "paired": routes_open.has_computer(conn, session),
-        "runs": [_run_view(run, roots) for run in runs[:rows]],
+        "runs": [_run_view(run, roots, hidden) for run in runs[:rows]],
         "next_url": url(chunk=1) if more else None,
         "next_page_url": url() if more else None,
     }

@@ -1,0 +1,24 @@
+{# What the pack holds, one tab for each: its models, and its documents where
+   it has any. Each count is under the filter and the folder shown, on both
+   tabs, so a name typed on one says whether the other has it.
+
+   A tab is a link to the pack page, so it works without JavaScript; with it,
+   the list and the bar above it are swapped and nothing else on the page
+   moves. In here with the lists, because every search swaps the counts. #}
+<nav class="pack-tabs" aria-label="What this pack holds">
+  {% for tab in tabs %}
+  <a class="pack-tab{% if tab.selected %} is-selected{% endif %}" href="{{ tab.url }}"
+     {%- if tab.selected %} aria-current="page"{% endif %}
+     hx-get="{{ tab.url }}" hx-target="#pack-files" hx-swap="outerHTML" hx-push-url="true">{{ tab.label }} (
+      {%- if q or folder is not none %}{{ tab.matching }} of {{ tab.total }}{% else %}{{ tab.total }}{% endif %})</a>
+  {% endfor %}
+</nav>
+{# What the search box above sends with its text: the tab and the folder that
+   are shown. In here, because a click on either swaps this and not the box. #}
+{% if on_documents %}<input type="hidden" name="tab" value="documents" form="pack-filter">{% endif %}
+{% if folder is not none %}<input type="hidden" name="folder" value="{{ folder }}" form="pack-filter">{% endif %}
+{# The folder the pack's Open folder opens: its button is above the lists too.
+   At the top there is none, and the button opens the pack's folder. #}
+{% if folder and offer and offer.paired %}
+<input type="hidden" name="folder" value="{{ folder }}" form="pack-open-folder">
+{% endif %}

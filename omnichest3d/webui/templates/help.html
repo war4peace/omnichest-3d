@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{#
+A page of Help (webui/routes_help.py): the manual's pages in a list at the left,
+under the search box, and at the right the page, or what a search found. The
+search replaces the page and the list, and not the box, which keeps its cursor.
+#}
+{% block title %}{{ page.title if page else 'Search' }} - Help - OmniChest 3D{% endblock %}
+{% block content %}
+<div class="manual">
+  <nav class="manual-list" aria-label="Pages of the manual">
+    <form method="get" action="/help/search" role="search">
+      <input type="search" name="q" value="{{ words }}" aria-label="Search the manual" placeholder="Search the manual"
+             autocomplete="off" hx-get="/help/search" hx-trigger="input changed delay:250ms, search"
+             hx-target="#manual-page" hx-select="#manual-page" hx-select-oob="#manual-pages" hx-swap="outerHTML"
+             hx-replace-url="true">
+    </form>
+    <div id="manual-pages">
+    <a href="{{ manual.contents.address }}"{% if page is sameas manual.contents %} aria-current="page"{% endif %}>Contents</a>
+    {% for title, pages in manual.groups %}
+    <h2>{{ title }}</h2>
+    <ul>
+      {% for each in pages %}
+      <li><a href="{{ each.address }}"{% if each is sameas page %} aria-current="page"{% endif %}>{{ each.title }}</a>
+        {% if each is sameas page and each.listed %}
+        <ul>
+          {% for section in each.listed %}
+          <li><a href="#{{ section.slug }}">{{ section.title }}</a></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endfor %}
+    </div>
+  </nav>
+  <article id="manual-page" class="manual-page">
+    {% if page %}
+    {{ page.html }}
+    {% else %}
+    <h1>Search</h1>
+    {% if found %}
+    <p class="meta">{{ found | length }} {{ 'section holds' if found | length == 1 else 'sections hold' }} <strong>{{ words }}</strong>.</p>
+    <ul class="manual-found">
+      {% for each in found %}
+      <li><a href="{{ each.section.address }}">{{ each.section.page_title }}{% if each.section.slug %} › {{ each.section.title }}{% endif %}</a>
+        <p>{{ each.excerpt }}</p></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>No section of the manual holds <strong>{{ words }}</strong>. Try fewer words, or a part of a word.</p>
+    {% endif %}
+    {% endif %}
+  </article>
+</div>
+{% endblock %}

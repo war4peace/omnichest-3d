@@ -34,6 +34,7 @@ from operator import itemgetter
 from omnichest3d import content_kinds
 from omnichest3d.constants import UNSORTED_CATEGORY_NAME
 from omnichest3d.library_db.common import _now_iso, pack_size_sql
+from omnichest3d.library_db.pack_moves import not_in_line_sql
 from omnichest3d.library_db.search import HAS_TECHNOLOGY_SQL
 
 logger = logging.getLogger(__name__)
@@ -245,8 +246,11 @@ def held_by_category(conn: sqlite3.Connection) -> list[CategoryHeld]:
     """Every library's packs by category, for the Categories page. As in
     pack_totals, two folders whose names differ only in case are one
     category, and a pack half read counts as a pack alone: its number of
-    files only looks right."""
+    files only looks right. A pack on its way to another library is in no
+    number, as it is in no list that a number opens."""
     size = pack_size_sql()
+    not_in_line = not_in_line_sql(conn)
+    where = f"WHERE {not_in_line} " if not_in_line else ""
     return [
         CategoryHeld(*row)
         for row in conn.execute(
@@ -255,7 +259,7 @@ def held_by_category(conn: sqlite3.Connection) -> list[CategoryHeld]:
             f"MIN(COALESCE(NULLIF(p.category, ''), ?1)), COUNT(*), SUM({size} IS NULL), "
             f"COALESCE(SUM(CASE WHEN {size} IS NOT NULL THEN f.files END), 0), COALESCE(SUM({size}), 0) "
             "FROM packs p LEFT JOIN (SELECT pack_id, COUNT(*) AS files FROM pack_files GROUP BY pack_id) f "
-            "ON f.pack_id = p.id GROUP BY p.folder_id, key",
+            f"ON f.pack_id = p.id {where}GROUP BY p.folder_id, key",
             (UNSORTED_CATEGORY_NAME,),
         )
     ]

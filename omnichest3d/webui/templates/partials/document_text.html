@@ -1,0 +1,11 @@
+{# A text or Markdown document, in the pop-up over the list and on
+   document_view.html. The text scrolls and the button stays in view. #}
+{% if shown.problem %}
+<p class="document-problem">{{ shown.problem }}</p>
+{% elif shown.drawn is not none %}
+{# Drawn as a page of Help is. #}
+<div class="document-text is-drawn manual-page" tabindex="0">{{ shown.drawn }}</div>
+{% else %}
+<pre class="document-text" tabindex="0">{{ shown.text }}</pre>
+{% endif %}
+<p class="confirm-actions"><a class="button" href="{{ document.download_url }}">Download</a></p>

@@ -258,16 +258,24 @@
    The second half of a job's line, and all a task has of it in the
    progress control's panel, whose row names the task itself. `items`,
    `after` and `words` are progress_line's. #}
-{% macro items_line(completed, total, running, items='Items', after='', words='') -%}
+{% macro items_line(completed, total, running, items='Items', after='', words='', share=none) -%}
 {%- if total %}
-{%- set percent = 100 * completed // total %}
-<span class="pipeline-items">{{ items }}: {{ '{:,}'.format(completed) }}/{{ '{:,}'.format(total) }} <span class="items-bar" role="progressbar" aria-valuenow="{{ completed }}" aria-valuemin="0" aria-valuemax="{{ total }}"><span class="items-bar-text">{{ percent }}%</span><span class="items-bar-fill" style="width: {{ percent }}%"><span class="items-bar-text">{{ percent }}%</span></span></span>
+{%- set percent = 100 * completed // total if share is none else (100 * share) | int %}
+<span class="pipeline-items">{{ items }}: {{ '{:,}'.format(completed) }}/{{ '{:,}'.format(total) }} <span class="items-bar" role="progressbar" {% if share is none %}aria-valuenow="{{ completed }}" aria-valuemin="0" aria-valuemax="{{ total }}"{% else %}aria-valuenow="{{ percent }}" aria-valuemin="0" aria-valuemax="100"{% endif %}><span class="items-bar-text">{{ percent }}%</span><span class="items-bar-fill" style="width: {{ percent }}%"><span class="items-bar-text">{{ percent }}%</span></span></span>
 {%- if after %} <span class="pipeline-after">{{ after }}</span>{% endif %}</span>
 {%- elif words %}
 <span class="pipeline-items">{{ words }}</span>
 {%- elif running and items %}
 <span class="pipeline-items">{{ items }}: counting…</span>
 {%- endif %}
+{%- endmacro %}
+
+{# How far the check behind a pop-up is, which base.html shows where the
+   check takes longer than a moment, and keeps current (sayChecking): the
+   words, and the same bar, along which something moves. `failed` is what
+   it says when no answer came. #}
+{% macro checking_line(words, failed) -%}
+<p class="checking-line" data-checking-line hidden data-checking-failed="{{ failed }}"><span data-checking-words>{{ words }}</span> <span class="items-bar is-moving" role="progressbar" aria-label="How far the check is" aria-valuemin="0" aria-valuemax="100"><span class="items-bar-text"></span><span class="items-bar-fill"><span class="items-bar-text"></span></span></span></p>
 {%- endmacro %}
 
 {# The line itself, for what is not a job of its own: each stage of a

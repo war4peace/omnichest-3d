@@ -83,6 +83,8 @@ dependencies = [
     "jinja2==3.1.6",
     # Imported directly by webui/polling.py; jinja2's own, at the lock's version.
     "MarkupSafe==3.0.3",
+    # The manual's pages as web pages (webui/manual.py).
+    "markdown-it-py==4.4.0",
     "python-multipart==0.0.32",
     "bcrypt==5.0.0",
 ]
@@ -110,6 +112,9 @@ omnichest3d = [
     # addons/ subfolders. tests/unit/test_packaging.py checks every file
     # is matched.
     "webui/static/**/*",
+    # The manual, which Help shows. The image's build copies docs/manual here
+    # (Dockerfile); in a source tree there is no such folder.
+    "webui/manual_pages/**/*",
     # The built helpers, when this checkout has built them
     # (scripts/build-helper.sh): one folder a platform, windows/, linux/
     # and darwin/, so a release ships all three built and no one who

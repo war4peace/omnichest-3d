@@ -604,10 +604,15 @@ def pack_joins_category(
 
 def pack_names_below(conn: sqlite3.Connection, category_folder: str) -> set[str]:
     """The folder names of the packs recorded in one category's folder."""
+    return set(packs_below(conn, category_folder))
+
+
+def packs_below(conn: sqlite3.Connection, category_folder: str) -> dict[str, int]:
+    """The packs recorded in one category's folder, by their folders' names."""
     return {
-        row[0].rsplit("/", 1)[-1]
+        row[0].rsplit("/", 1)[-1]: row[1]
         for row in conn.execute(
-            "SELECT stl_out_path FROM packs WHERE stl_out_path >= ? AND stl_out_path < ?",
+            "SELECT stl_out_path, id FROM packs WHERE stl_out_path >= ? AND stl_out_path < ?",
             (category_folder + "/", category_folder + "0"),
         )
     }
@@ -834,32 +839,39 @@ def carry_pack(conn: sqlite3.Connection, pack_id: int, stl_out_path: str, *, ado
     One carried out of a hidden category stays hidden, by a mark of its own,
     until the reading knows whether its whole category was renamed
     (hide_renamed_categories)."""
+    with conn:
+        return carry_row(conn, pack_id, stl_out_path, adopted_unit_id=adopted_unit_id)
+
+
+def carry_row(conn: sqlite3.Connection, pack_id: int, stl_out_path: str, *, adopted_unit_id: str) -> int:
+    """carry_pack, in a transaction of the caller's: a pack moved to
+    another library is recorded with the step of its move
+    (pack_moves.pack_has_moved)."""
     old = _pack_path(conn, pack_id)
     category = category_of_pack_path(stl_out_path)
-    with conn:
-        conn.execute(
-            f"""
-            UPDATE packs SET stl_out_path = ?, display_name = ?, category = ?,
-                chosen_name = CASE WHEN display_name != ? THEN ? ELSE chosen_name END,
-                folder_id = {folder_of_path_sql("?")}, missing_since = NULL, hidden = ?,
-                unit_id = CASE WHEN kind = 'adopted' AND NOT EXISTS (SELECT 1 FROM packs WHERE unit_id = ?)
-                    THEN ? ELSE unit_id END
-            WHERE id = ?
-            """,
-            (
-                stl_out_path,
-                Path(stl_out_path).name,
-                category,
-                Path(stl_out_path).name,
-                Path(stl_out_path).name,
-                stl_out_path,
-                int(handover.hidden_from(conn, [pack_id], category)),
-                adopted_unit_id,
-                adopted_unit_id,
-                pack_id,
-            ),
-        )
-        return handover.prints_follow(conn, old, stl_out_path)
+    conn.execute(
+        f"""
+        UPDATE packs SET stl_out_path = ?, display_name = ?, category = ?,
+            chosen_name = CASE WHEN display_name != ? THEN ? ELSE chosen_name END,
+            folder_id = {folder_of_path_sql("?")}, missing_since = NULL, hidden = ?,
+            unit_id = CASE WHEN kind = 'adopted' AND NOT EXISTS (SELECT 1 FROM packs WHERE unit_id = ?)
+                THEN ? ELSE unit_id END
+        WHERE id = ?
+        """,
+        (
+            stl_out_path,
+            Path(stl_out_path).name,
+            category,
+            Path(stl_out_path).name,
+            Path(stl_out_path).name,
+            stl_out_path,
+            int(handover.hidden_from(conn, [pack_id], category)),
+            adopted_unit_id,
+            adopted_unit_id,
+            pack_id,
+        ),
+    )
+    return handover.prints_follow(conn, old, stl_out_path)
 
 
 def hide_renamed_categories(conn: sqlite3.Connection, left: Sequence[tuple[int, str, str]]) -> list[str]:

@@ -20,7 +20,7 @@ const (
 	// folderName is the helper's folder under the user's own data and
 	// config folders, and the name its desktop entries go by.
 	folderName = "omnichest3d-helper"
-	// ProgramName is the program's file name, as My computers serves it.
+	// ProgramName is the program's file name, as the Computers page serves it.
 	ProgramName = "OmniChest3D-Helper"
 	// iconName is the icon written beside the installed program, which
 	// the menu entry and the notifications show.

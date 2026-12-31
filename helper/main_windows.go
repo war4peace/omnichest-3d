@@ -2,7 +2,7 @@
 
 // The OmniChest 3D helper: a tray program that opens library models in
 // the slicers installed on this computer (architecture.md, "The helper").
-// It is downloaded from the WebUI's My computers page, pairs itself with
+// It is downloaded from the WebUI's Computers page, pairs itself with
 // the server there, and then waits for work.
 package main
 
@@ -219,7 +219,7 @@ func startInstalled(logger *slog.Logger) {
 }
 
 // runUninstall is what Settings › Apps runs. It also revokes this
-// computer's key, so the entry on My computers goes away with it.
+// computer's key, so the entry on the Computers page goes away with it.
 func runUninstall(store *config.Store, logger *slog.Logger) {
 	if err := zenity.Question(
 		"Remove the OmniChest 3D helper from this computer?\n\n"+
@@ -251,7 +251,7 @@ func runUninstall(store *config.Store, logger *slog.Logger) {
 
 	message := "The OmniChest 3D helper has been removed."
 	if !revoked {
-		message += "\n\nThe server could not be reached, so this computer is still listed there. Revoke it on My computers."
+		message += "\n\nThe server could not be reached, so this computer is still listed there. Revoke it on the Computers page."
 	}
 	scheduleFolderRemoval(logger)
 	_ = zenity.Info(message, zenity.Title(app.Title))

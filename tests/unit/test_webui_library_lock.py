@@ -7,6 +7,7 @@ from __future__ import annotations
 import threading
 import time
 
+from omnichest3d.execution.move_packs import Progress
 from omnichest3d.webui import library_lock as lib_lock
 from omnichest3d.webui.library_lock import GivesWay, LibraryLock
 
@@ -325,7 +326,7 @@ def test_a_restart_takes_the_collection_from_a_look_as_from_the_import():
     lock = LibraryLock()
     way = _way(lock)
     with way.turn():
-        thread, answer = _in_a_thread(lambda: lock.take_over(lib_lock.RESTART, from_holder=lib_lock.IMPORT))
+        thread, answer = _in_a_thread(lambda: lock.take_over(lib_lock.RESTART, from_holders=(lib_lock.IMPORT,)))
         assert way.wanted.wait(5)
     thread.join(5)
     assert answer == [None]
@@ -395,3 +396,72 @@ def test_a_turn_in_the_middle_of_a_reading_gives_way_with_it():
         assert _one_turn(way) is False
     copying.clear()
     assert _one_turn(way) is True
+
+
+# --- a pack moved to another library ---
+
+
+def test_a_pack_being_moved_is_refused_to_what_names_it_and_to_nothing_else():
+    lock = LibraryLock()
+    with lock.claim(7):
+        assert lock.take(lib_lock.RENAME, 1, packs=(7,)) == lib_lock.MOVED_PACK
+        with lock.held_by(lib_lock.MERGE, 1, packs=[3, 7]) as blocked_by:
+            assert blocked_by == lib_lock.MOVED_PACK
+        # Another pack of the same library, and a whole library.
+        for packs in ((8,), ()):
+            assert lock.take(lib_lock.RENAME, 1, packs=packs) is None
+            lock.release(lib_lock.RENAME, 1)
+    assert lock.take(lib_lock.RENAME, 1, packs=(7,)) is None
+
+
+def test_a_move_waits_for_both_libraries_and_says_for_what():
+    lock, stop, said = LibraryLock(), threading.Event(), []
+    assert lock.take(lib_lock.DELETE, 2) is None
+
+    thread, answer = _in_a_thread(lambda: lock.take_when_free(lib_lock.MOVED_PACK, (1, 2), stop, said.append))
+    _until(lambda: said)
+    # What it waits for keeps nobody from the other library.
+    assert lock.take(lib_lock.RENAME, 1) is None
+    lock.release(lib_lock.RENAME, 1)
+    lock.release(lib_lock.DELETE, 2)
+    thread.join(5)
+
+    assert answer == [True] and said[0] == lib_lock.DELETE and said[-1] is None
+    assert [lock.take(lib_lock.RENAME, folder) for folder in (1, 2)] == [lib_lock.MOVED_PACK] * 2
+    assert lock.take(lib_lock.RENAME, 3) is None
+
+
+def test_a_stop_ends_the_wait_with_nothing_held():
+    lock, stop, said = LibraryLock(), threading.Event(), []
+    lock.take(lib_lock.DELETE, 2)
+    thread, answer = _in_a_thread(lambda: lock.take_when_free(lib_lock.MOVED_PACK, (1, 2), stop, said.append))
+    _until(lambda: said)
+    stop.set()
+    thread.join(5)
+    assert answer == [False] and lock.take(lib_lock.RENAME, 1) is None
+
+
+def test_a_pack_changes_places_after_the_copy_of_the_database_with_its_pictures():
+    lock, stop, busy = LibraryLock(), threading.Event(), ["the database being backed up"]
+    progress = Progress(1)
+    hold = lib_lock.MovesPacks(lock, progress, also=lambda: busy[0] if busy else None)
+    held = []
+
+    def moves():
+        with hold.pack(7), hold.libraries((1, 1, 2), stop) as has:
+            held.append((has, lock.take(lib_lock.RENAME, 2), lock.take(lib_lock.RENAME, 3, packs=(7,))))
+
+    thread, _answer = _in_a_thread(moves)
+    _until(lambda: progress.waits_for == "the database being backed up")
+    busy.clear()
+    thread.join(5)
+    assert held == [(True, lib_lock.MOVED_PACK, lib_lock.MOVED_PACK)] and progress.waits_for is None
+    assert lock.take(lib_lock.RENAME) is None
+
+
+def test_a_restart_takes_the_collection_from_a_pack_that_changes_places():
+    lock = LibraryLock()
+    lock.take_when_free(lib_lock.MOVED_PACK, (1, 2), threading.Event(), lambda what: None)
+    assert lock.take_over(lib_lock.RESTART, from_holders=(lib_lock.IMPORT, lib_lock.MOVED_PACK)) is None
+    lock.release(lib_lock.MOVED_PACK, 1)
+    assert lock.take(lib_lock.RENAME, 1) == lib_lock.RESTART

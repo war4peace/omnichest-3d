@@ -1,7 +1,8 @@
 """FastAPI app factory (architecture.md, "How a page is built" - decided: FastAPI +
 uvicorn, same process as the pipeline). Route registration lives in
 routes_auth.py/routes_library.py/routes_admin_*.py/routes_prints.py/
-routes_filaments.py/routes_printers.py/routes_computers.py/routes_open.py, split by concern -
+routes_filaments.py/routes_printers.py/routes_computers.py/routes_open.py/
+routes_help.py, split by concern -
 see those modules' docstrings for what each covers - plus
 routes_helper_api.py, the JSON API a paired client helper talks to."""
 
@@ -42,11 +43,14 @@ from omnichest3d.webui import (
     routes_admin_system,
     routes_auth,
     routes_computers,
+    routes_documents,
     routes_filaments,
+    routes_help,
     routes_helper_api,
     routes_library,
     routes_setup,
     routes_open,
+    routes_pack_moves,
     routes_printers,
     routes_prints,
     routes_tags,
@@ -76,6 +80,8 @@ from omnichest3d.webui.relay import Relay
 from omnichest3d.webui import activity, library_looks
 from omnichest3d.webui.library_hours import LibraryHours
 from omnichest3d.webui.library_line import LibraryLine
+from omnichest3d.webui.move_popup import Checks
+from omnichest3d.webui.pack_mover import PackMover
 from omnichest3d.webui.routes_admin_libraries import start_import_job
 from omnichest3d.webui.library_watching import LibraryWatching
 from omnichest3d.webui.resume import resume_interrupted_work, settle_moves, start_owed_previews
@@ -220,6 +226,9 @@ def create_app(config: Config) -> FastAPI:
         # The libraries waiting to be added, after what the resume above
         # started (webui/library_line.py).
         app.state.library_line.start()
+        # And the packs moved to another library: the move a stop cut off,
+        # and those behind it.
+        app.state.pack_mover.start()
         # And at the hours each library has for a look and for its clean-up
         # checks, read again every minute.
         library_hours = LibraryHours(app.state, config) if library_looks.looks_here() else None
@@ -265,6 +274,7 @@ def create_app(config: Config) -> FastAPI:
         yield
         needed.listen(None)
         app.state.library_line.stop()
+        app.state.pack_mover.stop()
         if library_hours is not None:
             library_hours.stop()
         if watching is not None:
@@ -348,6 +358,12 @@ def create_app(config: Config) -> FastAPI:
     # A seventh, for the look through the libraries after a start of the
     # server (webui/library_looks.py), which no press waits for.
     app.state.look_jobs = PipelineJobRunner(room)
+    # An eighth, for packs moved to another library, one move of the line
+    # after another (webui/pack_mover.py).
+    app.state.move_jobs = PipelineJobRunner(room)
+    app.state.pack_mover = PackMover(app.state, config)
+    # How far the check of each open *Move to library…* is.
+    app.state.move_checks = Checks()
     # Held by what starts a job there by itself - the hours, the watching -
     # from asking whether it is free until it is taken.
     app.state.look_starts = threading.Lock()
@@ -459,6 +475,7 @@ def create_app(config: Config) -> FastAPI:
     app.include_router(routes_account.router)
     app.include_router(routes_activity.router)
     app.include_router(routes_library.router)
+    app.include_router(routes_documents.router)
     app.include_router(routes_tags.router)
     # Several admin routers rather than one. No route in one router can
     # catch a path another declares, so this order is not load-bearing;
@@ -470,6 +487,7 @@ def create_app(config: Config) -> FastAPI:
     app.include_router(routes_admin_precheck.router)
     app.include_router(routes_admin_categories.router)
     app.include_router(routes_admin_packs.router)
+    app.include_router(routes_pack_moves.router)
     app.include_router(routes_admin_pack_files.router)
     app.include_router(routes_admin_system.router)
     app.include_router(routes_admin_settings.router)
@@ -482,6 +500,7 @@ def create_app(config: Config) -> FastAPI:
     app.include_router(routes_printers.router)
     app.include_router(routes_computers.router)
     app.include_router(routes_open.router)
+    app.include_router(routes_help.router)
     app.include_router(routes_helper_api.router)
 
     # The back button on a page whose URL htmx changed must come back as a

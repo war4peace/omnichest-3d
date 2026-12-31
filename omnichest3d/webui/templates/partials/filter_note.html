@@ -1,0 +1,8 @@
+{# What the search box left, and the way back to all of them. #}
+{% if q %}
+<p class="meta">
+  matching <code>{{ q }}</code>
+  (<a href="{{ clear_search_url }}" hx-get="{{ clear_search_url }}"
+     hx-target="#pack-models" hx-push-url="true">show all {{ total }}</a>)
+</p>
+{% endif %}

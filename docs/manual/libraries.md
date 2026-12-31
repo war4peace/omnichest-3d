@@ -80,10 +80,42 @@ its files from another computer over the network.
 - A new pack is added.
 - A pack that was changed is read again.
 - A pack that was moved or renamed keeps its tags, marks, cover and thumbnails.
-  The tool recognizes a moved pack by its model files.
+  [How the tool recognizes a moved pack](#how-the-tool-recognizes-a-moved-pack)
+  is described below.
 - A pack that is missing is listed, but not forgotten.
 
 A refresh never deletes anything, in the library or in the records.
+
+### How the tool recognizes a moved pack
+
+A pack that stays in its folder is never listed as a new pack, no matter how much
+of the pack changes.
+
+To move packs to another library, use **Move to library…**: see [Move packs to another
+library](organizing.md#move-packs-to-another-library).
+
+A pack that was moved or renamed outside the tool is recognized by its model files:
+
+| Where the pack is now | What must be the same |
+|---|---|
+| In the same library | At least 80% of the model files, by name and size |
+| In another library | All model files: their names, their sizes and their folders inside the pack |
+
+The 80% are counted in the version of the pack that has more model files. Two
+examples:
+
+| What changed when the pack was moved | Result |
+|---|---|
+| A pack of ten models got two more | 10 of 12 model files are the same, which is 83%. The pack is recognized. |
+| A pack of four models lost one | 3 of 4 model files are the same, which is 75%. The pack is not recognized. |
+
+If a moved pack is not recognized, the tool adds the folder as a new pack, without
+the tags and marks. The old pack is listed as [missing](#packs-that-are-missing) and
+keeps its tags and marks until an admin forgets the old pack.
+
+If several missing packs have the same model files, the tool compares the names of
+their folders. If the names don't show which pack was moved, the tool adds a new
+pack.
 
 ## Packs that are missing
 

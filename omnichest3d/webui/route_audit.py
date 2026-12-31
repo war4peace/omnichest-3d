@@ -30,8 +30,12 @@ ANONYMOUS_PATHS: dict[str, str] = {
     "/api/helper/v1/pairings": "a helper asking for a pairing code",
     "/api/helper/v1/pairings/poll": "the same helper asking whether the code was approved",
     "/api/helper/v1/wait": "authenticates itself against the computer key, on a connection of its own",
-    "/computers/helper/OmniChest3D-Helper-Mac.zip": "the Mac helper, for the Terminal command My computers gives, "
-    "which has no session; it carries no key and does nothing until paired",
+    "/computers/helper/OmniChest3D-Helper-Mac.zip": "the Mac helper, for the Terminal command the Computers page "
+    "gives, which has no session; it carries no key and does nothing until paired",
+    **dict.fromkeys(
+        ("/help", "/help/search", "/help/pictures/{name}", "/help/{key}"),
+        "the manual, which is public and says nothing of this installation: the user who cannot sign in needs it",
+    ),
     "/static": "the stylesheet, the fonts, viewer.js and the vendored three.js",
 }
 

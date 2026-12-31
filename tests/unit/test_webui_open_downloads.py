@@ -1,5 +1,5 @@
 """The Import page's Open download folder: what an admin's helper is told
-of the folder, the button, the request, and what My computers says of it.
+of the folder, the button, the request, and what the Computers page says of it.
 The fixtures are the relay's own (test_webui_relay.py)."""
 
 import os
@@ -201,7 +201,7 @@ def test_it_works_without_javascript(client, config, admin):  # noqa: F811
     assert "Waiting for DESKTOP-PC&#39;s helper" in page.text and 'href="/admin/import/prepare"' in page.text
 
 
-# --- My computers --------------------------------------------------------------
+# --- The Computers page ---------------------------------------------------------
 
 
 def test_my_computers_says_whether_an_admins_helper_found_it(client, conn, config, admin, tmp_path):  # noqa: F811

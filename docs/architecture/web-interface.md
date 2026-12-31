@@ -17,6 +17,7 @@ the library.
 | [Editing](#editing) | A change saves itself |
 | [Stopping and restarting](#stopping-and-restarting) | What resumes, and what does not |
 | [Caching](#caching) | Pictures, scripts and the Back button |
+| [Help](#help) | The manual inside the tool |
 | [Words, dates and colors](#words-dates-and-colors) | What every page follows |
 | [Where the code is](#where-the-code-is) | The modules |
 
@@ -37,13 +38,13 @@ pages, and htmx replaces parts of a page.
 ## The routes
 
 - **The routes are split by subject**, one router in one module each: `routes_auth`,
-  `routes_setup`, `routes_account`, `routes_activity`, `routes_library`, `routes_tags`,
+  `routes_setup`, `routes_account`, `routes_activity`, `routes_library`, `routes_documents`, `routes_tags`,
   `routes_admin_jobs`, `routes_admin_libraries`, `routes_cleanup`,
   `routes_admin_precheck`, `routes_admin_categories`, `routes_admin_packs`,
-  `routes_admin_pack_files`, `routes_admin_system`, `routes_admin_settings`,
+  `routes_pack_moves`, `routes_admin_pack_files`, `routes_admin_system`, `routes_admin_settings`,
   `routes_library_settings`, `routes_folders`, `routes_admin_database`,
   `routes_admin_printers`, `routes_prints`, `routes_filaments`, `routes_printers`,
-  `routes_computers`, `routes_open` and `routes_helper_api`.
+  `routes_computers`, `routes_open`, `routes_help` and `routes_helper_api`.
 - **Every route names who may use it**, in its own signature. A test reads all routes,
   and fails if a route has no guard and is not on the short list of open routes, such as
   the login. So a new route cannot be open by mistake.
@@ -101,6 +102,18 @@ in the top bar asks every thirty seconds while no job runs.
   another way. A test fails on a poll written by hand.
 - **One snapshot serves everybody**: the top bar, its panel and the helpers' menus read
   the same summary from memory. An open page costs the database almost nothing.
+- **A list shows where the packs are now.** Moving packs to another library runs in the
+  background, and a pack is in no list until the pack has moved. A list, the Categories
+  page and a pack's page carry a mark of the moment they were drawn, and the top bar
+  carries the mark of now.
+  When the marks differ, the page asks which packs have changed, and is drawn again if
+  the page would show something else. The list keeps the place and the other selected
+  packs.
+- **A pop-up says how far its check is.** *Move to library…* asks the shares about every
+  pack before anything moves, and the first look at a large category takes seconds. The
+  pop-up opens before the check, and a line in the pop-up counts the packs and the
+  categories that have been checked. The server keeps the count in memory, and only while
+  the check runs.
 - **A viewer sees that work is going on**, in plain words and percentages, but no
   library and no buttons.
 
@@ -142,6 +155,25 @@ in the top bar asks every thirty seconds while no job runs.
   browser with the whole page. One middleware keeps the two answers apart, for every
   route.
 
+## Help
+
+The **?** at the right of the top bar opens Help in a new tab. Help shows the pages of
+[the manual](../manual/README.md).
+
+- **The manual is one text.** The build of the Docker image copies `docs/manual` into
+  the tool, so Help needs no internet access and always describes the installed version.
+  The build stops if the manual is missing.
+- **The button opens the page of the manual that fits.** `webui/manual.py` holds a list
+  of the tool's addresses and the matching sections of the manual. A test fails if a
+  section in the list does not exist, or if a page of the menu is not in the list.
+- **Help is readable without signing in**, because a user who cannot sign in needs Help
+  too. The manual is public and says nothing about the installation.
+- **The server turns the Markdown into a page**, once for each version of the file.
+  Headings get the same anchors as on GitHub, so the links of the manual work in both
+  places. HTML in a page of the manual would be shown as text.
+- **The search looks for every word in each section**, in memory. A word in a heading
+  counts more than a word in the text.
+
 ## Words, dates and colors
 
 - **Texts are short, and explanations wait behind an (i) or a (?).** Details are in the
@@ -166,4 +198,5 @@ in the top bar asks every thirty seconds while no job runs.
 | `webui/pipeline_jobs.py`, `webui/job_payloads.py`, `webui/job_gate.py`, `webui/library_lock.py`, `cancellation.py`, `pace.py` | Jobs, their lock, stops and the time left |
 | `webui/activity.py`, `webui/polling.py` | The control in the top bar, and polling |
 | `webui/restart.py`, `webui/resume.py` | Restarts, and what resumes |
+| `webui/manual.py`, `webui/routes_help.py` | Help |
 | `webui/themes.py`, `webui/date_formats.py`, `webui/times_ago.py` | Themes and dates |

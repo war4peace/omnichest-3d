@@ -458,7 +458,7 @@ def test_a_restart_takes_over_an_import_of_one_library():
     lock = LibraryLock()
     lock.take(lib_lock.IMPORT, 2)
 
-    assert lock.take_over(lib_lock.RESTART, from_holder=lib_lock.IMPORT) is None
+    assert lock.take_over(lib_lock.RESTART, from_holders=(lib_lock.IMPORT,)) is None
     assert lock.holders() == [(lib_lock.RESTART, None)]
 
 

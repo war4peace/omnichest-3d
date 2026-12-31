@@ -1,7 +1,7 @@
 //go:build linux
 
 // The OmniChest 3D helper on a Linux desktop: the same program as on Windows
-// - internal/app - on internal/linuxdesk. It is downloaded from My computers,
+// - internal/app - on internal/linuxdesk. It is downloaded from the Computers page,
 // marked as a program, and run; on that first run it installs itself for this
 // user, then pairs with the server and waits for work, like the Windows one.
 package main
@@ -250,7 +250,7 @@ func startInstalled(logger *slog.Logger) {
 }
 
 // runUninstall is --uninstall: what "Remove from this computer…" runs. It
-// also revokes this computer's key, so the entry on My computers goes
+// also revokes this computer's key, so the entry on the Computers page goes
 // away with it.
 func runUninstall(store *config.Store, logger *slog.Logger) {
 	if !ask.Question("Remove the OmniChest 3D helper from this computer?\n\n" +
@@ -270,7 +270,7 @@ func runUninstall(store *config.Store, logger *slog.Logger) {
 	}
 	message := "The OmniChest 3D helper has been removed."
 	if !revoked {
-		message += "\n\nThe server could not be reached, so this computer is still listed there. Revoke it on My computers."
+		message += "\n\nThe server could not be reached, so this computer is still listed there. Revoke it on the Computers page."
 	}
 	ask.Info(message)
 }

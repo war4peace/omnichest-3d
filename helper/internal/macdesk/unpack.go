@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// The update the helper fetched itself: the zip My computers serves, checked
+// The update the helper fetched itself: the zip the Computers page serves, checked
 // against the size and SHA-256 the server offered (protocol.FetchHelper),
 // unpacked by the helper into its own settings folder. Go writes no download
 // mark, so the copy unpacked starts with no question of macOS's, as the

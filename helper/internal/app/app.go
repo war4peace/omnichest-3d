@@ -74,7 +74,7 @@ type App struct {
 	downloads *protocol.Downloads
 	prints    []protocol.ServerLibrary
 	looked    map[string]time.Time
-	// tested are the slicers ticked as tested on My computers, as the last
+	// tested are the slicers ticked as tested on the Computers page, as the last
 	// wait said; nil until one has.
 	tested map[string]bool
 	// running is the stamp of what was running that the last wait
@@ -761,6 +761,7 @@ func (a *App) menu() []desktop.MenuItem {
 			Pair:          func() { a.dialog(a.pair) },
 			ChooseLibrary: func(root string) { a.dialog(func() { a.chooseLibrary(root, true) }) },
 			OpenPacks:     a.openPacks,
+			OpenManual:    a.openManual,
 			ToggleStartup: a.toggleStartup,
 			ToggleFront:   a.toggleFront,
 			ChangeServer:  func() { a.dialog(a.changeServer) },
@@ -838,7 +839,7 @@ func newerOffered(offered protocol.Shipped, this install.Build) string {
 // announceUpdate tells once, in a notification, that the server offers a
 // newer helper: at the start, and after a wait, which says the server's
 // build every time, so a helper left running hears of a rebuild within
-// one wait. Clicked, it opens My computers, where the update is, or, on
+// one wait. Clicked, it opens the Computers page, where the update is, or, on
 // a desktop that installs its own update (a Mac), does what the menu's
 // line does, which asks first; the menu's "Update available" stays until
 // it is installed.
@@ -853,7 +854,7 @@ func (a *App) announceUpdate() {
 			func() { a.dialog(a.updateItself) })
 		return
 	}
-	a.Notify(Title, "An update to the helper is available ("+update+"). Click here to get it from My computers.")
+	a.Notify(Title, "An update to the helper is available ("+update+"). Click here to get it from the Computers page.")
 }
 
 // rememberUpdateNotified keeps the build this computer was told of, and
@@ -903,12 +904,18 @@ func (a *App) toggleFront() {
 }
 
 func (a *App) openComputers() {
-	a.openPage("My computers", (*protocol.Client).ComputersURL)
+	a.openPage("the Computers page", (*protocol.Client).ComputersURL)
 }
 
 // openPacks opens the front of OmniChest 3D, the pack list.
 func (a *App) openPacks() {
 	a.openPage("OmniChest 3D", (*protocol.Client).PacksURL)
+}
+
+// openManual opens the manual on the server. It needs no key, so a
+// helper that is not paired yet opens it too.
+func (a *App) openManual() {
+	a.openPage("the manual", (*protocol.Client).ManualURL)
 }
 
 // openPage opens one of the server's pages in the browser, or asks for

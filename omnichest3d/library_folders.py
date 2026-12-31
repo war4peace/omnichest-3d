@@ -282,6 +282,14 @@ def default_folder(conn: sqlite3.Connection, config: Config) -> LibraryFolder | 
     return first_folder(conn, config)
 
 
+def takes_downloads(conn: sqlite3.Connection, config: Config, library: LibraryFolder | None) -> bool:
+    """Whether a download goes to `library` when its category does not say:
+    the default library, or, with none, the one being added (None: it is not
+    in the list yet)."""
+    default = default_folder(conn, config)
+    return default is None or (library is not None and library.id == default.id)
+
+
 class LibraryUnavailable(RuntimeError):
     """A library a pass needs is not there (state()). Raised by a pass
     that must not finish without it, with the library's label and why."""
@@ -501,6 +509,18 @@ def read_refusal(conn: sqlite3.Connection, library: LibraryFolder) -> str | None
     if found.unavailable:
         return f"“{library.label}” is not there ({found.why}), so nothing in it is read."
     return None
+
+
+def being_added(conn: sqlite3.Connection, library: LibraryFolder) -> bool:
+    """Whether the tool is not done with adding `library`: it waits in the
+    line, its first reading has not finished, or that reading waits for its
+    review."""
+    if library.in_review or library.id in library_db.library_folders_not_ready(conn):
+        return True
+    if any(one.folder_id == library.id for one in library_db.adding_line(conn)):
+        return True
+    begun = library_db.latest_import(conn, library.id) is not None
+    return begun and not library_db.an_import_has_finished(conn, library.id)
 
 
 class WriteRefused(RuntimeError):

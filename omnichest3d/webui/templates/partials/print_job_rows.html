@@ -18,6 +18,13 @@ landing the new rows inside the table body.
         <div class="no-thumb" title="This job was sliced without a preview image"></div>
         {% endif %}
       </td>
+      {# The Download of the print's own page, from the list. #}
+      <td class="download-cell">
+        <a class="download-icon" href="/prints/{{ job.row.id }}/download" title="Download the file"
+           aria-label="Download {{ job.name }}">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
+        </a>
+      </td>
       <td class="path-cell">
         <a href="/prints/{{ job.row.id }}">{{ job.name }}</a>
         {{ macros.tech_badge(job.row.technology) }}
@@ -56,7 +63,7 @@ landing the new rows inside the table body.
    it stays a plain link to the next page. One element, both
    behaviours. #}
 <tr class="scroll-more-row">
-  <td colspan="7">
+  <td colspan="8">
     <a class="scroll-more" href="{{ next_page_url }}"
        hx-get="{{ next_url }}" hx-trigger="revealed"
        hx-target="closest tr" hx-swap="outerHTML">Show more</a>

@@ -248,6 +248,8 @@ HOME = {
     "_UNSORTED/Tug Boat Copy/boat.stl": 2,
     "_UNSORTED/Candle Holder/Candle Holder/holder.stl": 16,
 }
+#: A second library, for the packs that move.
+ARCHIVE = {"Vases/Spiral Vase/tall vase.stl": 5, "Vases/Bud Vase/vase.stl": 10, "Vases/Tall Vase/vase.stl": 12}
 TAGS = {
     "Moon Lamp": "lamp, gift", "Planetary Gears": "gift, mechanical", "Tug Boat": "bath, gift",
     "Spiral Vase": "vase mode",
@@ -300,6 +302,10 @@ def _files() -> dict[str, bytes]:
     files = {name: _model(number) for name, number in HOME.items()}
     files |= {
         "Lamps/Moon Lamp/photo.jpg": _picture(studio._moon(), SAND),
+        "Lamps/Moon Lamp/Assembly guide.pdf": b"%PDF-1.4\n" + bytes(1_340_000),
+        "Lamps/Moon Lamp/Wiring diagram.pdf": b"%PDF-1.4\n" + bytes(412_000),
+        "Lamps/Moon Lamp/README.txt": b"Print the shell in white, with two walls.\n" * 30,
+        "Lamps/Moon Lamp/License.txt": b"Personal use only.\n" * 60,
         "Toys/Tug Boat/photo.jpg": _picture(studio._boat(), studio.RED),
         "Vases/Spiral Vase/photo.jpg": _picture(studio._vase(), studio.BLUE),
         "Office/Pen Cup/Thumbs.db": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(24_000),
@@ -426,6 +432,33 @@ def _pack(tool, name: str) -> str:
     return tool.page.locator(".pack-card a[href^='/packs/']", has_text=name).first.get_attribute("href").split("?")[0]
 
 
+def _organizing(browser, out: Path) -> None:
+    """A selection, with a second library that its packs can move to."""
+    with studio._tool(browser, _files()) as tool:
+        page, archive = tool.page, tool.library.parent / "Archive"
+        for name, number in ARCHIVE.items():
+            (archive / name).parent.mkdir(parents=True)
+            (archive / name).write_bytes(_model(number))
+        studio._add(tool, archive)
+
+        tool.go("/packs")
+        for name in ("Candle Holder", "Headphone Stand", "Pen Cup"):
+            page.get_by_label(f"Select {name}", exact=True).check()
+        _view(tool, "organizing-panel", 1000, out=out)
+        page.locator("[data-selection-clear]").click()
+
+        # Two packs are named Spiral Vase, one in each library.
+        tool.go("/packs?q=library:Models")
+        for name in ("Garden Set", "Ribbed Vase", "Spiral Vase"):
+            page.get_by_label(f"Select {name}", exact=True).check()
+        page.get_by_role("button", name="Move to library…").click()
+        page.locator(".modal-panel [name=to]").select_option(label="Archive")
+        page.get_by_role("button", name="Move 3 packs").wait_for()
+        # The temporary folder's space, smaller than what the tool keeps free.
+        page.locator(".pack-move-facts dd").nth(2).evaluate("space => { space.textContent = '2.4 TB'; }")
+        _view(tool, "organizing-move", 800, out=out)
+
+
 def _tour(browser, out: Path) -> None:
     with _stand_ins() as (atlas, pocket, spoolman), studio._tool(browser, _files()) as tool:
         page, root = tool.page, tool.library.parents[1]
@@ -437,10 +470,6 @@ def _tour(browser, out: Path) -> None:
 
         tool.go("/packs")
         _view(tool, "finding-packs", 1000, out=out)
-        for name in ("Candle Holder", "Headphone Stand", "Pen Cup"):
-            page.get_by_label(f"Select {name}", exact=True).check()
-        _view(tool, "organizing-panel", 1000, out=out)
-        page.locator("[data-selection-clear]").click()
 
         tool.go(f"/admin/libraries?library={tool.library_id}")
         studio._as_mapped(tool)
@@ -473,6 +502,9 @@ def _tour(browser, out: Path) -> None:
         with _helper(tool):
             tool.go(_pack(tool, "Moon Lamp"))
             _view(tool, "pack-page", 820, out=out)
+            page.get_by_role("link", name="Documents (4)").click()
+            page.get_by_role("link", name="Assembly guide.pdf").wait_for()
+            _view(tool, "pack-page-documents", 880, out=out)
             tool.go(_pack(tool, "Spiral Vase"))
             page.locator("main table").get_by_text("Open…").first.click()
             page.get_by_text("PrusaSlicer").first.wait_for()
@@ -496,7 +528,7 @@ def _tour(browser, out: Path) -> None:
         _view(tool, "printers", 480, out=out)
 
 
-TAKES = {"importing": _importing, "first-setup": _first_setup, "tour": _tour}
+TAKES = {"importing": _importing, "first-setup": _first_setup, "organizing": _organizing, "tour": _tour}
 
 
 def main() -> None:

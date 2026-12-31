@@ -101,9 +101,11 @@ def waiting_for(config: Config, category: str) -> tuple[str, ...]:
 
 def clear_choices(conn: sqlite3.Connection, config: Config, old: str, new: str) -> list[str]:
     """The choices waiting on the Import page that name a category now
-    gone; one that a library still has keeps them."""
+    gone; one that a library still has keeps them. A move of packs to
+    another library, chosen to go to that category, goes to the new one."""
     if category_key(old) != category_key(new) and library_db.packs_by_library_in_category(conn, old):
         return []
+    library_db.moves_follow_category(conn, old, new)
     return [
         *pack_categories.category_renamed(config.config_path, old=old, new=new),
         *pack_sets.category_renamed(config.config_path, old=old, new=new),

@@ -170,9 +170,9 @@ def test_each_platform_s_version_file_holds_a_version(platform):
 
 
 def test_a_helper_changed_on_this_branch_carries_its_number():
-    """All three changed on 0.2.0-experimental with the notification of a
-    library that is ready, so they took 0.2.0."""
-    for platform, version in (("windows", "0.2.0"), ("linux", "0.2.0"), ("darwin", "0.2.0")):
+    """All three changed on 0.2.2-experimental with "Open the manual" in
+    their menu, so they took 0.2.2."""
+    for platform, version in (("windows", "0.2.2"), ("linux", "0.2.2"), ("darwin", "0.2.2")):
         assert (REPO_ROOT / "helper" / f"VERSION.{platform}").read_text().strip() == version
 
 

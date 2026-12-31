@@ -1,0 +1,22 @@
+{# The pack's files: the selection bar, and the list of the tab shown. What a
+   click on a tab swaps (partials/pack_tabs.html); a search, a folder and a
+   scroll swap the list alone and leave the bar.
+
+   The bar and #open-status, what the helper answered, are pinned together to
+   the top of the list, so a choice made at row 80 is on screen with its
+   answer. #}
+<div id="pack-files">
+  <div class="list-head">
+    {% if on_documents %}
+    {% include "partials/document_selection.html" %}
+    {% else %}
+    {% include "partials/model_selection.html" %}
+    {% if offer and offer.paired %}
+    <div id="open-status" class="open-status-area"></div>
+    {% endif %}
+    {% endif %}
+  </div>
+  <div id="pack-models">
+    {% include list_template %}
+  </div>
+</div>

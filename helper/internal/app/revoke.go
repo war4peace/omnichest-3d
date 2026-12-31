@@ -34,7 +34,7 @@ type Revocation struct {
 
 // StillListed says this computer may still be on that server's list
 // with a key that works, which the person is told so they can revoke it
-// on My computers. Not when the server no longer accepts the key - it
+// on the Computers page. Not when the server no longer accepts the key - it
 // was revoked there already, or the account was disabled - since then
 // nothing can use it; and a 401 from something else in the way does not
 // say that (protocol.APIError.KeyRejected).

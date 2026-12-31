@@ -41,6 +41,10 @@ technology, material and printer, and a click on a heading sorts the list.
 Press a print to open its page. The page shows the plate, the time, the material,
 every setting of the slicer, and each time a printer ran the file.
 
+**Download** saves the sliced file to your computer, for example to print the file
+again. In the list, the arrow beside the picture of a print does the same. The tool
+cannot send the file to a printer.
+
 ## Match a print to its model
 
 The tool looks up each model on the plate in your libraries. A sliced file in a

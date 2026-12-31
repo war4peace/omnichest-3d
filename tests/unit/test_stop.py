@@ -33,7 +33,7 @@ class _Runner:
 
 
 def _slots(**running: bool) -> dict[str, _Runner]:
-    names = ("pipeline", "thumbnails", "import", "categories", "print-archive", "database", "looks")
+    names = ("pipeline", "thumbnails", "import", "categories", "print-archive", "database", "looks", "moves")
     return {name: _Runner(running.get(name.replace("-", "_"), False)) for name in names}
 
 
@@ -41,7 +41,7 @@ def test_the_resumable_jobs_stop_unpaused_every_slot_closes_and_the_workers_end(
     """Cancelled as Restart cancels them, with no pause recorded, so the
     next start resumes them, and a look as them, which the next start
     begins again; a run is not asked, and is cut off."""
-    slots = _slots(thumbnails=True, pipeline=True, looks=True)
+    slots = _slots(thumbnails=True, pipeline=True, looks=True, moves=True)
     slots["import"] = _Runner(True)
     waited, ended = [], []
 
@@ -49,8 +49,8 @@ def test_the_resumable_jobs_stop_unpaused_every_slot_closes_and_the_workers_end(
         slots, wait=lambda runners: waited.append(runners) or True, end_children=lambda: ended.append(True) or []
     )
 
-    assert [name for name, runner in slots.items() if runner.cancelled] == ["thumbnails", "import", "looks"]
-    assert waited == [[slots["import"], slots["looks"], slots["thumbnails"]]]
+    assert [name for name, runner in slots.items() if runner.cancelled] == ["thumbnails", "import", "looks", "moves"]
+    assert waited == [[slots["import"], slots["looks"], slots["moves"], slots["thumbnails"]]]
     assert all(runner.closed for runner in slots.values())
     assert ended == [True]
 

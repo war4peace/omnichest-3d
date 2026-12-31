@@ -12,13 +12,15 @@ from __future__ import annotations
 
 import sqlite3
 import time
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 
 
 
 from omnichest3d.library_db.checks import CORRUPTED_PACKS_SQL
 from omnichest3d.library_db.common import _FTS_MIN_FRAGMENT, pack_size_sql, visible_to_viewers_sql
+from omnichest3d.library_db.pack_moves import not_in_line_sql
+from omnichest3d.library_db.prints import HIDDEN_PRINTS_SQL
 
 
 @dataclass(frozen=True)
@@ -32,7 +34,7 @@ class FolderChild:
     #: whose models are all one level further down would otherwise read
     #: as empty, and the number is there to say whether opening it is
     #: worth it.
-    model_count: int
+    file_count: int
 
 
 def folder_children(
@@ -52,10 +54,17 @@ def folder_children(
     pack is a cheap scan, and only a full page render pays it - a chunk
     request never asks.
     """
+    paths = conn.execute("SELECT relative_path FROM models WHERE pack_id = ?", (pack_id,))
+    return children_of((path for (path,) in paths), folder)
+
+
+def children_of(paths: Iterable[str], folder: str | None) -> tuple[list[FolderChild], int]:
+    """One level of the folders of these files, each with how many of them are
+    in it or below it, and how many are in `folder` itself."""
     prefix = f"{folder}/" if folder else ""
     counts: dict[str, int] = {}
     files_here = 0
-    for (path,) in conn.execute("SELECT relative_path FROM models WHERE pack_id = ?", (pack_id,)):
+    for path in paths:
         if not path.startswith(prefix):
             continue
         head, separator, _rest = path[len(prefix) :].partition("/")
@@ -67,9 +76,10 @@ def folder_children(
     return children, files_here
 
 
-def _model_filter_sql(name_terms: Sequence[str] | None, folder: str | None) -> tuple[str, list]:
-    """The WHERE tail shared by the pack page's rows and its counts, so
-    the number over the table and the table cannot disagree.
+def path_filter_sql(name_terms: Sequence[str] | None, folder: str | None) -> tuple[str, list]:
+    """The WHERE tail shared by the pack page's rows and its counts, of the
+    models and of the documents (documents.py), so the number over the table
+    and the table cannot disagree. `m` is the table of the files.
 
     A folder scopes to its whole SUBTREE, which is what makes it
     navigation: opening `Chaos` in the reference library's `_Warhammer`
@@ -97,7 +107,7 @@ def count_models(
     """How many models the pack holds, or how many the current filter
     leaves. Its own query: the rows arrive a chunk at a time, so
     counting the ones on screen would count the chunk."""
-    conditions, params = _model_filter_sql(name_terms, folder)
+    conditions, params = path_filter_sql(name_terms, folder)
     return conn.execute(
         f"SELECT COUNT(*) FROM models m WHERE m.pack_id = ?{conditions}", (pack_id, *params)
     ).fetchone()[0]
@@ -111,6 +121,8 @@ def list_models_with_marks(
     folder: str | None = None,
     limit: int | None = None,
     offset: int = 0,
+    *,
+    include_hidden: bool = True,
 ) -> list[sqlite3.Row]:
     """The pack page's model rows, optionally narrowed by `name_terms` -
     LIKE patterns from webui/search_query.glob_to_like, ANDed - and by
@@ -139,8 +151,13 @@ def list_models_with_marks(
     and duplicate DOM ids on the page. Each EXISTS is one seek: the
     favorite by idx_user_marks_model, the wishlist by
     idx_user_marks_model_id.
+
+    `include_hidden` is the caller's answer to "is this an admin?": a
+    viewer's count of a model's prints leaves out those in hidden packs,
+    which the Prints page does not list for one either.
     """
-    conditions, filter_params = _model_filter_sql(name_terms, folder)
+    shown_prints = "" if include_hidden else f" AND pjo.print_job_id NOT IN ({HIDDEN_PRINTS_SQL})"
+    conditions, filter_params = path_filter_sql(name_terms, folder)
     window = ""
     window_params: list = []
     if limit is not None:
@@ -172,7 +189,7 @@ def list_models_with_marks(
             -- printed three times stays one row; answered out of
             -- idx_print_job_objects_model, which is partial on exactly
             -- these rows.
-            (SELECT COUNT(*) FROM print_job_objects pjo WHERE pjo.model_id = m.id)
+            (SELECT COUNT(*) FROM print_job_objects pjo WHERE pjo.model_id = m.id{shown_prints})
                 AS print_job_count
         FROM models m
         LEFT JOIN printers p ON p.id = m.printer_id
@@ -765,6 +782,10 @@ def _filter_clauses(
     # reader a hidden pack exists.
     if not include_hidden:
         clauses.append(visible_to_viewers_sql())
+    # Nor this one: a pack that is on its way to another library is in no
+    # list until it is there.
+    if not_in_line := not_in_line_sql(conn):
+        clauses.append(not_in_line)
 
     for value in any_terms or []:
         term, negated = _as_term(value)

@@ -89,5 +89,6 @@ def test_nothing_but_polled_writes_a_poll():
     # reads itself. 15 with the icon of a library's watching, while a look
     # goes through it. 16 with what came of the daily copy, while a copy is
     # made.
-    assert sum("polled(" in path.read_text() for path in templates.rglob("*.html")) == 16
+    # 17 with the page of a move of packs, until the move is over.
+    assert sum("polled(" in path.read_text() for path in templates.rglob("*.html")) == 17
     assert "getAttribute('data-redraw') !== 'changed'" in (templates / "base.html").read_text()

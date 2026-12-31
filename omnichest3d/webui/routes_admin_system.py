@@ -26,23 +26,16 @@ from omnichest3d.webui import log_reader, notices, print_archive_panel
 from omnichest3d.webui import library_lock as lib_lock
 from omnichest3d.webui.library_lock import LibraryLock
 from omnichest3d.webui.deps import (
-    get_category_jobs,
     get_config,
-    get_database_jobs,
     get_db,
-    get_import_jobs,
+    get_job_slots,
     get_library_lock,
-    get_look_jobs,
-    get_pipeline_jobs,
-    get_print_archive_jobs,
-    get_thumbnail_backfill_jobs,
     require_admin,
 )
 from omnichest3d.webui import restart
 from omnichest3d.webui.pipeline_jobs import PipelineJobRunner
 from omnichest3d.webui.admin_common import (
     RESUMABLE_SLOTS,
-    _job_slots,
     _running_slot,
 )
 from omnichest3d.webui.forms import FormRoute
@@ -142,6 +135,7 @@ _RESUMABLE_NAMES = {
     "import": "adding a library",
     "thumbnails": "drawing thumbnails",
     "looks": "the look for what changed on the share",
+    "moves": "moving packs to another library",
 }
 
 
@@ -171,9 +165,10 @@ def stop_like_a_restart(
     update, `systemctl stop`, Ctrl-C. Called by `omnichest3d serve` once
     the server has stopped answering.
 
-    The import, the thumbnail backfill and a look are stopped at the item
-    in hand WITHOUT a pause being recorded, as Restart stops them, so the
-    next start resumes the two and looks again (webui/resume.py,
+    The import, the thumbnail backfill, a move of packs to another library
+    and a look are stopped at the item in hand WITHOUT a pause being
+    recorded, as Restart stops them, so the next start resumes the three and
+    looks again (webui/resume.py, webui/pack_mover.py,
     webui/library_looks.py); every slot is closed, so nothing
     new starts in the moment left; and the workers are ended, as before a
     Restart's exec, so a render in hand holds the exit no longer than
@@ -208,8 +203,8 @@ def restart_safely(
     The busy check, then the library lock as well as the slots: the five
     folder movers hold it for one request and occupy no slot, and an rmtree
     or a cross-share move of a big pack over NFS is minutes. Taken over from
-    the import, and from nothing else: the import stops at the item in hand
-    and resumes after the restart. The resumable slots are stopped WITHOUT a
+    the import and from a pack moved to another library, and from nothing
+    else: the two stop at the item in hand and resume after the restart. The resumable slots are stopped WITHOUT a
     pause being recorded, so their rows still say running and the next start
     resumes them (webui/resume.py). The lock is HELD from there, not
     released: this process is about to be replaced, and between the click and
@@ -220,7 +215,8 @@ def restart_safely(
     busy = _running_slot(_slots_that_refuse_a_restart(slots))
     if busy is not None:
         return busy
-    if lock.take_over(lib_lock.RESTART, from_holder=lib_lock.IMPORT) is not None:
+    resumes = (lib_lock.IMPORT, lib_lock.MOVED_PACK, lib_lock.MOVED_FOLDERS)
+    if lock.take_over(lib_lock.RESTART, from_holders=resumes) is not None:
         return "library"
     resuming = [slots[name] for name in sorted(RESUMABLE_SLOTS)]
     for runner in resuming:
@@ -271,19 +267,9 @@ def _refused_restart_page(busy: str) -> str:
 def confirm_restart(
     request: Request,
     session=Depends(require_admin),
-    jobs: PipelineJobRunner = Depends(get_pipeline_jobs),
-    thumbnail_jobs: PipelineJobRunner = Depends(get_thumbnail_backfill_jobs),
-    print_archive_jobs: PipelineJobRunner = Depends(get_print_archive_jobs),
-    import_jobs: PipelineJobRunner = Depends(get_import_jobs),
-    database_jobs: PipelineJobRunner = Depends(get_database_jobs),
-    category_jobs: PipelineJobRunner = Depends(get_category_jobs),
-    look_jobs: PipelineJobRunner = Depends(get_look_jobs),
+    slots: dict[str, PipelineJobRunner] = Depends(get_job_slots),
     lock: LibraryLock = Depends(get_library_lock),
 ):
-    slots = _job_slots(
-        jobs, thumbnail_jobs, print_archive_jobs, import_jobs,
-        database_jobs, category_jobs, look_jobs,
-    )
     busy = _running_slot(_slots_that_refuse_a_restart(slots))
     if busy is not None:
         # The busy notice says what is running, which is more useful
@@ -319,22 +305,12 @@ def confirm_restart(
 def restart_server(
     request: Request,
     session=Depends(require_admin),
-    jobs: PipelineJobRunner = Depends(get_pipeline_jobs),
-    thumbnail_jobs: PipelineJobRunner = Depends(get_thumbnail_backfill_jobs),
-    print_archive_jobs: PipelineJobRunner = Depends(get_print_archive_jobs),
-    import_jobs: PipelineJobRunner = Depends(get_import_jobs),
-    database_jobs: PipelineJobRunner = Depends(get_database_jobs),
-    category_jobs: PipelineJobRunner = Depends(get_category_jobs),
-    look_jobs: PipelineJobRunner = Depends(get_look_jobs),
+    slots: dict[str, PipelineJobRunner] = Depends(get_job_slots),
     lock: LibraryLock = Depends(get_library_lock),
 ):
     # Re-checked rather than trusted from the confirm page: a backfill
     # can be started from another tab while that page sits open, and
     # this is the click that would kill it.
-    slots = _job_slots(
-        jobs, thumbnail_jobs, print_archive_jobs, import_jobs,
-        database_jobs, category_jobs, look_jobs,
-    )
     refused = restart_safely(slots, lock)
     if refused is not None:
         return notices.redirect(request, _refused_restart_page(refused), busy=refused)

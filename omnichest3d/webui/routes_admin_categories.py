@@ -22,7 +22,7 @@ from fastapi.responses import RedirectResponse, Response
 
 from omnichest3d import library_db
 from omnichest3d.config import Config
-from omnichest3d.execution import merge_categories, rename_category, thumbnailing
+from omnichest3d.execution import merge_categories, rename_category
 from omnichest3d.execution.merge_categories import Merged
 from omnichest3d.execution.new_folders import Added
 from omnichest3d.execution.rename_category import Renamed
@@ -36,6 +36,7 @@ from omnichest3d.webui.deps import (
     get_config,
     get_db,
     get_library_lock,
+    get_pack_mover,
     get_pipeline_jobs,
     get_thumbnail_backfill_jobs,
     require_admin,
@@ -43,8 +44,9 @@ from omnichest3d.webui.deps import (
 from omnichest3d.webui.forms import FormRoute
 from omnichest3d.webui.job_payloads import CategoryMerge, CategoryRename
 from omnichest3d.webui.library_lock import LibraryLock
+from omnichest3d.webui.pack_mover import PackMover
 from omnichest3d.webui.pipeline_jobs import PipelineJobRunner, ProgressSnapshot
-from omnichest3d.webui.routes_admin_jobs import hand_a_pack_to_thumbnails
+from omnichest3d.webui.routes_admin_jobs import hand_packs_to_thumbnails
 from omnichest3d.webui.routes_admin_precheck import categories_changed
 from omnichest3d.webui.templating import render
 
@@ -65,6 +67,7 @@ def list_categories_page(
     conn: sqlite3.Connection = Depends(get_db),
     category_jobs: PipelineJobRunner = Depends(get_category_jobs),
     lock: LibraryLock = Depends(get_library_lock),
+    mover: PackMover = Depends(get_pack_mover),
 ):
     """Every category with what it holds in each library
     (webui/categories.py). The switch, the headings and Hide / Unhide
@@ -72,12 +75,16 @@ def list_categories_page(
     Hide that is refused says why to htmx's fetch, which no page load
     follows, and within `#categories`, the part that is drawn."""
     busy = notices.taken(request, fragment="hx-request" in request.headers).get("busy", "")
+    # Before the numbers are read, so that a pack that moves meanwhile has
+    # them drawn again.
+    moved_mark = mover.moved.mark
     page = categories.categories_page(conn, show=show, sort=sort)
     return render(
         request,
         "admin/categories.html",
         {
             "page": page,
+            "moved_mark": moved_mark,
             "job": category_jobs.current,
             "slot": SLOT,
             "busy_notice": _busy_notice(request.app.state, busy, {SLOT: category_jobs}, lock),
@@ -352,15 +359,8 @@ def _drawn(config: Config, thumbnail_jobs: PipelineJobRunner, added: Added) -> A
     try:
         libraries = []
         for one in added.libraries:
-            to_draw = sum(
-                len(
-                    library_db.pack_models_to_draw(
-                        conn, pack_id, tuple(sorted(thumbnailing.RENDERABLE_EXTS)), drawing=thumbnailing.DRAWING_VERSION
-                    )
-                )
-                for pack_id, _name in one.packs
-            )
-            drawing = hand_a_pack_to_thumbnails(config, thumbnail_jobs, one.folder_id, to_draw)
+            packs = [pack_id for pack_id, _name in one.packs]
+            drawing = hand_packs_to_thumbnails(conn, config, thumbnail_jobs, one.folder_id, packs)
             libraries.append(replace(one, drawing=drawing))
     finally:
         conn.close()

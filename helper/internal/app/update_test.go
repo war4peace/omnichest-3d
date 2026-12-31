@@ -30,7 +30,7 @@ func discardLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard,
 // The helper fetching its own update: on a desktop that installs it, the
 // menu's line asks, fetches the build with the key, holds it to the size and
 // SHA-256 the server offered, and hands it to the desktop; anything else
-// leaves this copy running as it is. Elsewhere the line opens My computers,
+// leaves this copy running as it is. Elsewhere the line opens the Computers page,
 // as before.
 
 const fetchedVersion = "0.1.4+fetched"
@@ -106,7 +106,7 @@ func TestAnUpdateFromTheMenuIsFetchedCheckedAndStarted(t *testing.T) {
 	if fetches := server.fetchList(); len(fetches) != 1 || !strings.HasPrefix(fetches[0], "OmniChest3D-Helper/") {
 		t.Errorf("fetched %v", fetches)
 	}
-	// No browser: My computers is never opened for it.
+	// No browser: the Computers page is never opened for it.
 	if _, urls, _, _ := desk.recorded(); slices.Contains(urls, server.URL+"/computers") {
 		t.Errorf("opened %v", urls)
 	}
@@ -124,7 +124,7 @@ func TestOnADesktopThatUpdatesItselfTheNotificationInstallsIt(t *testing.T) {
 	server, desk, _ := updatingHelper(t, zip, zip, true)
 	notice := "An update to the helper is available (" + fetchedVersion + "). Click here to install it."
 	eventually(t, "the notification", func() bool { return desk.tray.noted(notice) })
-	if desk.tray.noted("My computers") {
+	if desk.tray.noted("the Computers page") {
 		t.Errorf("said %v", desk.tray.noteList())
 	}
 
@@ -146,10 +146,10 @@ func TestElsewhereTheNotificationOpensMyComputers(t *testing.T) {
 	store := pairedStore(t, server.URL)
 	desk := newFakeDesktop()
 	start(t, store, desk)
-	notice := "An update to the helper is available (" + fetchedVersion + "). Click here to get it from My computers."
+	notice := "An update to the helper is available (" + fetchedVersion + "). Click here to get it from the Computers page."
 	eventually(t, "the notification", func() bool { return desk.tray.noted(notice) })
 	desk.tray.clickNote(t, "Click here to get it")
-	eventually(t, "My computers", func() bool {
+	eventually(t, "the Computers page", func() bool {
 		_, urls, _, _ := desk.recorded()
 		return slices.Contains(urls, server.URL+"/computers")
 	})
@@ -232,7 +232,7 @@ func TestAnUpdateTheDesktopCannotStartLeavesThisCopy(t *testing.T) {
 	eventually(t, "the fetched file removed", func() bool { return len(downloadsLeft(t, store.Dir())) == 0 })
 }
 
-// An old server says no size or hash: the update is on My computers, as
+// An old server says no size or hash: the update is on the Computers page, as
 // everywhere else, and nothing is fetched.
 func TestAnUpdateWithNothingToCheckItByOpensMyComputers(t *testing.T) {
 	server := newFakeServer(t)
@@ -247,7 +247,7 @@ func TestAnUpdateWithNothingToCheckItByOpensMyComputers(t *testing.T) {
 		})
 	})
 	desk.tray.item(t, "Update available").Do()
-	eventually(t, "My computers", func() bool {
+	eventually(t, "the Computers page", func() bool {
 		_, urls, _, _ := desk.recorded()
 		return slices.Contains(urls, server.URL+"/computers")
 	})
@@ -270,7 +270,7 @@ func TestElsewhereTheUpdateIsOnMyComputers(t *testing.T) {
 		})
 	})
 	desk.tray.item(t, "Update available").Do()
-	eventually(t, "My computers", func() bool {
+	eventually(t, "the Computers page", func() bool {
 		_, urls, _, _ := desk.recorded()
 		return slices.Contains(urls, server.URL+"/computers")
 	})

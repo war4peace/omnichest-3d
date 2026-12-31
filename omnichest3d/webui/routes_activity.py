@@ -15,22 +15,20 @@ import sqlite3
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
+from omnichest3d import library_db
 from omnichest3d.webui import activity, notices, tool_warnings
-from omnichest3d.webui.admin_common import _busy_notice, _job_slots
+from omnichest3d.webui.admin_common import _busy_notice
 from omnichest3d.webui.deps import (
-    get_category_jobs,
-    get_database_jobs,
-    get_import_jobs,
+    get_db,
+    get_job_slots,
     get_library_lock,
-    get_look_jobs,
-    get_pipeline_jobs,
-    get_print_archive_jobs,
-    get_thumbnail_backfill_jobs,
+    get_pack_mover,
     require_admin,
     require_user,
 )
 from omnichest3d.webui.forms import FormRoute
 from omnichest3d.webui.library_lock import LibraryLock
+from omnichest3d.webui.pack_mover import PackMover
 from omnichest3d.webui.pipeline_jobs import PipelineJobRunner
 from omnichest3d.webui.templating import render
 
@@ -62,18 +60,35 @@ def dismiss_warning(
     return activity_bar(request, session)
 
 
+@router.get("/activity/moved")
+def packs_moved(
+    since: str = "", session: sqlite3.Row = Depends(require_user), mover: PackMover = Depends(get_pack_mover)
+) -> dict:
+    """The packs that moves to another library took out of the lists, or
+    brought back, since a page was drawn, by their ids alone: `null` where that
+    is not known. The page asks when the bar's mark is not its own
+    (base.html)."""
+    mark, packs = mover.moved.since(since)
+    return {"mark": mark, "packs": packs}
+
+
 @router.post("/activity/dismiss")
 def dismiss_finished(
     request: Request,
     job: list[str] = Form(...),
     session: sqlite3.Row = Depends(require_admin),
+    conn: sqlite3.Connection = Depends(get_db),
 ) -> Response:
     """Take finished tasks' lines out of the panel, one or all of those it
     drew, and draw the panel again. Each `job` is a slot and when its job
-    started."""
+    started, or a move of packs, whose result the database keeps, by its
+    number."""
     for one in job:
         slot, _, started_at = one.partition(" ")
-        activity.dismiss(request.app.state, slot, started_at)
+        if slot == activity.MOVES and started_at.isdecimal():
+            library_db.dismiss_pack_move(conn, int(started_at))
+        else:
+            activity.dismiss(request.app.state, slot, started_at)
     return RedirectResponse("/activity/panel", status_code=303)
 
 
@@ -81,13 +96,7 @@ def dismiss_finished(
 def activity_panel(
     request: Request,
     session: sqlite3.Row = Depends(require_admin),
-    jobs: PipelineJobRunner = Depends(get_pipeline_jobs),
-    thumbnail_jobs: PipelineJobRunner = Depends(get_thumbnail_backfill_jobs),
-    print_archive_jobs: PipelineJobRunner = Depends(get_print_archive_jobs),
-    import_jobs: PipelineJobRunner = Depends(get_import_jobs),
-    database_jobs: PipelineJobRunner = Depends(get_database_jobs),
-    category_jobs: PipelineJobRunner = Depends(get_category_jobs),
-    look_jobs: PipelineJobRunner = Depends(get_look_jobs),
+    slots: dict[str, PipelineJobRunner] = Depends(get_job_slots),
     lock: LibraryLock = Depends(get_library_lock),
 ) -> Response:
     """The admin's panel: each task with its numbers and its button, the
@@ -102,10 +111,6 @@ def activity_panel(
     said = notices.taken(request, fragment=True)
     busy = said.get("busy", "")
     activity.changed(request)
-    slots = _job_slots(
-        jobs, thumbnail_jobs, print_archive_jobs, import_jobs,
-        database_jobs, category_jobs, look_jobs,
-    )
     response = render(
         request,
         "partials/activity_panel.html",

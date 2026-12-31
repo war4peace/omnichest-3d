@@ -1,0 +1,132 @@
+{#
+What Move to library… says of the library and the category chosen
+(webui/move_popup.py): the packs that need another name, each with its box,
+and under them, in #pack-move-end, everything that a name changes, which a box
+asks for alone, so that the box being typed in is never drawn again.
+`seen` is the stamp of what it says, for the choice in `seen_for`.
+#}
+{% from "_macros.html" import checking_line %}
+{% macro packs(count) %}{{ '{:,}'.format(count) }} {{ 'pack' if count == 1 else 'packs' }}{% endmacro %}
+{% macro more(them) %}{% if them | length > popup.listed %}<p class="meta">And {{ '{:,}'.format(them | length - popup.listed) }} more.</p>{% endif %}{% endmacro %}
+{% set plan = popup.plan %}
+<div id="pack-move-says">
+  <input type="hidden" name="seen" value="{{ popup.seen }}">
+  <input type="hidden" name="seen_for" value="{{ popup.seen_for }}">
+  {% if popup.changed %}
+  <p class="pack-move-warn">Something changed since this opened. Look again, then press Move.</p>
+  {% endif %}
+  {% if popup.refused %}<p class="error">{{ popup.refused }}</p>{% endif %}
+  {% if popup.origins | length > 1 %}
+  {# Of whole categories that several libraries have. Each box asks for all of
+     this again. #}
+  <fieldset class="pack-move-from" hx-post="/admin/packs/library/check" hx-trigger="change" hx-vals='{"afresh": "1"}'
+            hx-target="#pack-move-says" hx-swap="outerHTML" hx-sync="closest form:replace">
+    <legend>Move the packs of these libraries</legend>
+    {% for one in popup.origins %}
+    <input type="hidden" name="offered" value="{{ one.id }}">
+    <label><input type="checkbox" name="library" value="{{ one.id }}" id="pack-move-from-{{ one.id }}"{% if one.id not in popup.left_alone %} checked{% endif %}>
+      {{ one.label }} <span class="meta">{{ packs(one.count) }}</span></label>
+    {% endfor %}
+  </fieldset>
+  {% endif %}
+  {% if plan and plan.clashes %}
+  {% set clashes = plan.clashes %}
+  <h4>{{ packs(clashes | length) }} {{ 'needs' if clashes | length == 1 else 'need' }} another name</h4>
+  <p class="meta">“{{ plan.to.label }}” already has {{ 'a pack with this name' if clashes | length == 1 else 'packs with these names' }}.
+    Change the new name, or uncheck {{ 'the' if clashes | length == 1 else 'a' }} pack to leave the pack where it is.</p>
+  <div class="delete-pack-list pack-move-names">
+    <table>
+      <thead><tr><th>Move</th><th>Pack</th><th>Category</th><th>New name</th><th>Files</th></tr></thead>
+      <tbody hx-post="/admin/packs/library/check" hx-trigger="input delay:250ms"
+             hx-target="#pack-move-end" hx-select="#pack-move-end" hx-swap="outerHTML" hx-sync="closest form:replace">
+        {% for one in clashes %}
+        <tr>
+          <td><input type="hidden" name="named" value="{{ one.key }}"><input type="hidden" name="proposed" value="{{ one.proposed }}">
+            <input type="checkbox" name="take" value="{{ one.key }}" aria-label="Move “{{ one.name }}”"{% if not one.left_out %} checked{% endif %}></td>
+          <td>{{ one.name }}</td>
+          <td>{{ one.category }}</td>
+          <td><input type="text" name="new_name" value="{{ one.typed }}" aria-label="New name of “{{ one.name }}”" autocomplete="off" spellcheck="false"></td>
+          <td class="meta">{% if one.same_files %}The same files{% elif one.same_files is not none %}Different files{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  <div id="pack-move-end">
+    {% if popup.needs_category %}<p>The packs in “_UNSORTED” have no category. Choose a category for the packs.</p>{% endif %}
+    {% if plan %}
+    {% for one in plan.refused_names %}<p class="error">{{ one.name }}: {{ one.refused }}</p>{% endfor %}
+    {% if plan.going %}
+    <dl class="pack-move-facts">
+      <div><dt>Packs</dt><dd>{{ '{:,}'.format(plan.going | length) }}</dd></div>
+      <div><dt>Size</dt><dd>{{ size(plan.size_bytes) }}</dd></div>
+      <div><dt>Free space in “{{ plan.to.label }}”{% if plan.ahead %} after the moves in line{% endif %}</dt><dd>{{ size([plan.room.free, 0] | max) }}</dd></div>
+      {% if plan.new_categories %}
+      <div><dt>New {{ 'category folder' if plan.new_categories | length == 1 else 'category folders' }}</dt><dd>{{ plan.new_categories | join(', ') }}</dd></div>
+      {% endif %}
+    </dl>
+    {% if plan.room.missing %}
+    <p class="error">Not enough free space in “{{ plan.to.label }}”: {{ size(plan.room.missing) }} more is needed.
+      The tool keeps {{ size(plan.room.kept) }} free in each library.</p>
+    {% elif plan.room.needed and plan.room.needed < plan.size_bytes and plan.size_bytes + plan.room.kept > plan.room.free %}
+    <p class="meta">Both libraries are on the same disks. The space of each pack is free again after its move, so the
+      largest pack alone must fit.</p>
+    {% endif %}
+    {% if popup.new_folders %}
+    <p>{{ '1 folder is' if popup.new_folders == 1 else '{:,} folders are'.format(popup.new_folders) }} not in the library yet. The tool reads
+      {{ 'the folder' if popup.new_folders == 1 else 'these folders' }} first, then moves {{ 'the folder as a pack' if popup.new_folders == 1 else 'the folders as packs' }}.</p>
+    {% endif %}
+    {% if popup.emptied_says %}<p>{{ popup.emptied_says }}</p>{% endif %}
+    {% if popup.hidden_says %}<p>{{ popup.hidden_says }}</p>{% endif %}
+    {% if plan.ahead %}
+    <p>{{ 'Another move is' if plan.ahead == 1 else '{:,} other moves are'.format(plan.ahead) }} in line. This move starts after {{ 'that move' if plan.ahead == 1 else 'those moves' }}.</p>
+    {% endif %}
+    {% elif popup.whole and not plan.stays and not plan.clashes %}
+    <p>{{ 'Check one library or more.' if popup.left_alone else 'There are no packs to move.' }}</p>
+    {% else %}
+    <p>None of the packs can be moved now.</p>
+    {% endif %}
+    {% if plan.stays %}
+    <h4>{{ packs(plan.stays | length) }} {{ 'does' if plan.stays | length == 1 else 'do' }} not move</h4>
+    <div class="delete-pack-list pack-move-stays">
+      <table>
+        <thead><tr><th>Pack</th><th>Reason</th></tr></thead>
+        <tbody>
+          {% for one in plan.stays[:popup.listed] %}
+          <tr><td>{{ one.name }}</td><td>{{ one.why }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {{ more(plan.stays) }}
+    </div>
+    {% endif %}
+    {% if plan.going %}
+    <h4>{{ packs(plan.going | length) }} {{ 'moves' if plan.going | length == 1 else 'move' }}</h4>
+    {# Its own scroll box, so a long selection keeps the totals above it and
+       the buttons below it on screen. #}
+    <div class="delete-pack-list">
+      <table>
+        <thead><tr><th>Pack</th><th>From</th><th>To</th><th class="num">Size</th></tr></thead>
+        <tbody>
+          {% for pack in plan.going[:popup.listed] %}
+          <tr>
+            <td>{{ pack.name }}{% if pack.pack_id is none %} <span class="meta">not in the library yet</span>{% endif %}</td>
+            <td>{{ pack.library }} / {{ pack.from_category }}</td>
+            <td>{{ plan.to.label }} / {{ pack.category }}{% if pack.new_name != pack.name %} / {{ pack.new_name }}{% endif %}</td>
+            <td class="num">{{ size(pack.size_bytes) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {{ more(plan.going) }}
+    </div>
+    {% endif %}
+    {% endif %}
+    {{ checking_line('Checking packs…', 'The packs could not be checked. Press Cancel and try again.') }}
+    <p class="confirm-actions">
+      <button type="submit"{% if popup.unchecked or popup.needs_category or (plan and not plan.can_go) %} disabled{% endif %}>Move{% if plan and plan.going %} {{ packs(plan.going | length) }}{% endif %}</button>
+      <a href="{{ back }}" data-modal-dismiss>Cancel</a>
+    </p>
+  </div>
+</div>

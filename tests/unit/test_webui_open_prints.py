@@ -1,5 +1,5 @@
 """Open folder on a print: what a helper is told of the print folders,
-where the button is, the request, and what My computers says. The
+where the button is, the request, and what the Computers page says. The
 fixtures are the relay's own (test_webui_relay.py)."""
 
 import dataclasses
@@ -275,7 +275,7 @@ def test_it_works_without_javascript(client, family):
     assert "Waiting for DESKTOP-PC&#39;s helper" in page and f'href="/prints/{family["job"]}"' in page
 
 
-# --- My computers --------------------------------------------------------------
+# --- The Computers page ---------------------------------------------------------
 
 
 def test_my_computers_says_whether_a_helper_found_the_print_folder(client, conn, config, family, tmp_path):

@@ -6,7 +6,7 @@ whose helper is not running is still known. A helper is older by
 helper_dist.is_older, the helper installer's own rule, against the build
 this server offers for its platform.
 
-Told in two places on the pages: My computers marks each computer's
+Told in two places on the pages: the Computers page marks each computer's
 line, and a bell in the top bar of every page lists them while there are
 any: one's own computers, and an admin's every account's. The bell rides
 on the progress control's poll, so it comes and goes without a reload.

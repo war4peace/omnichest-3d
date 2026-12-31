@@ -11,11 +11,13 @@ from fastapi import Depends, HTTPException, Request
 from omnichest3d.execution.library_import import ImportTracker
 from omnichest3d import library_db, library_folders
 from omnichest3d.config import Config
-from omnichest3d.webui import pairing
+from omnichest3d.webui import activity, pairing
 from omnichest3d.webui.auth import SESSION_COOKIE_NAME, csrf_checked
 from omnichest3d.webui.errors import NotAuthenticated
 from omnichest3d.webui.held_deletions import DownloadDeletions
 from omnichest3d.webui.library_lock import LibraryLock
+from omnichest3d.webui.move_popup import Checks
+from omnichest3d.webui.pack_mover import PackMover
 from omnichest3d.webui.pipeline_jobs import PipelineJobRunner
 from omnichest3d.webui.printer_glance import PrinterGlance
 from omnichest3d.webui.printer_history import PrinterHistories
@@ -180,10 +182,19 @@ def get_category_jobs(request: Request) -> PipelineJobRunner:
     return request.app.state.category_jobs
 
 
-def get_look_jobs(request: Request) -> PipelineJobRunner:
-    """The looks for what changed while the tool was off
-    (webui/library_looks.py)."""
-    return request.app.state.look_jobs
+def get_pack_mover(request: Request) -> PackMover:
+    """The line of packs moved to another library."""
+    return request.app.state.pack_mover
+
+
+def get_move_checks(request: Request) -> Checks:
+    """How far the check of each open *Move to library…* is."""
+    return request.app.state.move_checks
+
+
+def get_job_slots(request: Request) -> dict[str, PipelineJobRunner]:
+    """Every slot, by its name."""
+    return {slot: getattr(request.app.state, attribute) for slot, attribute in activity.SLOTS}
 
 
 def get_database_jobs(request: Request) -> PipelineJobRunner:

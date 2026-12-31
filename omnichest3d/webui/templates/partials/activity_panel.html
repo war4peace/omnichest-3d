@@ -50,23 +50,25 @@
       <span class="meta">{{ 'Pausing…' if task.pauses else 'Stopping…' }}</span>
       {% else %}
       {{ post(task.stop_url, 'Pause' if task.pauses else 'Stop') }}
+      {% if task.end_url %}{{ post(task.end_url, 'Stop') }}{% endif %}
       {% endif %}
     </div>
-    {{ macros.items_line(task.done, task.total, true, items='Items' if task.unit is none else task.unit | capitalize) }}
+    {{ macros.items_line(task.done, task.total, true, items='Items' if task.unit is none else task.unit | capitalize, share=task.part) }}
     {% if task.time_left %}<p class="meta">{{ task.time_left }} {{ task.left_words }}</p>{% endif %}
   </div>
   {% endfor %}
 </section>
 {% endif %}
 {% if activity.waiting %}
-{# Libraries in the line to be added (webui/library_line.py). #}
+{# Libraries in the line to be added (webui/library_line.py), and moves of
+   packs to another library in theirs (webui/pack_mover.py). #}
 <section class="activity-section">
   <h3>Waiting in line</h3>
   {% for one in activity.waiting %}
   <div class="activity-row">
     <div class="activity-row-head">
-      <a href="/admin/libraries?library={{ one.folder_id }}">“{{ one.library }}” waits to be added</a>
-      {{ post('/admin/libraries/' ~ one.folder_id ~ '/line/leave', 'Remove') }}
+      <a href="{{ one.page }}">{{ one.words }}</a>
+      {{ post(one.leave_url, 'Remove') }}
     </div>
   </div>
   {% endfor %}
@@ -78,9 +80,15 @@
   {% for one in activity.paused %}
   <div class="activity-row">
     <div class="activity-row-head">
+      {% if one.page %}
+      <a href="{{ one.page }}">{{ one.words }}</a>
+      {% else %}
       <span>{{ one.words }}{% if one.since %} <span class="meta">since <time datetime="{{ one.since }}">{{ one.since }}</time></span>{% endif %}</span>
+      {% endif %}
       {{ post(one.resume_url, 'Resume', {'folder_id': one.folder_id} if one.kind == 'library_import' else {}) }}
+      {% if one.end_url %}{{ post(one.end_url, 'Stop') }}{% endif %}
     </div>
+    {% if one.why %}<p class="meta">{{ one.why }}</p>{% endif %}
   </div>
   {% endfor %}
 </section>

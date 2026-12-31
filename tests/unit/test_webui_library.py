@@ -318,8 +318,8 @@ def test_the_count_says_how_many_of_how_many(client, config, tmp_path):
     _login(client)
     pack_id = _seed_infantry_pack(config, tmp_path)
 
-    assert "<h3>Models (4)</h3>" in client.get(f"/packs/{pack_id}").text
-    assert "<h3>Models (2 of 4)</h3>" in client.get(f"/packs/{pack_id}", params={"q": "upright"}).text
+    assert ">Models (4)</a>" in client.get(f"/packs/{pack_id}").text
+    assert ">Models (2 of 4)</a>" in client.get(f"/packs/{pack_id}", params={"q": "upright"}).text
 
 
 def test_the_total_and_the_folder_list_describe_the_pack_not_the_filter(client, config, tmp_path):
@@ -346,7 +346,7 @@ def test_nothing_matching_says_so_and_leaves_the_query_in_the_box(client, config
 
     assert "No models in this pack match" in r.text
     assert 'value="bazooka"' in r.text
-    assert "<h3>Models (0 of 4)</h3>" in r.text
+    assert ">Models (0 of 4)</a>" in r.text
 
 
 def test_an_hx_search_returns_the_count_with_the_rows(client, config, tmp_path):
@@ -361,7 +361,7 @@ def test_an_hx_search_returns_the_count_with_the_rows(client, config, tmp_path):
     r = client.get(f"/packs/{pack_id}", params={"q": "upright"}, headers={"HX-Request": "true"})
 
     assert "<html" not in r.text
-    assert "<h3>Models (2 of 4)</h3>" in r.text
+    assert ">Models (2 of 4)</a>" in r.text
     assert _model_paths(r.text) == ["Upright/M60 Gunner.stl", "Upright/Rifleman.stl"]
     # The box itself is outside the swap; the hidden q the printed-status
     # form carries is not the box.
@@ -1028,7 +1028,7 @@ def test_a_big_pack_arrives_one_chunk_at_a_time(client, config, tmp_path):
     r = client.get(f"/packs/{pack_id}")
 
     assert len(_model_paths(r.text)) == 200
-    assert "<h3>Models (271)</h3>" in r.text  # the count still describes the whole pack
+    assert ">Models (271)</a>" in r.text  # the count still describes the whole pack
     assert 'hx-trigger="revealed"' in r.text  # and the sentinel offers the rest
 
 
@@ -1130,7 +1130,7 @@ def test_a_folder_scopes_the_rows_to_its_whole_subtree(client, config, tmp_path)
     r = client.get(f"/packs/{pack_id}", params={"folder": "Chaos"})
 
     assert _model_paths(r.text) == ["Chaos/Deep/Deeper/c.stl", "Chaos/Deep/b.stl", "Chaos/a.stl"]
-    assert "<h3>Models (3 of 4)</h3>" in r.text
+    assert ">Models (3 of 4)</a>" in r.text
     # And its own child is offered, with everything beneath it counted.
     assert 'folder=Chaos%2FDeep' in r.text
     assert '<span class="folder-count">2</span>' in r.text
@@ -1347,7 +1347,7 @@ def test_a_search_made_inside_a_folder_stays_in_that_folder(client, config, tmp_
     pack_id = _seed_big_pack(config, tmp_path)
 
     page = client.get(f"/packs/{pack_id}", params={"folder": "Beta"})
-    assert '<input type="hidden" name="folder" value="Beta">' in page.text
+    assert '<input type="hidden" name="folder" value="Beta" form="pack-filter">' in page.text
 
     r = client.get(f"/packs/{pack_id}", params={"folder": "Beta", "q": "m01"})
     assert all(path.startswith("Beta/") for path in _model_paths(r.text))

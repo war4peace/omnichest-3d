@@ -304,7 +304,17 @@ def test_the_last_page_a_place_asks_for_is_asked_for_at_once_and_alone(client, n
 
 def test_a_whole_page_draws_one_page_whatever_pages_says(client, nine_packs):
     assert len(_card_ids(client.get("/packs", params={"pages": 3}).text)) == 2
-    assert len(_card_ids(client.get("/packs", params={"pages": 3}, headers=HX).text)) == 2
+
+
+def test_a_list_drawn_again_in_place_has_every_page_it_had(client, nine_packs):
+    """With its filter row, two pages in one answer at most, and the rest
+    asked for as the first two land, as a place put back is."""
+    page = client.get("/packs", params={"pages": 3}, headers=HX).text
+    assert 'class="filter-row"' in page and "Packs (9)" in page
+    assert _card_ids(page) == [str(pack) for pack in sorted(nine_packs, reverse=True)[:4]]
+    url, when = _sentinel(page)
+    assert "page=3" in url and when == "load"
+    assert len(_card_ids(client.get(url, headers=HX).text)) == 2
 
 
 def test_a_chunk_asked_for_no_pages_draws_one(client, nine_packs):

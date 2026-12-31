@@ -104,7 +104,7 @@ def test_an_admins_menu_holds_every_page_in_order(client):
     assert '<button type="submit">Logout</button>' in nav
 
 
-def test_the_bar_is_the_tick_then_the_menu_then_the_theme(client):
+def test_the_bar_is_the_tick_then_the_menu_then_the_theme_then_help(client):
     _setup(client)
 
     nav = _nav(client.get("/packs").text)
@@ -112,13 +112,15 @@ def test_the_bar_is_the_tick_then_the_menu_then_the_theme(client):
     tick = nav.index('<span class="activity-idle" title="Nothing is running">&#10003;</span>')
     menu = nav.index('<details class="site-menu">')
     theme = nav.index('<div class="theme-switch">')
-    assert tick < menu < theme
+    help_button = nav.index('<a class="site-help"')
+    assert tick < menu < theme < help_button
     # Who is logged in is the button's tooltip, where it was a line.
     assert '<summary class="site-menu-button" aria-label="Menu" title="Logged in as Ana">&#9776;</summary>' in nav
     assert "Logged in as <a" not in nav and "0 running" not in nav
-    # Every link of the bar is in the menu: nothing between the menu and
+    # Every other link of the bar is in the menu: nothing between the menu and
     # the theme, nothing before the menu but the progress control.
-    assert "<a " not in nav[:menu] and "<a " not in nav[theme:]
+    assert "<a " not in nav[:menu] and "<a " not in nav[theme:help_button]
+    assert nav.count("<a ", help_button) == 1
 
 
 def test_a_viewers_menu_has_no_admin_or_restart_and_no_tick(client, config):

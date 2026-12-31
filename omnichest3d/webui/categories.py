@@ -17,6 +17,7 @@ from urllib.parse import urlencode
 
 from omnichest3d import library_db, library_folders
 from omnichest3d.constants import UNSORTED_CATEGORY_NAME
+from omnichest3d.execution.plan_move import several_libraries
 from omnichest3d.library_db import statistics
 from omnichest3d.library_db.statistics import CategoryHeld
 from omnichest3d.paths import category_key, is_unsorted
@@ -84,6 +85,8 @@ class CategoriesPage:
     categories: int
     #: Packs whose files and space are missing from the numbers shown.
     unindexed: int
+    #: Whether there is another library to move a category to.
+    movable: bool
 
 
 def address(show: str, sort: str) -> str:
@@ -95,7 +98,8 @@ def address(show: str, sort: str) -> str:
 def _chosen(show: str, sort: str) -> list[tuple[str, str]]:
     """What an address says of the two, the page's own first choices left
     out."""
-    return [(key, value) for key, value, usual in (("show", show, PACKS), ("sort", sort, _BY_NAME)) if value != usual]
+    chosen = (("show", show, PACKS), ("sort", sort, _BY_NAME))
+    return [(key, value) for key, value, usual in chosen if value not in ("", usual)]
 
 
 def _rename_link(name: str, show: str, sort: str) -> str | None:
@@ -189,6 +193,7 @@ def categories_page(conn: sqlite3.Connection, *, show: str, sort: str) -> Catego
         totals=[*totals, number(every, "/packs")],
         categories=len(named),
         unindexed=0 if show == PACKS else sum(one.unindexed for one in every),
+        movable=several_libraries(conn),
     )
 
 

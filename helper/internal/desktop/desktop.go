@@ -192,9 +192,9 @@ type Platform struct {
 	PrintersInline bool
 	// UpdatesItself is whether the menu's "Update available" fetches the
 	// update from the server and installs it (Desktop.StartUpdate) rather
-	// than opening My computers: a Mac marks a download from a browser,
+	// than opening the Computers page: a Mac marks a download from a browser,
 	// and macOS's six steps would come back at every update. Windows and
-	// Linux open My computers.
+	// Linux open the Computers page.
 	UpdatesItself bool
 	// CannotReach ends "That server could not be reached:" when the
 	// address the person typed did not answer: what on this desktop can

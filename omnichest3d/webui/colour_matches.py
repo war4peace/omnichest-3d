@@ -767,10 +767,12 @@ def templates_shown(
     materials: Materials,
     user_id: int | None,
     admin: bool,
+    hidden_prints: frozenset[int] = frozenset(),
 ) -> list[TemplateShown]:
     """The model's templates, each with its warnings as today's Spoolman
     and the settings have them: a pick that would not be recommended,
-    deleted in Spoolman or with only Empty spools."""
+    deleted in Spoolman or with only Empty spools. `hidden_prints`: the prints
+    this account is not shown, which no template links to."""
     today = {(colour["slot"], " ".join(codes_of(colour))) for colour in colours}
     ghosts = ghosts_of(templates, inventory, materials)
     by_id = {f.id: f for f in filaments_of(inventory, materials)} if inventory is not None else {}
@@ -806,7 +808,9 @@ def templates_shown(
                 earlier={(pick.slot, pick.file_code) for pick in picks} != today,
                 deletable=admin or (user_id is not None and template["made_by"] == user_id),
                 from_print_saved=template["from_print_saved"],
-                from_print_job=template["from_print_job_id"],
+                from_print_job=(
+                    None if template["from_print_job_id"] in hidden_prints else template["from_print_job_id"]
+                ),
             )
         )
     return shown

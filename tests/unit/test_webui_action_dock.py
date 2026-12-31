@@ -665,6 +665,9 @@ def test_every_dock_action_is_one_whose_completion_spends_the_selection():
         # test_the_last_pack_in_the_queue_returns_to_the_list
         "/admin/packs/category",
         # test_applying_moves_the_packs_and_lands_on_the_category_just_filled
+        "/admin/packs/library",
+        # test_the_pop_up_says_what_goes_where_and_the_press_moves_it, in
+        # tests/unit/test_webui_pack_moves.py
         "/admin/packs/technology",
         # test_changing_a_selection_sets_every_pack_and_spends_it, in
         # tests/unit/test_webui_pack_technology.py

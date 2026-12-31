@@ -318,8 +318,8 @@ def plan_merge(
     """Validate everything and describe the result. Touches nothing.
 
     Within one library: every pack must be in the same one, which must be
-    writable now, and the merged pack is made there. A merge across libraries
-    is the move between them, which is not built yet.
+    writable now, and the merged pack is made there. Packs of two
+    libraries are moved to one library first (execution/move_packs.py).
 
     `at_root` are the packs whose files go in the merged pack itself rather
     than in a folder of their own - a pack set's model files that came
@@ -450,7 +450,9 @@ def _sources(conn, packs: Sequence[tuple[sqlite3.Row, Path, str]]) -> list[Merge
 
 #: The sentence a selection across libraries is refused with, on the
 #: merge form.
-ACROSS_LIBRARIES = "Packs from different libraries cannot be merged yet."
+ACROSS_LIBRARIES = (
+    "Packs from different libraries cannot be merged. Move the packs to one library first, with “Move to library…”."
+)
 
 
 def library_of_merge(conn, rows: Sequence) -> library_folders.LibraryFolder:

@@ -374,3 +374,27 @@ def test_a_file_the_line_does_not_name_is_named_with_what_stopped_it(tmp_path, m
     batch, single = [m for level, m in _lines(caplog) if level == "WARNING"]
     assert batch.startswith(f"owner could not delete 1 file from {PACK}: Roof/a.stl: ")
     assert single.startswith(f"owner could not delete Roof/a.stl from {PACK}: ") and "Roof/a.stl: " not in single
+
+
+def test_of_a_folder_copied_away_only_the_files_as_they_were_copied_go(tmp_path):
+    old = tmp_path / "Dragon"
+    (old / "parts").mkdir(parents=True)
+    for name in ("a.stl", "changed.stl", "parts/b.stl"):
+        (old / name).write_bytes(b"solid")
+    copied = {
+        path.relative_to(old).as_posix(): (path.stat().st_size, path.stat().st_mtime_ns)
+        for path in old.rglob("*.stl")
+    }
+    (old / "changed.stl").write_bytes(b"solid, changed since")
+    (old / "late.txt").write_bytes(b"put in since")
+
+    left = deletions.remove_copied(old, copied)
+
+    assert not left.done and sorted(left.different) == ["changed.stl", "late.txt"]
+    assert sorted(path.name for path in old.rglob("*")) == ["changed.stl", "late.txt"]
+
+    for path in ("changed.stl", "late.txt"):
+        found = (old / path).stat()
+        copied[path] = (found.st_size, found.st_mtime_ns)
+    assert deletions.remove_copied(old, copied).gone and not old.exists()
+    assert deletions.remove_copied(old, copied).gone

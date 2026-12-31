@@ -1,7 +1,8 @@
 # A pack's page
 
 Click a pack's name or thumbnail to open its page. The page shows the cover and
-the tags at the top, and the models below.
+the tags at the top, and the models below. If the pack holds documents, such as
+instructions, the page has a second tab for the documents.
 
 ![The page of a pack, with its cover, its tags and its models](pictures/pack-page.webp)
 
@@ -33,6 +34,32 @@ pack's files**.
 
 With the helper on your computer, you can also open a model in your slicer from
 this page: see [Opening models in your slicer](slicer.md).
+
+## Read the documents
+
+If the pack holds PDF, text or Markdown files, the page has a **Documents** tab
+beside the **Models** tab. The number on each tab says how many files the tab
+lists.
+
+| Document | What a click on the document's name does |
+|---|---|
+| `.pdf` | Opens the document in a new browser tab |
+| `.txt`, `.md` | Shows the text in a pop-up |
+
+A PDF opens in a tab of its own so that the browser's PDF viewer has the whole
+window. Every common browser has a PDF viewer, with search, zoom and printing.
+
+A Markdown (`.md`) file is shown with its formatting, and with its pictures if the
+pictures are in the pack. A picture on the internet is shown as a link, because the
+tool does not load pictures from the internet.
+
+![The Documents tab of a pack, with two PDFs and two text files](pictures/pack-page-documents.webp)
+
+- **Download** beside a document saves the file.
+- Check up to 200 documents and press **Download selected (.zip)** to save just
+  those.
+- **Filter this pack's files** looks for the names of files and folders, on both
+  tabs. The text inside the documents is not searched.
 
 ## Mark what you printed
 

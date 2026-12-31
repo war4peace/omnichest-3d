@@ -13,5 +13,5 @@ that went to the wrong machine says so.
      role="status"{% if view %} {{ polled('open-request-' ~ view.id, '/open-requests/' ~ view.id, '1s', when=view.pending) }}{% endif %}>
   <span class="open-status-message">{{ message }}</span>
   {% if detail %}<code class="open-status-detail">{{ detail }}</code>{% endif %}
-  {% if computers_link %}<a href="/computers#this-browser">My computers</a>{% endif %}
+  {% if computers_link %}<a href="/computers#this-browser">Computers</a>{% endif %}
 </div>

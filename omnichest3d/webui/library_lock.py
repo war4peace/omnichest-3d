@@ -62,6 +62,13 @@ while a turn goes on waits for the turn's end, a moment, and then has it. A look
 waits for every holder in its turn, for as long as each takes, and is told when
 one has come and gone between two turns, since what it read of the library before
 may no longer be so.
+
+**A pack moved to another library is held by itself.** Its copy can take an hour,
+and a move of thousands of packs a week, so the move holds neither library: it
+reads, and it claims the pack in hand (`claim`), which refuses only what names that
+pack to `take`. For the moment in which the pack changes places the move takes both
+libraries (`take_when_free`). It is the one holder that waits for the others: it runs
+by itself, and has no press to refuse.
 """
 
 from __future__ import annotations
@@ -69,11 +76,12 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from omnichest3d.execution.giving_way import Way
+from omnichest3d.execution.move_packs import Hold, Progress
 
 logger = logging.getLogger(__name__)
 
@@ -142,6 +150,8 @@ class LibraryLock:
         self._readers: list[str] = []
         #: The holder that took the collection with `take_alone`.
         self._alone: str | None = None
+        #: The packs moved to another library now: one at most.
+        self._claimed: list[int] = []
 
     @property
     def holder(self) -> str | None:
@@ -205,11 +215,14 @@ class LibraryLock:
             self._awaited.remove(folder_id)
             self._mutex.notify_all()
 
-    def take(self, holder: str, folder_id: int | None = None) -> str | None:
+    def take(self, holder: str, folder_id: int | None = None, *, packs: Collection[int] = ()) -> str | None:
         """Take the lock for `holder`, over one library or (None) the whole
         collection. Returns None when you now hold it, or the NAME OF
         WHAT ALREADY HOLDS IT when you do not. Never waits for a holder,
         and only a moment for a look's turn to end.
+
+        `packs` are the ones whose folders `holder` is about to change: it is
+        refused when one of them is being moved to another library.
 
         Answering with the blocker rather than a bool is what makes the
         refusal messages honest: the alternative is a caller that gets
@@ -223,13 +236,61 @@ class LibraryLock:
         path - see `held_by` for the request-scoped case, which is most
         of them.
         """
+
+        def blocked() -> str | None:
+            claimed = next((MOVED_PACK for pack_id in packs if pack_id in self._claimed), None)
+            return claimed or self._blocker(folder_id)
+
         with self._mutex:
-            blocker = self._turns_ended(folder_id, lambda: self._blocker(folder_id), readers=False)
+            blocker = self._turns_ended(folder_id, blocked, readers=False)
             if blocker is not None:
                 return blocker
             self._held.append((holder, folder_id))
             self._had(folder_id)
             return None
+
+    @contextmanager
+    def claim(self, pack_id: int) -> Iterator[None]:
+        """This pack is moved to another library until the block ends: who
+        would change its folder is refused, by `packs` of `take`."""
+        with self._mutex:
+            self._claimed.append(pack_id)
+        try:
+            yield
+        finally:
+            with self._mutex:
+                self._claimed.remove(pack_id)
+
+    def take_when_free(
+        self,
+        holder: str,
+        folder_ids: Collection[int],
+        stop: threading.Event,
+        waits_for: Callable[[str | None], None],
+    ) -> bool:
+        """Take each library of `folder_ids` for `holder` at one moment, once
+        nothing holds any of them. `waits_for` is told what does, and None at
+        the end. False when `stop` was set first."""
+
+        def blocked() -> str | None:
+            return next((blocker for blocker in map(self._blocker, folder_ids) if blocker is not None), None)
+
+        try:
+            with self._mutex:
+                while not stop.is_set():
+                    # Any look's turn, since the wait lets go of the mutex:
+                    # one library's could begin while the other's ends.
+                    blocker = self._turns_ended(None, blocked, readers=False)
+                    if blocker is None:
+                        for folder_id in folder_ids:
+                            self._held.append((holder, folder_id))
+                            self._had(folder_id)
+                        return True
+                    waits_for(blocker)
+                    self._mutex.wait(_LOOK_SECONDS)
+            return False
+        finally:
+            waits_for(None)
 
     def take_alone(self, holder: str) -> str | None:
         """Take the whole collection for `holder`, with nothing beside it:
@@ -297,15 +358,16 @@ class LibraryLock:
                 self._alone = None
             self._had(folder_id)
 
-    def take_over(self, holder: str, *, from_holder: str) -> str | None:
+    def take_over(self, holder: str, *, from_holders: Collection[str]) -> str | None:
         """Take the whole collection for `holder` when it is free OR held by
-        `from_holder` alone, and by nothing else; None when you now hold it, or
-        the name of what holds it. Restart's, and only for the import: the
-        import stops at the item in hand and resumes after the restart, where a
-        folder mover cut off mid-move would leave a pack half in two places."""
+        `from_holders` alone, and by nothing else; None when you now hold it, or
+        the name of what holds it. Restart's, and only for the import and a pack
+        moved to another library: the two stop at the item in hand and resume
+        after the restart, where another folder mover cut off mid-move would
+        leave a pack half in two places."""
         with self._mutex:
             blocker = self._turns_ended(
-                None, lambda: next((name for name, _ in self._held if name != from_holder), None), readers=True
+                None, lambda: next((name for name, _ in self._held if name not in from_holders), None), readers=True
             )
             if blocker is not None:
                 return blocker
@@ -349,7 +411,9 @@ class LibraryLock:
             self._turns_ended(None, lambda: None, readers=True)
 
     @contextmanager
-    def held_by(self, holder: str, folder_id: int | None = None) -> Iterator[str | None]:
+    def held_by(
+        self, holder: str, folder_id: int | None = None, *, packs: Collection[int] = ()
+    ) -> Iterator[str | None]:
         """The request-scoped shape: `with lock.held_by("a pack merge")
         as blocked_by:`, where `blocked_by` is None when the lock is
         yours and otherwise names what has it.
@@ -360,7 +424,7 @@ class LibraryLock:
         pack page - and an exception would replace those with a generic
         one. Releases on the way out only if it actually took it.
         """
-        blocked_by = self.take(holder, folder_id)
+        blocked_by = self.take(holder, folder_id, packs=packs)
         try:
             yield blocked_by
         finally:
@@ -482,6 +546,50 @@ class GivesWay(Way):
                 self._lock.end_turn(turn)
 
 
+class MovesPacks(Hold):
+    """What a move of packs to another library holds in the server
+    (execution/move_packs.py). `also` names what it waits for besides, that
+    holds no library: the copy of the database with its pictures, whose two
+    files stay a pair."""
+
+    def __init__(self, lock: LibraryLock, progress: Progress, *, also: Callable[[], str | None] = lambda: None) -> None:
+        self._lock = lock
+        self._progress = progress
+        self._also = also
+
+    def _waits_for(self, what: str | None) -> None:
+        self._progress.waits_for = what
+
+    @contextmanager
+    def pack(self, pack_id: int) -> Iterator[None]:
+        with self._lock.claim(pack_id):
+            yield
+
+    @contextmanager
+    def libraries(self, folder_ids: Collection[int], stop: threading.Event) -> Iterator[bool]:
+        folder_ids = tuple(dict.fromkeys(folder_ids))
+        with self._taken(MOVED_PACK, folder_ids, stop) as held:
+            yield held
+
+    @contextmanager
+    def reading(self, folder_id: int, stop: threading.Event) -> Iterator[bool]:
+        with self._taken(MOVED_FOLDERS, (folder_id,), stop) as held:
+            yield held
+
+    @contextmanager
+    def _taken(self, holder: str, folder_ids: Collection[int], stop: threading.Event) -> Iterator[bool]:
+        while (waits_for := self._also()) is not None and not stop.is_set():
+            self._waits_for(waits_for)
+            stop.wait(_LOOK_SECONDS)
+        held = self._lock.take_when_free(holder, folder_ids, stop, self._waits_for)
+        try:
+            yield held
+        finally:
+            if held:
+                for folder_id in folder_ids:
+                    self._lock.release(holder, folder_id)
+
+
 #: What the jobs and the routes call themselves in a refusal.
 #: Written as they appear mid-sentence after "the library is being walked
 #: or moved by", so they are noun phrases with their article.
@@ -572,6 +680,12 @@ CATEGORY_RENAME = "a category being renamed"
 #: Several merged there, taken the same way: the packs of each, in every
 #: library.
 CATEGORY_MERGE = "categories being merged"
+#: A pack moved to another library: for the moment in which it changes
+#: places, and, of the pack alone, for as long as it is copied (`claim`).
+MOVED_PACK = "a pack being moved to another library"
+#: The folders of a category that moves to another library, read first where the
+#: tool has not read them yet, as a refresh reads them.
+MOVED_FOLDERS = "new folders being read before a move"
 #: Not a folder mover: the restart takes the lock and KEEPS it, because
 #: the process is about to be replaced. It is in this list so the
 #: movers' refusal names it like any other holder.

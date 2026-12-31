@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from omnichest3d import access_problems, library_db, library_folders, orientation, previews_folder, settings, spoolman
 from omnichest3d.config import RENDER_PEAK_RSS_RATIO, Config, mesh_size_weight, render_cost_bytes
 from omnichest3d.constants import BROWSER_PLAYABLE_VIDEO_EXTS
-from omnichest3d.execution import gone_packs, pack_file_deletion, thumbnailing
+from omnichest3d.execution import gone_packs, pack_file_deletion, plan_move, thumbnailing
 from omnichest3d.paths import ensure_within
 from omnichest3d.rendering import cad_mesh, encode, integrity
 from omnichest3d.rendering.result import format_gb
@@ -30,6 +30,7 @@ from omnichest3d.webui import (
     mesh_export,
     model_selection,
     notices,
+    pack_documents,
     routes_filaments,
     routes_open,
     times_ago,
@@ -39,6 +40,7 @@ from omnichest3d.webui.deps import (
     get_config,
     get_db,
     get_library_lock,
+    get_pack_mover,
     page_number,
     require_admin,
     require_user,
@@ -55,6 +57,7 @@ from omnichest3d.webui.http_cache import (
 from omnichest3d.webui import library_lock as lib_lock
 from omnichest3d.webui.forms import FormRoute
 from omnichest3d.webui.library_lock import LibraryLock
+from omnichest3d.webui.pack_mover import PackMover
 from omnichest3d.webui.search_query import (
     glob_to_like,
     exactly,
@@ -348,7 +351,8 @@ def list_packs(
     view: str | None = None,
     # How many pages a chunk draws: one as the list is scrolled, every
     # page the reader had scrolled through when packs.html puts their
-    # place in the list back. A whole page draws one whatever this says.
+    # place in the list back, or draws the list again where the reader is. A
+    # whole page draws one whatever this says.
     pages: int = 1,
     # The one control that cannot be a link, because there can be 59 of
     # them: the category <select> submits its own parameter, and this
@@ -363,7 +367,11 @@ def list_packs(
     preview: str | None = None,
     session=Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db),
+    mover: PackMover = Depends(get_pack_mover),
 ):
+    # Before the packs are looked up: one that moves meanwhile is news to
+    # this page (base.html).
+    moved_mark = mover.moved.mark
     # The sort is the session's: the last change of it holds for the rest
     # of the session, however the user comes back to the main page.
     #
@@ -416,7 +424,7 @@ def list_packs(
     # At most MAX_CHUNK_PAGES now; the sentinel after them asks for the
     # rest as it lands (`next_now`), so a place forty pages down comes
     # back in two answers rather than one of forty pages.
-    pages = max(pages, 1) if chunk else 1
+    pages = max(pages, 1) if chunk or htmx else 1
     drawn = min(pages, MAX_CHUNK_PAGES)
 
     parsed = parse_search_query(q)
@@ -546,6 +554,9 @@ def list_packs(
         # loaded; packs.html puts the current address in at submit.
         "list_url": _list_url(q),
         "unrecognized": parsed.unrecognized,
+        # The dock's Move to library….
+        "several_libraries": session["role"] == "admin" and plan_move.several_libraries(conn),
+        "moved_mark": moved_mark,
         "user": session,
     }
 
@@ -636,6 +647,7 @@ def _pack_url(
     q: str,
     folder: str | None,
     *,
+    tab: str = "",
     page: int = 1,
     chunk: bool = False,
     edit: int = 0,
@@ -650,6 +662,8 @@ def _pack_url(
     present-and-empty for the second, and absent for the first.
     """
     params: list[tuple[str, str]] = []
+    if tab:
+        params.append(("tab", tab))
     if q:
         params.append(("q", q))
     if folder is not None:
@@ -806,7 +820,7 @@ def _render_row(
     """One row, re-read so it shows what was actually stored rather than
     what was posted."""
     pack = library_db.get_visible_pack(conn, pack_id, include_hidden=sees_hidden(session))
-    rows = library_db.list_models_with_marks(conn, pack_id, session["user_id"])
+    rows = library_db.list_models_with_marks(conn, pack_id, session["user_id"], include_hidden=sees_hidden(session))
     model = next((row for row in rows if row["id"] == model_id), None)
     if pack is None or model is None:
         raise HTTPException(status_code=404, detail="No such model")
@@ -930,6 +944,9 @@ def pack_detail(
     # against each model's whole relative path (a pack can hold
     # thousands of models, too many to scroll through).
     q: str = "",
+    # Which of the pack's two lists: "documents", or anything else for its
+    # models (partials/pack_tabs.html).
+    tab: str = "",
     # One folder of the pack, exactly. Absent is the whole pack;
     # present-and-empty is the pack's own top level.
     folder: str | None = None,
@@ -948,7 +965,9 @@ def pack_detail(
     open_menu: int = Query(0, alias="open"),
     session=Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db),
+    mover: PackMover = Depends(get_pack_mover),
 ):
+    moved_mark = mover.moved.mark
     # What the press that brought the person here said
     # (webui/notices.py), once: no longer in the address.
     said = notices.taken(request)
@@ -967,22 +986,26 @@ def pack_detail(
         if pack["missing_since"] and (library_away or not gone_packs.found_again(conn, pack)):
             folder_gone = _folder_gone(pack)
 
-    page = page_number(page, MODEL_PAGE_SIZE)
     terms = [glob_to_like(term) for term in split_terms(q)]
+    documents_total = library_db.count_documents(conn, pack_id)
+    # A pack that has none has no such tab: its address, kept from before,
+    # shows the models.
+    on_documents = tab == pack_documents.TAB and documents_total > 0
+    tab = pack_documents.TAB if on_documents else ""
+    page_size = pack_documents.PAGE_SIZE if on_documents else MODEL_PAGE_SIZE
+    page = page_number(page, page_size)
     # One row more than fits, which is how the sentinel knows whether to
     # ask for another chunk - cheaper than a second COUNT, and right even
     # when the underlying set changes between chunks.
-    models = library_db.list_models_with_marks(
-        conn,
-        pack_id,
-        session["user_id"],
-        name_terms=terms,
-        folder=folder,
-        limit=MODEL_PAGE_SIZE + 1,
-        offset=(page - 1) * MODEL_PAGE_SIZE,
-    )
-    has_more = len(models) > MODEL_PAGE_SIZE
-    models = models[:MODEL_PAGE_SIZE]
+    window = {"name_terms": terms, "folder": folder, "limit": page_size + 1, "offset": (page - 1) * page_size}
+    if on_documents:
+        rows = library_db.list_documents(conn, pack_id, **window)
+    else:
+        rows = library_db.list_models_with_marks(
+            conn, pack_id, session["user_id"], include_hidden=sees_hidden(session), **window
+        )
+    has_more = len(rows) > page_size
+    rows = rows[:page_size]
 
     context = _row_context(
         request,
@@ -993,32 +1016,63 @@ def pack_detail(
         library_db.list_printers(conn),
         opening=open_menu,
         offer=routes_open.open_offer(request, conn, session, pack),
-        drawing=_drawing_now(request, conn, pack),
+        drawing=frozenset() if on_documents else _drawing_now(request, conn, pack),
     ) | {
-        "models": models,
+        "on_documents": on_documents,
         "page": page,
-        "next_url": _pack_url(pack_id, q, folder, page=page + 1, chunk=True) if has_more else None,
-        "next_page_url": _pack_url(pack_id, q, folder, page=page + 1) if has_more else None,
+        "next_url": _pack_url(pack_id, q, folder, tab=tab, page=page + 1, chunk=True) if has_more else None,
+        "next_page_url": _pack_url(pack_id, q, folder, tab=tab, page=page + 1) if has_more else None,
         "user": session,
-        **_colours_context(conn, pack_id, folder, models),
     }
+    if on_documents:
+        context["documents"] = pack_documents.listed(pack_id, rows)
+    else:
+        context |= {"models": rows, **_colours_context(conn, pack_id, folder, rows)}
     if chunk:
         # Just the rows and the next sentinel: htmx swaps this in place
         # of the sentinel row that asked for it, so it lands inside the
         # table body.
-        return render(request, "partials/model_rows.html", context)
+        return render(
+            request, "partials/document_rows.html" if on_documents else "partials/model_rows.html", context
+        )
 
     # Two counts, and they answer different questions: how many the
     # filter leaves, and how many the pack holds. Both are their own
     # query now - the rows arrive a chunk at a time, so counting the ones
     # on screen would count the chunk.
-    matching_total = library_db.count_models(conn, pack_id, name_terms=terms, folder=folder)
-    children, files_here = library_db.folder_children(conn, pack_id, folder)
+    model_total = library_db.count_models(conn, pack_id)
+    if on_documents:
+        children = library_db.document_folders(conn, pack_id, folder)
+    else:
+        children, _files_here = library_db.folder_children(conn, pack_id, folder)
     context |= {
-        "matching_total": matching_total,
-        "model_total": library_db.count_models(conn, pack_id),
+        "tabs": [
+            {
+                "label": "Models",
+                "url": _pack_url(pack_id, q, folder),
+                "selected": not on_documents,
+                "matching": library_db.count_models(conn, pack_id, name_terms=terms, folder=folder),
+                "total": model_total,
+            },
+            *(
+                [
+                    {
+                        "label": "Documents",
+                        "url": _pack_url(pack_id, q, folder, tab=pack_documents.TAB),
+                        "selected": on_documents,
+                        "matching": library_db.count_documents(conn, pack_id, name_terms=terms, folder=folder),
+                        "total": documents_total,
+                    }
+                ]
+                if documents_total
+                else []
+            ),
+        ],
+        "list_template": "partials/document_list.html" if on_documents else "partials/model_list.html",
+        # How many the tab holds without the search.
+        "total": documents_total if on_documents else model_total,
+        "model_total": model_total,
         "folder_children": children,
-        "files_here": files_here,
         # Delete this folder... only for a folder spelt as this page spells
         # one, holding something the library knows of.
         "folder_deletable": bool(folder)
@@ -1028,8 +1082,8 @@ def pack_detail(
         # folder in its own right, so the way back up is the same link
         # the way down was.
         "crumbs": _folder_crumbs(folder),
-        "folder_url": lambda f: _pack_url(pack_id, q, f),
-        "clear_search_url": _pack_url(pack_id, "", folder),
+        "folder_url": lambda f: _pack_url(pack_id, q, f, tab=tab),
+        "clear_search_url": _pack_url(pack_id, "", folder, tab=tab),
         # A pack in a library that cannot be written - read-only, not there,
         # set aside - is browse-only: its folder movers give way to the
         # sentence. This hot page asks the share only about a library
@@ -1038,12 +1092,18 @@ def pack_detail(
         # swap below, because the folder boxes are inside what a folder
         # click swaps.
         "write_refusal": _browse_only(conn, pack) if session["role"] == "admin" else None,
+        # The selection bar's limits.
+        "zip_max": pack_documents.MAX_ZIP if on_documents else model_selection.MAX_ZIP,
+        "open_max": model_selection.MAX_OPEN,
+        "delete_max": model_selection.MAX_DELETE,
     }
-    # The count line and the rows swap together: the count is computed
-    # under the filter, so a swap that replaced only the table would
-    # leave a number describing a set that is no longer on screen.
+    # The counts and the rows swap together: a count is computed under the
+    # filter, so a swap that replaced only the table would leave a number
+    # describing a set that is no longer on screen. A click on a tab takes the
+    # selection bar too, which is not the same on both.
     if request.headers.get("hx-request"):
-        return render(request, "partials/model_list.html", context)
+        whole = request.headers.get("hx-target") == "pack-files"
+        return render(request, "partials/pack_files.html" if whole else context["list_template"], context)
 
     pack_favorited, pack_wishlisted = library_db.pack_marks_for_user(conn, pack_id, session["user_id"])
     preview_model_id = library_db.get_first_thumbnailed_model_id(conn, pack_id)
@@ -1068,6 +1128,7 @@ def pack_detail(
         "pack_wishlisted": pack_wishlisted,
         **_tag_context(conn, pack_id, session),
         "pack_library": _pack_library(conn, pack, session),
+        "moved_mark": moved_mark,
         "library_away": library_away,
         "folder_gone": folder_gone,
         "library_in_review": session["role"] == "admin"
@@ -1076,11 +1137,6 @@ def pack_detail(
         and pack["folder_id"] in library_db.library_folders_not_ready(conn),
         "error": error,
         "notice": notice if session["role"] == "admin" else "",
-        # The selection bar's limit, drawn once on the full page: the bar
-        # sits outside everything a search or a chunk swaps.
-        "zip_max": model_selection.MAX_ZIP,
-        "open_max": model_selection.MAX_OPEN,
-        "delete_max": model_selection.MAX_DELETE,
     }
     return render(request, "pack_detail.html", context)
 
@@ -1451,7 +1507,7 @@ def download_model(
     model = library_db.get_model(conn, model_id)
     if pack is None or model is None or model["pack_id"] != pack_id:
         raise HTTPException(status_code=404, detail="No such model")
-    if (away := _out_of_reach(request, conn, pack)) is not None:
+    if (away := out_of_reach(request, conn, pack)) is not None:
         return away
 
     root = Path(pack["stl_out_path"])
@@ -1478,7 +1534,7 @@ def download_model(
     return FileResponse(abs_path, filename=Path(model["relative_path"]).name)
 
 
-def _out_of_reach(request: Request, conn: sqlite3.Connection, pack: sqlite3.Row) -> RedirectResponse | None:
+def out_of_reach(request: Request, conn: sqlite3.Connection, pack: sqlite3.Row) -> RedirectResponse | None:
     """Back to the pack page with the sentence, when the pack's library is
     set aside or not there, or its own folder is gone - asked of the share
     now - rather than a 404 for a file that is only out of reach. A viewer
@@ -1792,6 +1848,7 @@ def _colour_matches_context(
             materials=materials,
             user_id=session["user_id"],
             admin=session["role"] == "admin",
+            hidden_prints=frozenset() if sees_hidden(session) else library_db.prints_hidden_from_viewers(conn),
         ),
         "asking": asking,
         "refused": refused,
@@ -2163,7 +2220,7 @@ def download_pack(
     pack = library_db.get_visible_pack(conn, pack_id, include_hidden=sees_hidden(session))
     if pack is None:
         raise HTTPException(status_code=404, detail="No such pack")
-    if (away := _out_of_reach(request, conn, pack)) is not None:
+    if (away := out_of_reach(request, conn, pack)) is not None:
         return away
 
     pack_dir = Path(pack["stl_out_path"])
@@ -2191,7 +2248,7 @@ def download_folder(
     pack = library_db.get_visible_pack(conn, pack_id, include_hidden=sees_hidden(session))
     if pack is None:
         raise HTTPException(status_code=404, detail="No such pack")
-    if (away := _out_of_reach(request, conn, pack)) is not None:
+    if (away := out_of_reach(request, conn, pack)) is not None:
         return away
 
     pack_dir = Path(pack["stl_out_path"]).resolve()
@@ -2246,7 +2303,7 @@ def download_selected(
 
     if not ids:
         return refuse("Select the models to download first.")
-    if (away := _out_of_reach(request, conn, pack)) is not None:
+    if (away := out_of_reach(request, conn, pack)) is not None:
         return away
     selected = model_selection.read(conn, pack_id, ids)
     if selected.over(model_selection.MAX_ZIP):
@@ -2493,10 +2550,9 @@ def _pack_library(conn: sqlite3.Connection, pack: sqlite3.Row, session) -> libra
     one; None otherwise."""
     if session["role"] != "admin":
         return None
-    libraries = library_folders.folders(conn)
-    if sum(1 for library in libraries if library.set_aside_at is None) < 2:
+    if not plan_move.several_libraries(conn):
         return None
-    return next((library for library in libraries if library.id == pack["folder_id"]), None)
+    return library_folders.folder_of(conn, pack)
 
 
 def _browse_only_libraries(conn: sqlite3.Connection) -> dict[int, str]:

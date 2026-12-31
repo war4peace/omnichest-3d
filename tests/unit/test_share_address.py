@@ -114,6 +114,24 @@ def test_the_suggestion_is_the_deepest_mount_that_names_a_share(path, suggested)
     assert share_address.suggested(path, MOUNTINFO) == suggested
 
 
+@pytest.mark.parametrize(
+    ("one_path", "other", "same"),
+    [
+        ("/srv/models", "/srv/more", True),
+        ("/mnt/nas/shared/A", "/mnt/nas/shared/B/C", True),
+        # Two mounts, of one server or inside each other.
+        ("/mnt/nas/shared/A", "/mnt/nas/stl_lib", False),
+        ("/mnt/nas/shared/A", "/mnt/nas/shared/inner/B", False),
+        ("/srv/models", "/mnt/nas/shared/A", False),
+    ],
+)
+def test_one_mount_is_what_a_rename_can_cross(monkeypatch, one_path, other, same):
+    monkeypatch.setattr(share_address, "_read_mountinfo", lambda: MOUNTINFO)
+    assert share_address.one_mount(one_path, other) is same
+    monkeypatch.setattr(share_address, "_read_mountinfo", lambda: None)
+    assert share_address.one_mount(one_path, other) is False
+
+
 def test_no_mount_table_means_no_suggestion(monkeypatch, tmp_path):
     monkeypatch.setattr(share_address, "_MOUNTINFO", tmp_path / "absent")
     assert share_address.suggested("/mnt/nas/software/Models") is None

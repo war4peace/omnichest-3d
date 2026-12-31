@@ -29,7 +29,7 @@ from omnichest3d.library_db.search import _FTS_MIN_FRAGMENT
 from omnichest3d.library_db.users import session_key
 
 
-_SCHEMA_VERSION = 103
+_SCHEMA_VERSION = 106
 
 #: The slicers ticked as tested on the way to schema 73.
 FIRST_TESTED_SLICERS = ("prusaslicer", "cura", "chitubox", "lychee", "orcaslicer", "bambustudio")
@@ -508,7 +508,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 -- created_at stays the entry's own birth. The UNIQUE constraint also
 -- serves as the index on user_id that SQLite would not create by itself.
 -- Its id is never given again (schema 85, AUTOINCREMENT): a browser's
--- choice on My computers and the relay's link name a computer by id, in
+-- choice on the Computers page and the relay's link name a computer by id, in
 -- memory where no foreign key reaches, and a computer paired after the
 -- highest-numbered one was revoked would take them over.
 CREATE TABLE IF NOT EXISTS client_computers (
@@ -542,7 +542,7 @@ CREATE TABLE IF NOT EXISTS client_computers (
 -- Schema 73. A slicer someone has seen open a model through the helper: one
 -- row a slicer, by the id the helper reports it under ("bambustudio"), for
 -- the whole server - every computer's Bambu Studio is the same program.
--- Ticked and unticked on My computers; each helper's tray says "not yet
+-- Ticked and unticked on the Computers page; each helper's tray says "not yet
 -- tested" of the others. It used to be a list built into the helper, which
 -- only a new build could change. Schema 76: one tick a slicer AND platform
 -- - a slicer tested on Windows is not tested on Linux, where Flathub and
@@ -838,6 +838,76 @@ CREATE TABLE IF NOT EXISTS library_line (
     packs_checked INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_library_line_asked_by ON library_line(asked_by) WHERE asked_by IS NOT NULL;
+-- Schema 104: packs moved to another library (library_db/pack_moves.py), a
+-- row for each move and one for each of its packs. `category` is the one an
+-- admin chose for all the packs, NULL where each keeps its own.
+CREATE TABLE IF NOT EXISTS pack_moves (
+    id INTEGER PRIMARY KEY,
+    to_folder_id INTEGER NOT NULL REFERENCES library_folders(id) ON DELETE CASCADE,
+    category TEXT,
+    state TEXT NOT NULL DEFAULT 'waiting'
+        CHECK (state IN ('waiting', 'running', 'paused', 'finished', 'stopped')),
+    -- Why the tool paused it, in a sentence; '' where an admin did.
+    paused_for TEXT NOT NULL DEFAULT '',
+    asked_at TEXT NOT NULL,
+    asked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    started_at TEXT,
+    -- When it was over, and (schema 105) when its result was taken out of
+    -- the panel, which lists it until then, through a restart too.
+    ended_at TEXT,
+    dismissed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_pack_moves_to_folder_id ON pack_moves(to_folder_id);
+CREATE INDEX IF NOT EXISTS idx_pack_moves_asked_by ON pack_moves(asked_by) WHERE asked_by IS NOT NULL;
+-- What the pack was called and where it was when it was asked for: its own
+-- row can be renamed, moved or deleted while it waits. `new_name` is the
+-- name chosen for it in the other library, NULL for the one it has.
+-- `to_read` (schema 106) is the path of a folder that was no pack yet, in a
+-- category that moves whole: the move makes it a pack first, which it then is,
+-- with a `pack_id`, and `to_read` NULL.
+CREATE TABLE IF NOT EXISTS pack_move_packs (
+    id INTEGER PRIMARY KEY,
+    move_id INTEGER NOT NULL REFERENCES pack_moves(id) ON DELETE CASCADE,
+    pack_id INTEGER REFERENCES packs(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    from_folder_id INTEGER REFERENCES library_folders(id) ON DELETE SET NULL,
+    from_category TEXT,
+    new_name TEXT,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'moved', 'stays')),
+    -- Why it stays, or what the move of it left to say.
+    note TEXT NOT NULL DEFAULT '',
+    ended_at TEXT,
+    -- What is being done with its folders, written before it is done, for
+    -- the next start to finish or to undo (execution/move_packs.py):
+    -- where it was, its copy under a hidden name, its new place, and the
+    -- old folder under a hidden name. `copied` is each file copied, with
+    -- the size and the date it had, as JSON.
+    step TEXT NOT NULL DEFAULT '' CHECK (step IN ('', 'copy', 'exchange', 'delete')),
+    from_path TEXT,
+    copy_path TEXT,
+    to_path TEXT,
+    old_path TEXT,
+    copied TEXT,
+    to_read TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_pack_move_packs_move ON pack_move_packs(move_id, state);
+CREATE INDEX IF NOT EXISTS idx_pack_move_packs_pack_id ON pack_move_packs(pack_id) WHERE pack_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_pack_move_packs_from_folder_id
+    ON pack_move_packs(from_folder_id) WHERE from_folder_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_pack_move_packs_step ON pack_move_packs(step) WHERE step != '';
+-- Schema 106: the category folders that a move of whole categories empties, by
+-- the library each is in and its name there. A folder is removed once the move
+-- has come to the last pack in it, if nothing else is in it.
+CREATE TABLE IF NOT EXISTS pack_move_folders (
+    id INTEGER PRIMARY KEY,
+    move_id INTEGER NOT NULL REFERENCES pack_moves(id) ON DELETE CASCADE,
+    folder_id INTEGER NOT NULL REFERENCES library_folders(id) ON DELETE CASCADE,
+    category TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'removed', 'stays'))
+);
+CREATE INDEX IF NOT EXISTS idx_pack_move_folders_move ON pack_move_folders(move_id);
+CREATE INDEX IF NOT EXISTS idx_pack_move_folders_folder_id ON pack_move_folders(folder_id);
 -- Partial, like idx_pack_tags_created_by: a deleted account leaves NULL,
 -- and the ON DELETE SET NULL above is what needs the index.
 CREATE INDEX IF NOT EXISTS idx_library_imports_started_by
@@ -3283,6 +3353,12 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
         if 0 < current_version < 103:
             known = _print_pictures_say_when(conn)
             logger.info("schema 103: %d prints know when their picture was made", known)
+        # Schema 105: a move of packs to another library whose result was
+        # taken out of the panel.
+        _ensure_column(conn, "pack_moves", "dismissed_at", "TEXT")
+        # Schema 106: a move of whole categories, with the folders in them
+        # that are no packs yet.
+        _ensure_column(conn, "pack_move_packs", "to_read", "TEXT")
         # Schema 84: a merged pack's name was typed by a person, on the
         # merge form or as a pack set's name, so it is the name chosen for
         # it, and the naming rules leave it alone. A merge records it since;

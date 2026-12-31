@@ -950,7 +950,7 @@ func TestTheFirstRunSetsTheHelperUpAndAModelOpens(t *testing.T) {
 		t.Errorf("launched %+v", launches)
 	}
 	if !slices.Contains(urls, server.URL+"/computers") {
-		t.Errorf("My computers was not opened for the code: %v", urls)
+		t.Errorf("the Computers page was not opened for the code: %v", urls)
 	}
 	if !desk.ask.wasAsked("seems to see the server's library Models") {
 		t.Errorf("the folder found was not offered: %v", desk.ask.askedList())
@@ -1048,9 +1048,11 @@ func TestTheMenusClicksReachTheDesktop(t *testing.T) {
 		t.Error("the tick does not show what the desktop holds")
 	}
 	desk.tray.item(t, "Open OmniChest 3D").Do()
+	desk.tray.item(t, "Open the manual").Do()
 	desk.tray.item(t, "Open log folder").Do()
 	_, urls, folders, _ := desk.recorded()
-	if !slices.Contains(urls, server.URL+"/packs") || !slices.Equal(folders, []string{store.Dir()}) {
+	if !slices.Contains(urls, server.URL+"/packs") || !slices.Contains(urls, server.URL+"/help") ||
+		!slices.Equal(folders, []string{store.Dir()}) {
 		t.Errorf("pages %v, folders %v", urls, folders)
 	}
 	for _, label := range labels(desk.tray.items()) {
@@ -1172,6 +1174,23 @@ func TestRemovingRevokesThisComputer(t *testing.T) {
 	}
 	if RevokeOnRemoval(openStore(t), logger) {
 		t.Error("a computer never paired was said to be off a server's list")
+	}
+}
+
+// TestTheManualOpensBeforeTheHelperIsPaired: pairing is what a new user
+// looks up, and the manual needs no key.
+func TestTheManualOpensBeforeTheHelperIsPaired(t *testing.T) {
+	server := newFakeServer(t)
+	store := openStore(t)
+	if err := store.Save(config.Config{Server: server.URL}); err != nil {
+		t.Fatal(err)
+	}
+	desk := newFakeDesktop()
+	start(t, store, desk)
+
+	desk.tray.item(t, "Open the manual").Do()
+	if _, urls, _, _ := desk.recorded(); !slices.Contains(urls, server.URL+"/help") {
+		t.Errorf("pages %v", urls)
 	}
 }
 
@@ -1331,7 +1350,7 @@ func TestARebuildIsHeardWithinAWaitAndToldOnce(t *testing.T) {
 	eventually(t, "the notification", func() bool { return len(updateNotes(desk)) > 0 })
 	seen := server.waits()
 	eventually(t, "two more waits", func() bool { return server.waits() >= seen+2 })
-	want := []string{"An update to the helper is available (0.1.1+abc). Click here to get it from My computers."}
+	want := []string{"An update to the helper is available (0.1.1+abc). Click here to get it from the Computers page."}
 	if notes := updateNotes(desk); !slices.Equal(notes, want) {
 		t.Errorf("told %v", notes)
 	}

@@ -4,14 +4,8 @@
    is computed under the filter, so a swap that replaced only the table
    would leave a number describing a set that is no longer on screen -
    which is exactly how the library's filter row vanished. #}
-<h3>Models ({% if q or folder is not none %}{{ matching_total }} of {{ model_total }}{% else %}{{ model_total }}{% endif %})</h3>
-{% if q %}
-<p class="meta">
-  matching <code>{{ q }}</code>
-  (<a href="{{ clear_search_url }}" hx-get="{{ clear_search_url }}"
-     hx-target="#pack-models" hx-push-url="true">show all {{ model_total }}</a>)
-</p>
-{% endif %}
+{% include "partials/pack_tabs.html" %}
+{% include "partials/filter_note.html" %}
 
 {# The folder block is navigation, one level at a time. The reference
    library's biggest pack holds 39,937 models in 3,679 folders, so a
@@ -20,15 +14,7 @@
    an order of magnitude. #}
 <nav class="folder-nav" aria-label="Folders in this pack">
   <p class="folder-crumbs">
-    {% for label, crumb in crumbs %}
-    {%- if not loop.last %}
-    <a href="{{ folder_url(crumb) }}" hx-get="{{ folder_url(crumb) }}"
-       hx-target="#pack-models" hx-push-url="true">{{ label }}</a>
-    <span class="crumb-sep">/</span>
-    {%- else %}
-    <span class="crumb-current">{{ label }}</span>
-    {%- endif %}
-    {% endfor %}
+    {% include "partials/folder_crumbs.html" %}
     {% if folder is not none %}
     <a class="folder-download" href="/packs/{{ pack.id }}/download-folder?folder={{ folder|urlencode }}">Download this folder (.zip)</a>
     {# The folder shown, and everything in it, deleted once its pop-up has
@@ -41,14 +27,8 @@
     {% endif %}
     {% endif %}
   </p>
-  {# The folder the pack's Open folder opens: the button is above,
-     outside this list, and joins this field by its form's id. At the top
-     there is none, and it opens the pack's. #}
-  {% if folder and offer and offer.paired %}
-  <input type="hidden" name="folder" value="{{ folder }}" form="pack-open-folder">
-  {% endif %}
-  {# And the folder the selection bar's Delete... comes back to: the bar
-     is above, outside this list, too. #}
+  {# The folder the selection bar's Delete... comes back to: the bar is
+     above, outside this list. #}
   {% if folder and user and user.role == 'admin' %}
   <input type="hidden" name="folder" value="{{ folder }}" form="model-selection">
   {% endif %}
@@ -87,7 +67,7 @@
       {% endif %}
       <a href="{{ folder_url(child.path) }}" hx-get="{{ folder_url(child.path) }}"
          hx-target="#pack-models" hx-push-url="true">{{ child.name }}</a>
-      <span class="folder-count">{{ child.model_count }}</span>
+      <span class="folder-count">{{ child.file_count }}</span>
       ·
       <a href="/packs/{{ pack.id }}/download-folder?folder={{ child.path|urlencode }}">Download folder (.zip)</a>
     </li>

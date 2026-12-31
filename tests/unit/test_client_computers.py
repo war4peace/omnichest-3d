@@ -82,7 +82,7 @@ def _computers_sql(conn) -> str:
 def test_a_revoked_computers_id_is_never_given_again(tmp_path):
     """The highest-numbered computer revoked, the next one paired takes a
     new id. SQLite gave it the revoked one's, and with it this browser's
-    choice of that computer on My computers."""
+    choice of that computer on the Computers page."""
     conn = _conn(tmp_path)
     user_id = _user(conn)
     _pair(conn, user_id, code="BBBBBBBB", device="d1", name="DESKTOP-PC", key="omnichest_k1")

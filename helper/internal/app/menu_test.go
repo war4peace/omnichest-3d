@@ -44,12 +44,12 @@ func TestAPairingCodeIsShownWithTheWayOutOfIt(t *testing.T) {
 	items := buildMenu(menuState{PairingCode: "QRST-UVWX"}, menuActions{})
 
 	got := labels(items)
-	if got[0] != "Type this code on My computers: QRST-UVWX" {
+	if got[0] != "Type this code on the Computers page: QRST-UVWX" {
 		t.Fatalf("%v", got)
 	}
 	// The code is in the menu precisely so hiding the box does not lose
 	// it, and "Stop pairing" is the only thing that ends the wait.
-	if find(t, items, "Stop pairing").Label == "" || find(t, items, "Open My computers").Label == "" {
+	if find(t, items, "Stop pairing").Label == "" || find(t, items, "Open the Computers page").Label == "" {
 		t.Error(got)
 	}
 	for _, label := range got {
@@ -220,7 +220,7 @@ func TestTheSlicerSubmenuSaysWhatIsInstalledAndWhatIsUntested(t *testing.T) {
 	}
 	var toggled, removed string
 
-	// Ticked on My computers: PrusaSlicer alone.
+	// Ticked on the Computers page: PrusaSlicer alone.
 	tested := map[string]bool{"prusaslicer": true}
 
 	items := slicerItems(list, tested, slicerActions{
@@ -268,7 +268,7 @@ func TestNoSlicerIsCalledUntestedUntilTheServerHasSaid(t *testing.T) {
 		t.Errorf("none ticked, so it is untested: %v", got)
 	}
 	if got := labels(slicerItems(list, map[string]bool{"bambustudio": true}, slicerActions{}, false)); strings.Contains(got[0], "not yet tested") {
-		t.Errorf("ticked on My computers: %v", got)
+		t.Errorf("ticked on the Computers page: %v", got)
 	}
 }
 
@@ -791,7 +791,8 @@ func menuLines(items []desktop.MenuItem) string {
 
 // TestTheWindowsMenuIsAsItWas: splitting the program logic from Windows
 // changes nothing a person sees there. The line below is what buildMenu
-// gave for this state before the split, printed from that code.
+// gave for this state before the split, printed from that code, with the
+// items added since: "Open the manual".
 func TestTheWindowsMenuIsAsItWas(t *testing.T) {
 	items := buildMenu(menuState{
 		Paired:    true,
@@ -800,7 +801,8 @@ func TestTheWindowsMenuIsAsItWas(t *testing.T) {
 		RunsAtLogin: true, BringsToFront: true, Platform: winapi.Windows,
 	}, menuActions{})
 	const before = `Pair again…|false|false ;; Library folder: V:\3DPrinting\Models…|false|false ;; ` +
-		`Slicers|false|false ;; --- ;; Open OmniChest 3D|false|false ;; Start with Windows|true|false ;; ` +
+		`Slicers|false|false ;; --- ;; Open OmniChest 3D|false|false ;; ` +
+		`Open the manual|false|false ;; Start with Windows|true|false ;; ` +
 		`Bring opened windows to the front|true|false ;; Change server address…|false|false ;; ` +
 		`Open log folder|false|false ;; --- ;; OmniChest 3D helper on DESK|false|true ;; ` +
 		`Connected as workbench|false|true ;; 0.1.1+abc|false|true ;; --- ;; Quit|false|false`

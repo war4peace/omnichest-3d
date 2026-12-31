@@ -52,7 +52,7 @@ import stat
 import threading
 import time
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -164,8 +164,13 @@ def index_pack(
     cancel: threading.Event | None = None,
     on_bytes: Callable[[int], None] | None = None,
     wanted: threading.Event | None = None,
+    known: Mapping[str, library_db.IndexedFile] | None = None,
 ) -> PackIndexResult:
     """Bring one pack's rows in line with its folder.
+
+    `known` is what the caller read of the files itself, as it copied them
+    (execution/move_packs.py): a file that is still as it says is not read
+    a second time.
 
     `wanted` is a look's (execution/giving_way.py): set while something
     waits for the library, it ends the pack's reading at once, inside a
@@ -248,6 +253,11 @@ def index_pack(
         seen = indexed[path]
         if stamps.get(path) == library_db.stamp_of(seen.size_bytes, seen.mtime_ns):
             result.unchanged += 1
+            continue
+        told = known.get(path) if known is not None else None
+        if told is not None and (told.size_bytes, told.mtime_ns) == (seen.size_bytes, seen.mtime_ns):
+            batch.append(told)
+            result.hashed += 1
             continue
         full = pack_dir / path
         try:

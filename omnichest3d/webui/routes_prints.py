@@ -19,17 +19,18 @@ check.
 from __future__ import annotations
 
 import sqlite3
+from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 
 from omnichest3d import library_db
 from omnichest3d.config import Config
 from omnichest3d.execution.print_runs import describe_outcome
 from omnichest3d.rendering import encode
 from omnichest3d.report.render import format_duration_coarse
-from omnichest3d.webui import notices, print_archive_panel, routes_open
+from omnichest3d.webui import notices, print_archive_panel, print_file, routes_open
 from omnichest3d.webui.admin_common import _busy_notice
 from omnichest3d.webui.deps import (
     get_config,
@@ -175,6 +176,8 @@ def prints(
         "filament": filament or None,
         "technology": technology or None,
         "name_terms": terms,
+        # A hidden pack's prints are an admin's alone, as the pack is.
+        "include_hidden": sees_hidden(session),
     }
     # One row more than fits, which is how the sentinel knows whether to
     # ask for another chunk - cheaper than a second COUNT, and right
@@ -202,7 +205,7 @@ def prints(
         # table body.
         return render(request, "partials/print_job_rows.html", context)
 
-    totals = library_db.print_job_totals(conn)
+    totals = library_db.print_job_totals(conn, include_hidden=sees_hidden(session))
     context |= {
         "matching": library_db.count_print_jobs_matching(conn, **filters),
         "totals": totals,
@@ -227,7 +230,7 @@ def prints(
         # Reset clears the three boxes and nothing else: the search text
         # and the order are not what "All" is about.
         "reset_url": _prints_url(q, sort=sort),
-        "waiting": len(library_db.list_ambiguous_print_job_objects(conn)),
+        "waiting": len(library_db.list_ambiguous_print_job_objects(conn, include_hidden=sees_hidden(session))),
     }
     if session["role"] == "admin":
         # What the press that brought the admin here said
@@ -256,6 +259,15 @@ def _project_of(conn: sqlite3.Connection, session, print_job_id: int):
     return row
 
 
+def _job_for(conn: sqlite3.Connection, print_job_id: int, session) -> sqlite3.Row:
+    """The print, as this account may see it. One in the folder of a hidden
+    pack is no print to a viewer: its path names the pack."""
+    job = library_db.get_visible_print_job(conn, print_job_id, include_hidden=sees_hidden(session))
+    if job is None:
+        raise HTTPException(status_code=404, detail="No such print job")
+    return job
+
+
 @router.get("/prints/{print_job_id}")
 def print_job_detail(
     print_job_id: int,
@@ -263,10 +275,7 @@ def print_job_detail(
     session=Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db),
 ):
-    job = library_db.get_print_job(conn, print_job_id)
-    if job is None:
-        raise HTTPException(status_code=404, detail="No such print job")
-
+    job = _job_for(conn, print_job_id, session)
     objects = []
     for row in library_db.list_print_job_objects(conn, print_job_id):
         # get_visible_pack, not get_pack: a pack an admin has hidden must
@@ -331,6 +340,23 @@ def print_job_detail(
     )
 
 
+@router.get("/prints/{print_job_id}/download")
+def download_print(
+    print_job_id: int,
+    session=Depends(require_user),
+    conn: sqlite3.Connection = Depends(get_db),
+    config: Config = Depends(get_config),
+):
+    """The sliced file, as it is on the disk. The page hands the file to the
+    reader's computer and to no printer: the tool only reads from printers."""
+    job = _job_for(conn, print_job_id, session)
+    try:
+        file = print_file.find(conn, config, job, to="download")
+    except print_file.PrintFileRefused as refused:
+        raise HTTPException(status_code=refused.status, detail=refused.message) from None
+    return FileResponse(file.path, filename=Path(job["path"]).name, media_type="application/octet-stream")
+
+
 @router.get("/print-previews/{print_job_id}")
 def print_job_preview(
     print_job_id: int,
@@ -346,6 +372,7 @@ def print_job_preview(
     one has none - a job with no preview yet is ordinary, and a 404 held
     for a week would outlive the scan that fixes it.
     """
+    _job_for(conn, print_job_id, session)
     generated_at = library_db.print_job_preview_generated_at(conn, print_job_id)
     if generated_at is None:
         raise HTTPException(status_code=404, detail="No preview for this print job")

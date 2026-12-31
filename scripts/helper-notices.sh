@@ -6,7 +6,7 @@
 #
 # Each helper is one program, and each of those licences asks that its
 # notice go with a copy handed on in binary form. scripts/build-helper.sh
-# writes the result beside each platform's build, where My computers
+# writes the result beside each platform's build, where the Computers page
 # links it, and scripts/build-mac-app.sh puts it in the Mac app's
 # Resources. The modules are the ones `go list -deps` finds in that
 # platform's build, as build-helper.sh lists its sources, so a module

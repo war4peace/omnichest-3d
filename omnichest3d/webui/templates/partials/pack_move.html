@@ -1,0 +1,79 @@
+{#
+A move of packs to another library (webui/routes_pack_moves.py): how far it
+is, its buttons, and its packs, those that did not move first, with the
+reasons. It asks for itself until the move is over.
+#}
+{% import "_macros.html" as macros %}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{% macro press(what, label, title) %}
+<form method="post" action="/admin/packs/moves/{{ page.move.id }}/{{ what }}" class="inline-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit" class="secondary" title="{{ title }}">{{ label }}</button>
+</form>
+{% endmacro %}
+{% macro listing(title, count, rows, notes='') %}
+<h3>{{ title }} <span class="meta">{{ n(count) }}</span></h3>
+<table class="merge-table pack-move-table">
+  <thead><tr><th>Pack</th><th>From</th><th>To</th><th class="num">Size</th>{% if notes %}<th class="pack-move-note">{{ notes }}</th>{% endif %}</tr></thead>
+  <tbody>
+    {% for pack in rows %}
+    <tr>
+      <td>{% if pack.pack_id %}<a href="/packs/{{ pack.pack_id }}">{{ pack.name }}</a>{% else %}{{ pack.name }}{% endif %}</td>
+      <td>{{ page.labels.get(pack.from_folder_id, '') }} / {{ pack.from_category or '' }}</td>
+      <td>{{ page.to }} / {{ page.move.category or pack.from_category or '' }}{% if pack.new_name %} / {{ pack.new_name }}{% endif %}</td>
+      <td class="num">{{ size(pack.size_bytes) }}</td>
+      {% if notes %}<td>{{ pack.note or ('The move was stopped.' if pack.state == 'waiting' else '') }}</td>{% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if count > rows | length %}<p class="meta">And {{ n(count - rows | length) }} more.</p>{% endif %}
+{% endmacro %}
+{% set counts, move, task = page.counts, page.move, page.task %}
+<div {{ polled('pack-move', '/admin/packs/moves/' ~ move.id, when=not page.is_over) }}>
+  <p role="status">
+    {% if task and task.stopping %}{{ 'Pausing…' if task.pauses else 'Stopping…' }}
+    {% elif move.state == 'finished' %}This move finished <time datetime="{{ move.ended_at }}">{{ move.ended_at }}</time>.
+    {% elif move.state == 'stopped' %}This move was stopped <time datetime="{{ move.ended_at }}">{{ move.ended_at }}</time>.
+    {% elif page.is_paused %}This move is paused. {{ move.paused_for }}
+    {% elif task and task.waits_for %}This move waits: {{ task.waits_for }}.
+    {% elif page.reads %}Reading {{ '1 folder that is' if page.reads == 1 else n(page.reads) ~ ' folders that are' }} not in the library yet.
+    {% elif page.in_hand %}Copying “{{ page.in_hand.name }}”{% if page.copied %}: {{ page.copied }}{% endif %}.
+    {% elif task %}This move is running.
+    {% else %}This move waits in line.{% endif %}
+  </p>
+  {% if page.is_over %}
+  <p>{{ page.moved_words }}</p>
+  {% else %}
+  <p class="pack-move-progress">{{ macros.items_line(counts.settled, counts.packs, true, items='Packs', share=(counts.settled_bytes / counts.size_bytes if not task and counts.size_bytes else task.part if task else none)) }}</p>
+  {% endif %}
+  {% if task and task.time_left %}<p class="meta">{{ task.time_left }} {{ task.left_words }}</p>{% endif %}
+  {% if not page.is_over and not (task and task.stopping) %}
+  <p class="confirm-actions">
+    {% if page.is_paused %}{{ press('resume', 'Resume', 'Goes on with the packs that are left.') }}
+    {% elif task %}{{ press('pause', 'Pause', 'Cancels the copy of the current pack. The packs that are left wait for Resume.') }}{% endif %}
+    {% if task or page.is_paused %}{{ press('stop', 'Stop', 'Cancels the copy of the current pack. The packs that are left stay in their library.') }}
+    {% else %}{{ press('stop', 'Remove', 'Takes this move out of the line. The packs stay in their library.') }}{% endif %}
+  </p>
+  {% endif %}
+  {% set stopped = page.waits if page.is_over else [] %}
+  {% if page.not_moved %}{{ listing('Not moved', page.not_moved, page.stays + stopped, 'Reason') }}{% endif %}
+  {% if page.in_hand %}{{ listing('Being moved', 1, [page.in_hand]) }}{% endif %}
+  {% if page.waits and not page.is_over %}{{ listing('Waiting', counts.waits - (1 if page.in_hand else 0), page.waits) }}{% endif %}
+  {% if counts.moved %}{{ listing('Moved', counts.moved, page.moved, 'Note' if counts.noted else '') }}{% endif %}
+  {% if page.folders %}
+  <h3>Category folders <span class="meta">{{ n(page.folders | length) }}</span></h3>
+  <table class="merge-table pack-move-table">
+    <thead><tr><th>Category</th><th>Library</th><th class="pack-move-note">Folder</th></tr></thead>
+    <tbody>
+      {% for folder in page.folders %}
+      <tr>
+        <td>{{ folder.category }}</td>
+        <td>{{ page.labels.get(folder.folder_id, '') }}</td>
+        <td>{{ 'Removed, because the folder was empty.' if folder.state == 'removed' else 'Not removed, because the folder is not empty.' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>

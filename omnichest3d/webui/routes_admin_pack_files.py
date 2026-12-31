@@ -158,7 +158,7 @@ def delete_models(
         return _back(request, pack_id, folder, error="None of the selected models is in this pack anymore.", clear=True)
 
     who = session["display_name"]
-    blocked_by = lock.take(lib_lock.FILES_DELETION, pack["folder_id"])
+    blocked_by = lock.take(lib_lock.FILES_DELETION, pack["folder_id"], packs=(pack_id,))
     if blocked_by is not None:
         deletions.log.warning(
             "%s could not delete %d file(s) from %s: the library was busy (%s)",
@@ -238,7 +238,7 @@ def delete_folder(
         return _back(request, pack_id, "", error=str(exc))
     name = PurePosixPath(folder).name
     who = session["display_name"]
-    blocked_by = lock.take(lib_lock.FILES_DELETION, pack["folder_id"])
+    blocked_by = lock.take(lib_lock.FILES_DELETION, pack["folder_id"], packs=(pack_id,))
     if blocked_by is not None:
         deletions.log.warning(
             "%s could not delete the folder %s from %s: the library was busy (%s)", who, folder, what(pack), blocked_by

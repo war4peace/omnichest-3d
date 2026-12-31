@@ -1,7 +1,7 @@
 """The helper relay over HTTP (architecture.md, "The helper relay"): the
 helper's wait and result calls (routes_helper_api.py), the browser's open
 and status calls (routes_open.py), the "Open in ..." menu the library
-pages draw from them, and what My computers shows of it.
+pages draw from them, and what the Computers page shows of it.
 
 One app per test. The browser is a TestClient with a login; each helper
 is a second, cookie-less TestClient over the SAME app, since the relay
@@ -626,7 +626,7 @@ def test_a_helper_at_another_address_is_offered_not_used(client, conn, config):
     pack_id, models = _seed_pack(config)
     page = _open(client, pack_id, models["Base 2.stl"]).text
     assert "None of your computers with the helper running is at this browser&#39;s address" in page
-    assert "choose it on My computers" in page
+    assert "choose it on the Computers page" in page
     assert "choose it below" in client.get("/computers").text
 
 
@@ -643,7 +643,7 @@ def test_a_pinned_computer_that_is_not_running_is_said_so(client, conn, config, 
 def test_a_revoked_computers_choice_passes_to_no_computer_paired_after(client, conn, config, ready):
     """This browser's choice is kept by the computer's id, and a revoke
     does not reach it. The next computer paired took the revoked one's
-    id, and My computers said it was chosen for this browser, which
+    id, and the Computers page said it was chosen for this browser, which
     nobody had done."""
     old, _ = _pair(client, conn, ready["user_id"], name="OLD-DESKTOP")
     token = _token(client)
@@ -2210,7 +2210,7 @@ def test_a_held_write_lock_leaves_the_helper_for_the_next_wait(client, conn, con
 
 
 def test_an_older_helper_rings_the_bell_on_every_page_of_its_account(client, conn, config, offered):
-    """A bell in the top bar, on every page, My computers included,
+    """A bell in the top bar, on every page, the Computers page included,
     which also marks the computer's line; and in the bar's poll, so it
     comes and goes without a reload."""
     user_id = _login_as(client, conn, "maker", role="viewer")
@@ -2220,14 +2220,14 @@ def test_an_older_helper_rings_the_bell_on_every_page_of_its_account(client, con
 
     lines = [
         "DESKTOP-PC runs an older helper (0.1.1+f593021). The update is 0.1.1+aaaaaaa.",
-        "My computers has the update.",
+        "The Computers page has the update.",
     ]
     assert _bell(client.get("/account").text) == lines
     assert _bell(client.get("/activity").text) == lines
     computers = client.get("/computers").text
     assert _bell(computers) == lines
     assert "update available (0.1.1+aaaaaaa)" in computers
-    assert 'href="/computers">My computers</a> has the update.' in client.get("/account").text
+    assert 'The <a href="/computers">Computers</a> page has the update.' in client.get("/account").text
     # The line it replaced is gone from every page.
     assert "helper-update" not in client.get("/account").text
 
@@ -2236,7 +2236,7 @@ def test_an_older_helper_rings_the_bell_on_every_page_of_its_account(client, con
     assert _bell(client.get("/activity").text) == [
         "DESKTOP-PC runs an older helper (0.1.1+f593021). The update is 0.1.1+aaaaaaa.",
         "LAPTOP runs an older helper (0.1.3+0000000). The update is 0.1.3+bbbbbbb.",
-        "My computers has the update.",
+        "The Computers page has the update.",
     ]
 
     # Brought up to date, and a key that stopped working, each leave it.
@@ -2265,7 +2265,7 @@ def test_another_account_s_older_helper_rings_only_an_admin_s_bell(client, conn,
     assert _bell(client.get("/activity").text) == [
         "DESKTOP-PC runs an older helper (0.1.3+0000000). The update is 0.1.3+bbbbbbb.",
         "VIEWER-PC (viewer) runs an older helper (0.1.1+f593021). The update is 0.1.1+aaaaaaa.",
-        "My computers has the update.",
+        "The Computers page has the update.",
     ]
     # The Import page's own line went with the bell.
     page = client.get("/admin/import").text

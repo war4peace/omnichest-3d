@@ -86,7 +86,7 @@ func escapeMarkup(s string) string {
 }
 
 // show sends one notification; `click`, or the Run's click when it is nil,
-// runs when it is clicked. The Run's click opens My computers, which is
+// runs when it is clicked. The Run's click opens the Computers page, which is
 // where a plain notification leads: a library added, and an update to the
 // helper.
 func (n *notifier) show(title, text string, click func()) {

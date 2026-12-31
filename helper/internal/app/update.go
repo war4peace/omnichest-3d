@@ -29,8 +29,8 @@ func (a *App) updateItself() {
 	}
 	if !offered.Fetchable() {
 		// A server from before says no hash to hold a download to: the
-		// update is on My computers, as everywhere else.
-		a.log.Info("the server does not say the offered helper's hash; opening My computers", "version", version)
+		// update is on the Computers page, as everywhere else.
+		a.log.Info("the server does not say the offered helper's hash; opening the Computers page", "version", version)
 		a.openComputers()
 		return
 	}

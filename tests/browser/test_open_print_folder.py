@@ -1,7 +1,7 @@
 """Open folder on a print, in a real browser: on a printer's page each
 print whose file is in the print archive has the button, its answer comes
 under that print's own name, and the table still fits a 1280 px window; the
-print's own page has the button too.
+print's own page has the button too, and Download beside it.
 """
 
 from __future__ import annotations
@@ -87,3 +87,28 @@ def test_each_kept_print_opens_its_folder_and_answers_in_its_row(prints):
     page.get_by_role("button", name="Open folder").click()
     opened = page.locator("#print-opened")
     expect(opened).to_contain_text(f"Opened the folder of {LONG} on WORKSHOP-PC.", timeout=15_000)
+
+    # Beside Open folder, for a computer without a helper too.
+    with page.expect_download() as saved:
+        page.get_by_role("link", name="Download").click()
+    assert saved.value.suggested_filename == LONG
+    assert saved.value.path().read_bytes() == b";gcode"
+
+
+def test_a_print_is_downloaded_from_the_list(prints):
+    page, _helper = prints
+    page.goto(page.url.split("/printers/")[0] + "/prints")
+    row = page.locator(".print-jobs tbody tr").filter(has_text=LONG)
+    icon = row.get_by_role("link", name=f"Download {LONG}")
+    assert page.evaluate("document.documentElement.scrollWidth") <= 1280
+    # Beside the picture, and in the middle of its height.
+    picture, drawn = row.locator(".thumb-cell").bounding_box(), icon.locator("svg").bounding_box()
+    assert drawn["x"] >= picture["x"] + picture["width"]
+    assert abs(drawn["y"] + drawn["height"] / 2 - picture["y"] - picture["height"] / 2) <= 1
+
+    with page.expect_download() as saved:
+        icon.click()
+
+    assert saved.value.suggested_filename == LONG
+    assert saved.value.path().read_bytes() == b";gcode"
+    assert page.url.endswith("/prints"), "the list stays"

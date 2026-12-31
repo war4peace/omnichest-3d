@@ -174,7 +174,7 @@ def test_a_merge_across_libraries_is_refused_on_the_form(tmp_path):
     ids = [_id(config, "Alpha"), _id(config, "Dragon")]
     conn = _conn(config)
     try:
-        with pytest.raises(merge.MergeRefused, match="Packs from different libraries cannot be merged yet."):
+        with pytest.raises(merge.MergeRefused, match="Move the packs to one library first"):
             merge.plan_merge(conn, config, pack_ids=ids, category="Cat", folder_name="Both")
     finally:
         conn.close()
@@ -183,7 +183,7 @@ def test_a_merge_across_libraries_is_refused_on_the_form(tmp_path):
         _login_as_admin(client)
         page = client.get("/admin/packs/merge", params={"ids": ids}).text
 
-    assert "Packs from different libraries cannot be merged yet." in page
+    assert "Move the packs to one library first" in page
     assert 'action="/admin/packs/merge/preview"' not in page
 
 
@@ -309,15 +309,17 @@ def test_the_pack_page_and_the_dock_are_browse_only_for_a_read_only_library(tmp_
     assert sentence in pack_page
     assert f'href="/packs/{dragon}/rename"' not in pack_page
     assert f'href="/packs/{dragon}/delete/confirm"' not in pack_page
+    assert f"/admin/packs/library?ids={dragon}" not in pack_page
+    assert f"/admin/packs/library?ids={alpha}" in writable_page
     # Choosing a cover writes only the database, so it stays.
     assert f'href="/packs/{dragon}/cover/choose"' in pack_page
     assert f'href="/packs/{alpha}/rename"' in writable_page and sentence not in writable_page
-    # Each tick carries its library's sentence, and the four folder movers
+    # Each tick carries its library's sentence, and the five folder movers
     # are the dock's buttons that a refusal greys (base.html).
     listing = " ".join(listing.split())
     assert f'value="{dragon}" aria-label="Select Dragon" data-write-refusal="{sentence}"' in listing
     assert 'aria-label="Select Alpha">' in listing
-    assert listing.count("data-selection-writes formmethod") == 4
+    assert listing.count("data-selection-writes formmethod") == 5
 
 
 def test_a_share_that_comes_back_gets_its_buttons_back_at_the_next_page(tmp_path, monkeypatch):

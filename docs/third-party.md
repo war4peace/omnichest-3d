@@ -45,8 +45,10 @@ license text of each package is installed beside the package.
 | impasse | BSD |
 | jinja2 | BSD-3-Clause |
 | kiwisolver | BSD-3-Clause |
+| markdown-it-py | MIT |
 | markupsafe | BSD-3-Clause |
 | matplotlib | Matplotlib's own, based on the Python license |
+| mdurl | MIT |
 | numpy | BSD-3-Clause, with parts under 0BSD, MIT, Zlib and CC0-1.0 |
 | numpy-stl | BSD-3-Clause |
 | olefile | BSD |

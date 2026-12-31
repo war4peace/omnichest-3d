@@ -45,10 +45,10 @@
     <a href="/admin/import">Run</a>, which sorts downloads into a library.</p>
 {% elif found.empty %}
   <p><strong>This folder is empty.</strong>
-    {% if found.read_only %}This share is read-only, so downloads cannot be filed here.{% else %}Packs you download will be filed here.{% endif %}</p>
+    {% if found.read_only %}This share is read-only, so downloads cannot be filed here.{% elif takes_downloads %}Packs you download will be filed here.{% endif %}</p>
 {% elif not found.packs and not found.partial %}
   <p><strong>There are no packs in this folder.</strong>
-    {% if found.read_only %}This share is read-only, so downloads cannot be filed here.{% else %}Packs you download will be filed here.{% endif %}</p>
+    {% if found.read_only %}This share is read-only, so downloads cannot be filed here.{% elif takes_downloads %}Packs you download will be filed here.{% endif %}</p>
 {% else %}
   <p><strong>{{ at_least }}{{ counted(found.categories | length, 'category', 'categories') }}, {{ counted(found.packs, 'pack') }}.</strong>
     {% if found.partial %}This folder is large, so the check stopped before the end. Adding the library reads the whole folder.

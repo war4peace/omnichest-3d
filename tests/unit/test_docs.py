@@ -206,7 +206,7 @@ def test_the_helper_section_says_where_each_platform_keeps_its_key():
 
 
 def test_the_helper_section_lists_every_helper_download():
-    """Every program My computers hands out, and its licences, has a row
+    """Every program the Computers page hands out, and its licences, has a row
     in the section's table of endpoints: the table listed the Windows
     `.exe` alone, and not the Mac's zip, the one download that asks for
     no login."""

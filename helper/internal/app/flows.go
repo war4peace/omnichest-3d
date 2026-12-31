@@ -141,7 +141,7 @@ func (a *App) leaveKeyServer(before config.Config) {
 		a.log.Warn("this computer could not be revoked on the server it left",
 			"server", left.Server, "error", left.Err)
 		a.ask.Warning("The server at " + left.Server + " could not be reached, so this computer " +
-			"is still listed there. Revoke it on My computers.")
+			"is still listed there. Revoke it on the Computers page.")
 	case left.Asked:
 		a.log.Info("the server this computer left no longer accepted its key",
 			"server", left.Server, "error", left.Err)
@@ -155,7 +155,7 @@ func (a *App) leaveKeyServer(before config.Config) {
 }
 
 // pair runs the pairing: the helper shows a code, the user types it on
-// My computers, and the key arrives here by itself.
+// the Computers page, and the key arrives here by itself.
 func (a *App) pair() {
 	if a.config().Server == "" && !a.askServer() {
 		return
@@ -184,11 +184,11 @@ func (a *App) pair() {
 	// The page the code is typed on, opened here so the user does not
 	// have to find it.
 	if err := a.desk.OpenURL(client.ComputersURL()); err != nil {
-		a.log.Warn("could not open My computers", "error", err)
+		a.log.Warn("could not open the Computers page", "error", err)
 	}
 
 	a.setPairingCode(pairing.UserCode)
-	a.Notify(Title, "Type this code on My computers: "+pairing.UserCode)
+	a.Notify(Title, "Type this code on the Computers page: "+pairing.UserCode)
 
 	// A message box that closes when this context is cancelled
 	// (desktop.Dialogs.InfoUntil), which is how it disappears by itself
@@ -232,7 +232,7 @@ func (a *App) pair() {
 	}()
 
 	message := fmt.Sprintf(
-		"Type this code on My computers:\n\n        %s\n\nThe page is open in your browser:\n%s\n\n"+
+		"Type this code on the Computers page:\n\n        %s\n\nThe page is open in your browser:\n%s\n\n"+
 			"The code is good for ten minutes, and this window closes by itself once this computer is paired.\n\n"+
 			"Closing it does not stop pairing: the code stays in the helper's menu, %s.",
 		pairing.UserCode, client.ComputersURL(), a.platform.TrayPlace)

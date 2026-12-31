@@ -117,6 +117,7 @@ def test_every_job_of_the_import_slot_has_its_second_press_sentence():
         "library_look",
         "library_checks",
         "library_changes",
+        "pack_moving",
     }
     assert set(KINDS) - other_slots == set(IMPORT_SLOT_BUSY)
 

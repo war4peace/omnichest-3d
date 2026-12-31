@@ -43,6 +43,7 @@ const (
 	waitPath      = apiPrefix + "/wait"
 	computersPath = "/computers"
 	packsPath     = "/packs"
+	manualPath    = "/help"
 )
 
 // Kinds of request this helper handles.
@@ -203,12 +204,17 @@ func (c *Client) HasKey() bool { return c.key != "" }
 // The server's pages the helper opens in a browser, each built from the
 // configured address alone.
 
-// ComputersURL is My computers, where a pairing is confirmed and the
+// ComputersURL is the Computers page, where a pairing is confirmed and the
 // helper is downloaded.
 func (c *Client) ComputersURL() string { return c.base + computersPath }
 
 // PacksURL is the pack list, the front of OmniChest 3D.
 func (c *Client) PacksURL() string { return c.base + packsPath }
+
+// ManualURL is the contents of the manual, which the server shows to
+// everybody, signed in or not (webui/routes_help.py). A server from
+// before 0.2.2 has no such page and says so.
+func (c *Client) ManualURL() string { return c.base + manualPath }
 
 func (c *Client) do(ctx context.Context, client *http.Client, method, path string, body, out any, want ...int) (*http.Response, error) {
 	var reader io.Reader
@@ -297,7 +303,7 @@ func (c *Client) Hello(ctx context.Context) error {
 		return errors.New("that address answered, but it is not OmniChest 3D")
 	}
 	if answer.API != APIVersion {
-		return fmt.Errorf("that server speaks helper protocol %d; this helper speaks %d - download the helper from its My computers page", answer.API, APIVersion)
+		return fmt.Errorf("that server speaks helper protocol %d; this helper speaks %d - download the helper from its Computers page", answer.API, APIVersion)
 	}
 	return nil
 }
@@ -429,7 +435,7 @@ type Shipped struct {
 	// BuiltAt is when it was built (RFC 3339), which orders two builds of
 	// one version as the installer does; empty from an old server.
 	BuiltAt string `json:"built_at"`
-	// Size and SHA256 are the file's, as My computers shows them: what a
+	// Size and SHA256 are the file's, as the Computers page shows them: what a
 	// helper that fetches its own update holds the download to before it
 	// unpacks it. 0 and "" from a server from before.
 	Size   int64  `json:"size"`

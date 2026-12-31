@@ -365,6 +365,7 @@ func TestPageURLs(t *testing.T) {
 	for got, want := range map[string]string{
 		c.ComputersURL(): "http://192.0.2.212:9791/computers",
 		c.PacksURL():     "http://192.0.2.212:9791/packs",
+		c.ManualURL():    "http://192.0.2.212:9791/help",
 	} {
 		if got != want {
 			t.Errorf("%s, want %s", got, want)
@@ -372,7 +373,7 @@ func TestPageURLs(t *testing.T) {
 	}
 }
 
-// The slicers ticked as tested on My computers, with every wait - none
+// The slicers ticked as tested on the Computers page, with every wait - none
 // ticked is an empty list, and a server from before the ticks says
 // nothing, which is nil.
 func TestTheTestedSlicersAreReadFromAWaitAndAreNilFromAnOlderServer(t *testing.T) {

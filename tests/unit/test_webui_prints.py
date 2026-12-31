@@ -988,3 +988,196 @@ def test_a_viewer_is_not_told_the_name_of_a_hidden_pack_on_the_plate(client, con
     assert f"/packs/{pack_id}" not in page
     assert "you said it is not in the library" not in page
     assert page.count("no model has this name") == 2
+
+
+# --- the file itself ---------------------------------------------------
+
+
+def _file(config, conn, *inside, content=b"G28\nG1 X10\n"):
+    """A sliced file in the library, with its print."""
+    path = config.stl_out_path.joinpath(*inside)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+    return path, _job(conn, str(path))
+
+
+def test_a_print_is_downloaded_as_it_is_on_the_disk(client, config):
+    conn = _conn(config)
+    _login(client)
+    _, job_id = _file(config, conn, "Vases", "róse vase.gcode", content=b"G28\n\x00\xff")
+    address = f"/prints/{job_id}/download"
+    assert f'href="{address}">Download</a>' in client.get(f"/prints/{job_id}").text
+
+    answer = client.get(address)
+
+    assert (answer.status_code, answer.content) == (200, b"G28\n\x00\xff")
+    assert answer.headers["content-disposition"] == "attachment; filename*=utf-8''r%C3%B3se%20vase.gcode"
+    # Never as text or as a page: a browser saves the file and draws nothing.
+    assert answer.headers["content-type"] == "application/octet-stream"
+    assert client.get(f"/prints/{job_id + 1}/download").status_code == 404
+
+
+def test_the_list_downloads_each_print_too(client, config):
+    conn = _conn(config)
+    _login(client)
+    jobs = [_file(config, conn, "Vases", name)[1] for name in ("rose.gcode", 'tall "one".gcode')]
+    page = client.get("/prints").text
+
+    rows = page.split("<tbody>")[1].split("<tr>")[1:]
+    assert len(rows) == 2
+    for job, name in zip(jobs, ("rose.gcode", "tall &#34;one&#34;.gcode"), strict=True):
+        [row] = [row for row in rows if f'href="/prints/{job}/download"' in row]
+        # Between the picture and the name.
+        assert row.index("thumb-cell") < row.index(f'aria-label="Download {name}"') < row.index("path-cell")
+    assert client.get(f"/prints/{jobs[0]}/download").status_code == 200
+    # As many headings as cells, or every heading stands over the wrong column.
+    assert page.split("<thead>")[1].split("</thead>")[0].count("<th") == rows[0].count("<td")
+
+
+def test_every_account_downloads_a_print_and_nobody_else_does(client, config):
+    conn = _conn(config)
+    _login(client)
+    _, job_id = _file(config, conn, "Vases", "rose.gcode")
+    _as_viewer(client, conn)
+    assert client.get(f"/prints/{job_id}/download").status_code == 200
+
+    client.cookies.clear()
+    answer = client.get(f"/prints/{job_id}/download", follow_redirects=False)
+    assert answer.status_code == 303 and answer.headers["location"].startswith("/login")
+
+
+def test_a_print_in_a_hidden_pack_is_not_downloaded_by_a_viewer(client, config):
+    """The pack's own page answers a viewer that there is no such pack."""
+    conn = _conn(config)
+    pack_id = _pack(conn, config, "Secret Pack", ["vase.stl"])
+    _, job_id = _file(config, conn, "_UNSORTED", "Secret Pack", "Sliced", "vase.gcode")
+    library_db.set_pack_hidden(conn, [pack_id], hidden=True)
+    conn.commit()
+    _login(client)
+    address = f"/prints/{job_id}/download"
+    assert client.get(address).status_code == 200, "an admin still sees the pack"
+
+    _as_viewer(client, conn)
+
+    assert client.get(address).status_code == 404
+
+
+def test_a_print_whose_file_is_out_of_reach_says_why(client, config, tmp_path):
+    conn = _conn(config)
+    _login(client)
+    page = {"accept": "text/html"}
+
+    def said(job_id):
+        answer = client.get(f"/prints/{job_id}/download", headers=page)
+        assert answer.status_code == 404
+        return answer.text
+
+    path, missing = _file(config, conn, "Vases", "rose.gcode")
+    path.unlink()
+    assert "file is missing on the server, so there is nothing to download." in said(missing)
+
+    outside = tmp_path / "secret.txt"
+    outside.write_text("not a print")
+    (config.stl_out_path / "link.gcode").symlink_to(outside)
+    assert "file is not inside its folder on the server." in said(_job(conn, str(config.stl_out_path / "link.gcode")))
+    assert "file is in no library and no print folder." in said(_job(conn, str(outside)))
+
+    _, waiting = _file(config, conn, "Vases", "tulip.gcode")
+    conn.execute("UPDATE library_folders SET set_aside_at = '2026-01-01'")
+    conn.commit()
+    assert "is set aside, so there is nothing to download." in said(waiting)
+
+
+# --- prints in the folder of a hidden pack -----------------------------
+
+
+def _hidden_and_shown(client, config, conn, hide):
+    """One print in the folder of "Secret Pack", one in "Secret Pack 2" beside it,
+    which begins with the same name, each with a model of the shown pack on its
+    plate, and the first pack hidden by `hide`."""
+    secret = _pack(conn, config, "Secret Pack", ["vase.stl"])
+    shown = _pack(conn, config, "Secret Pack 2", ["bowl.stl"])
+    model = conn.execute("SELECT id FROM models WHERE pack_id = ?", (shown,)).fetchone()["id"]
+    jobs = []
+    for pack, name, filament in (("Secret Pack", "quiet", "PETG"), ("Secret Pack 2", "loud", "PLA")):
+        path = config.stl_out_path / "_UNSORTED" / pack / "Sliced" / f"{name}.gcode"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"G28\n")
+        job = _job(conn, str(path), "bowl.stl", filament_type=filament, print_seconds=3600)
+        [on_plate] = library_db.list_print_job_objects(conn, job)
+        library_db.set_print_job_object_link(conn, on_plate["id"], model_id=model, pack_id=shown, link_state="unique")
+        library_db.record_print_job_preview(conn, job, b"webp")
+        jobs.append(job)
+    hide(conn, secret)
+    conn.commit()
+    _login(client)
+    return jobs, shown
+
+
+def _by_its_own_mark(conn, pack_id):
+    library_db.set_pack_hidden(conn, [pack_id], hidden=True)
+
+
+def _by_its_category(conn, pack_id):
+    conn.execute("UPDATE packs SET category = 'Private' WHERE id = ?", (pack_id,))
+    conn.execute("INSERT INTO hidden_categories (name, hidden_at) VALUES ('Private', '2026-12-31')")
+
+
+def _addresses(job):
+    return [f"/prints/{job}", f"/print-previews/{job}", f"/prints/{job}/download"]
+
+
+@pytest.mark.parametrize("hide", [_by_its_own_mark, _by_its_category])
+def test_a_viewer_finds_no_print_of_a_hidden_pack(client, config, hide):
+    conn = _conn(config)
+    (secret, loud), _shown = _hidden_and_shown(client, config, conn, hide)
+    page = client.get("/prints").text
+    assert "quiet.gcode" in page and "loud.gcode" in page, "an admin sees both"
+    assert {client.get(address).status_code for address in _addresses(secret)} == {200}
+
+    _as_viewer(client, conn)
+    page = client.get("/prints").text
+
+    assert "loud.gcode" in page
+    # Neither its row, nor its place in the counts and in the filter boxes.
+    assert "quiet" not in page and "PETG" not in page
+    assert "1 job read from your print archive" in page
+    assert "0 matching." in client.get("/prints?q=quiet").text
+    assert {client.get(address).status_code for address in _addresses(secret)} == {404}
+    assert {client.get(address).status_code for address in _addresses(loud)} == {200}
+    csrf = _csrf(page)
+    assert client.post(f"/prints/{secret}/open-folder", data={"csrf_token": csrf}).status_code == 404
+
+
+def test_a_model_s_count_of_prints_is_what_the_prints_page_lists(client, config):
+    """The count is a link to the Prints page, which would list fewer."""
+    conn = _conn(config)
+    _jobs, shown = _hidden_and_shown(client, config, conn, _by_its_own_mark)
+    assert "printed 2&times;" in client.get(f"/packs/{shown}").text
+
+    _as_viewer(client, conn)
+
+    assert "printed 1&times;" in client.get(f"/packs/{shown}").text
+
+
+def test_a_printer_s_own_record_keeps_a_hidden_pack_s_print_without_its_file(client, config):
+    """The printer ran it, and its counts say so; the file is what is hidden."""
+    conn = _conn(config)
+    (secret, loud), _shown = _hidden_and_shown(client, config, conn, _by_its_own_mark)
+    printer = library_db.add_printer(conn, "RatRig", "fdm")
+    for number, job in enumerate((secret, loud)):
+        conn.execute(
+            "INSERT INTO print_runs (printer_id, moonraker_job_id, remote_path, status, started_at, print_seconds, "
+            "print_job_id, link_state) VALUES (?, ?, ?, 'completed', ?, 60, ?, 'unique')",
+            (printer, f"00000{number}", f"plates/{number}.gcode", f"2026-12-0{number + 1}T10:00:00+00:00", job),
+        )
+    conn.commit()
+    page = client.get(f"/printers/{printer}").text
+    assert f'href="/prints/{secret}"' in page and "Secret Pack/Sliced" in page
+
+    _as_viewer(client, conn)
+    page = client.get(f"/printers/{printer}").text
+
+    assert f'href="/prints/{loud}"' in page
+    assert f"/prints/{secret}" not in page and "quiet" not in page and "Secret Pack/Sliced" not in page
+    assert "0.gcode" in page, "under the name the printer has for it"
