@@ -19,7 +19,7 @@ from pathlib import Path
 from PIL import Image
 
 from omnichest3d import content_kinds
-from omnichest3d.constants import MODEL_EXTS, RESIN_PROJECT_EXTS
+from omnichest3d.constants import MODEL_EXTS, RESIN_PROJECT_EXTS, SLICED_3MF_ENDING
 from omnichest3d.macos_metadata import is_macos_metadata_path
 from omnichest3d.paths import category_of_pack_path
 from omnichest3d.rendering import encode
@@ -29,7 +29,7 @@ from omnichest3d.library_db.search import _FTS_MIN_FRAGMENT
 from omnichest3d.library_db.users import session_key
 
 
-_SCHEMA_VERSION = 106
+_SCHEMA_VERSION = 107
 
 #: The slicers ticked as tested on the way to schema 73.
 FIRST_TESTED_SLICERS = ("prusaslicer", "cura", "chitubox", "lychee", "orcaslicer", "bambustudio")
@@ -2755,6 +2755,24 @@ def _let_go_of_colours_read_as_filament_18(conn: sqlite3.Connection) -> int:
     return len(asked)
 
 
+def _sliced_plates_are_no_models(conn: sqlite3.Connection) -> int:
+    """Schema 107: forgets the models row of each sliced plate in the container
+    of a 3MF, with its pictures and marks: such a file holds G-code and no model
+    (constants.SLICED_3MF_ENDING). The file stays, and so does its row in the
+    content index, which the Sliced files tab lists. The next reading of each
+    pack would drop the rows too. How many there were."""
+    from omnichest3d.library_db.images import _forget_model_images
+
+    plates = [
+        row[0]
+        for row in conn.execute("SELECT id FROM models WHERE relative_path LIKE ?", (f"%{SLICED_3MF_ENDING}",))
+    ]
+    with conn:
+        _forget_model_images(conn, plates)
+        conn.executemany("DELETE FROM models WHERE id = ?", [(model_id,) for model_id in plates])
+    return len(plates)
+
+
 def _sync_model_kinds(conn: sqlite3.Connection) -> None:
     """Give every file of a model kind the code counts and this database
     did not - constants.MODEL_EXTS against `model_kinds` - its models
@@ -2781,7 +2799,7 @@ def _sync_model_kinds(conn: sqlite3.Connection) -> None:
             "JOIN packs p ON p.id = f.pack_id WHERE p.missing_since IS NULL"
         ):
             name = relative_path.rsplit("/", 1)[-1]
-            ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+            ext = content_kinds.counted_ext(name)
             if ext in added and not is_macos_metadata_path(relative_path):
                 rows.append((pack_id, relative_path, ext, size_bytes))
     with conn:
@@ -3396,6 +3414,13 @@ def initialize_schema(conn: sqlite3.Connection) -> None:
             )
         conn.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
     conn.execute("PRAGMA foreign_keys = ON")
+    if 0 < current_version < 107:
+        # With the foreign keys on: a row's marks, colors and checks go with it
+        # by their cascade, and a print linked to it forgets it. A crash right
+        # here leaves the rows to the next reading of each pack.
+        logger.info(
+            "schema 107: %d sliced .gcode.3mf files are no longer counted as models", _sliced_plates_are_no_models(conn)
+        )
     # After the version bump and outside the transaction above, because
     # this one commits in chunks so it can survive an interrupt. Safe in
     # that order: both halves are idempotent and both are keyed on the

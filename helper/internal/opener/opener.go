@@ -43,6 +43,10 @@ type Launcher interface {
 	// Selecting is all it asks of the shell, so the file is never opened
 	// or run, whatever it turns out to be.
 	ShowFile(path string) error
+	// OpenDocument opens a file in the computer's default program for its
+	// kind, as a double-click does. That could run a program, so the opener
+	// hands over only files with one of documentEndings.
+	OpenDocument(path string) error
 	// StartSandboxed starts a slicer that runs in a sandbox, which is
 	// started its own way (slicers.Slicer.Sandbox): on Linux a Flatpak by
 	// its id, each file handed in through the document portal, and a
@@ -112,8 +116,9 @@ type Opener struct {
 	// path in it is never resolved, and no file in it is ever opened.
 	Downloads func() (Library, bool)
 	// Prints is a folder for each of the server's print folders this
-	// computer has one for. Only a show_print request reaches them: a file
-	// in one is shown in its folder, and never opened.
+	// computer has one for. A show_print request and an open_sliced request
+	// reach them: a file in one is shown in its folder, or opened in a
+	// program that reads its format.
 	Prints   func() []Library
 	Files    Files
 	Launcher Launcher
@@ -153,7 +158,7 @@ const maxCommandLine = 32767
 
 // Kinds are the requests this helper handles - what it declares to the
 // server with every wait, and so all the server will ever hand it.
-var Kinds = []string{protocol.KindOpen, protocol.KindIdentify, protocol.KindOpenFolder, protocol.KindOpenModels, protocol.KindShowFile, protocol.KindOpenDownloads, protocol.KindShowPrint}
+var Kinds = []string{protocol.KindOpen, protocol.KindIdentify, protocol.KindOpenFolder, protocol.KindOpenModels, protocol.KindShowFile, protocol.KindOpenDownloads, protocol.KindShowPrint, protocol.KindOpenSliced, protocol.KindOpenDocument}
 
 func (o *Opener) paths() Paths {
 	if o.Paths != nil {
@@ -200,6 +205,10 @@ func (o *Opener) Handle(req protocol.Request) protocol.Result {
 		return o.openDownloads(req)
 	case protocol.KindShowPrint:
 		return o.showPrint(req)
+	case protocol.KindOpenSliced:
+		return o.openSliced(req)
+	case protocol.KindOpenDocument:
+		return o.openDocument(req)
 	default:
 		return protocol.Failed(protocol.ErrUnsupported, "this helper does not know how to "+clip(req.Kind, 40))
 	}
@@ -240,6 +249,76 @@ func (o *Opener) open(req protocol.Request) protocol.Result {
 		return protocol.Failed(protocol.ErrLaunchFailed, clip(err.Error(), 300))
 	}
 	o.notify("OmniChest 3D", "Opening "+winpath.Base(full)+" in "+slicer.Name+".")
+	return protocol.Result{OK: true}
+}
+
+// openSliced opens a file that is already sliced for a printer in one
+// program: the G-code viewer, or a slicer that shows the format. Every
+// check is a model's (checkFile). The file is in a library, or in a print
+// folder, as a shown print's is (showPrint).
+func (o *Opener) openSliced(req protocol.Request) protocol.Result {
+	if req.File == nil {
+		return protocol.Failed(protocol.ErrOther, "the request named no file")
+	}
+	slicer, failure, ok := o.runnableSlicer(req.Slicer)
+	if !ok {
+		return failure
+	}
+	root := req.LibraryRoot
+	library, ok := o.fileFolder(root)
+	if !ok {
+		return protocol.Failed(protocol.ErrNotMapped,
+			"no folder is set for the server's "+clip(plaintext.Line(root), 200))
+	}
+	full, failure, ok := o.checkFileIn(library, slicer, req.File.Format, req.Path)
+	if !ok {
+		return failure
+	}
+	if !o.allowStart() {
+		return protocol.Failed(protocol.ErrOther, "too many were opened in the last minute")
+	}
+	if err := o.launch(slicer, []string{full}); err != nil {
+		return protocol.Failed(protocol.ErrLaunchFailed, clip(err.Error(), 300))
+	}
+	o.notify("OmniChest 3D", "Opening "+winpath.Base(full)+" in "+slicer.Name+".")
+	return protocol.Result{OK: true}
+}
+
+// documentEndings are the only files that are opened in the computer's
+// default program, whatever the server asks. The default program of an .exe
+// or a .bat is the file itself, and this list is what keeps such a file from
+// being run.
+var documentEndings = []string{"pdf", "txt", "md"}
+
+// openDocument opens a document in the default program of this computer:
+// Open on the Documents tab. The file is in a library, and it is found as a
+// model is. Its name must end as a document's does, and so must the path
+// that is handed over.
+func (o *Opener) openDocument(req protocol.Request) protocol.Result {
+	if req.File == nil {
+		return protocol.Failed(protocol.ErrOther, "the request named no file")
+	}
+	library, ok := o.library(req.LibraryRoot)
+	if !ok {
+		return noLibrary(req.LibraryRoot)
+	}
+	full, failure, ok := o.fileIn(library, req.Path)
+	if !ok {
+		return failure
+	}
+	for _, name := range []string{req.Path[len(req.Path)-1], full} {
+		if ext := winpath.Ext(name); !contains(documentEndings, ext) {
+			return protocol.Failed(protocol.ErrUnsupportedFormat,
+				"this helper opens ."+strings.Join(documentEndings, ", .")+" files in their default program, and no ."+clip(ext, 16)+" file")
+		}
+	}
+	if !o.allowStart() {
+		return protocol.Failed(protocol.ErrOther, "too many were opened in the last minute")
+	}
+	if err := o.Launcher.OpenDocument(full); err != nil {
+		return protocol.Failed(protocol.ErrLaunchFailed, clip(err.Error(), 300))
+	}
+	o.notify("OmniChest 3D", "Opening "+winpath.Base(full)+".")
 	return protocol.Result{OK: true}
 }
 
@@ -348,22 +427,58 @@ func (o *Opener) runnableSlicer(id string) (slicers.Slicer, protocol.Result, boo
 // the library, that it is a file, and that its name survives the trip.
 // It returns the path as the slicer will be given it.
 func (o *Opener) checkFile(slicer slicers.Slicer, format, libraryRoot string, path []string) (string, protocol.Result, bool) {
+	if failure, ok := checkFormat(slicer, format, path); !ok {
+		return "", failure, false
+	}
+	library, ok := o.library(libraryRoot)
+	if !ok {
+		return "", noLibrary(libraryRoot), false
+	}
+	return o.checkFileIn(library, slicer, format, path)
+}
+
+// checkFormat is whether the slicer opens `format`, and the file's own name
+// is of it.
+func checkFormat(slicer slicers.Slicer, format string, path []string) (protocol.Result, bool) {
 	name := ""
 	if len(path) > 0 {
 		name = path[len(path)-1]
 	}
 	format = strings.ToLower(strings.TrimPrefix(format, "."))
 	if !contains(slicer.Formats, format) {
-		return "", protocol.Failed(protocol.ErrUnsupportedFormat, slicer.Name+" does not open ."+clip(format, 16)+" files"), false
+		return protocol.Failed(protocol.ErrUnsupportedFormat, slicer.Name+" does not open ."+clip(format, 16)+" files"), false
 	}
 	// The name has the last word: a slicer that opens .stl must not be
 	// handed a .ini because the server called it one.
-	if ext := winpath.Ext(name); ext != format {
-		return "", protocol.Failed(protocol.ErrUnsupportedFormat,
+	if ext := formatOf(name); ext != format {
+		return protocol.Failed(protocol.ErrUnsupportedFormat,
 			fmt.Sprintf("the file is a .%s, not a .%s", clip(ext, 16), clip(format, 16))), false
 	}
+	return protocol.Result{}, true
+}
 
-	library, full, failure, ok := o.resolve(libraryRoot, path, "file")
+// formatOf is the format a file's name says it has: its extension, and
+// slicers.Sliced3MF for a sliced plate in the container of a 3MF, which a
+// program that opens a .3mf need not open.
+func formatOf(name string) string {
+	if strings.HasSuffix(strings.ToLower(winpath.Base(name)), "."+slicers.Sliced3MF) {
+		return slicers.Sliced3MF
+	}
+	return winpath.Ext(name)
+}
+
+// checkFileIn is checkFile for a folder of this computer's already found.
+func (o *Opener) checkFileIn(library Library, slicer slicers.Slicer, format string, path []string) (string, protocol.Result, bool) {
+	if failure, ok := checkFormat(slicer, format, path); !ok {
+		return "", failure, false
+	}
+	return o.fileIn(library, path)
+}
+
+// fileIn is the file that `path` names in a folder of this computer's: that
+// it is a file, and that its name survives the trip to a program.
+func (o *Opener) fileIn(library Library, path []string) (string, protocol.Result, bool) {
+	full, failure, ok := o.resolveIn(library, path, "file")
 	if !ok {
 		return "", failure, false
 	}
@@ -375,8 +490,8 @@ func (o *Opener) checkFile(slicer slicers.Slicer, format, libraryRoot string, pa
 		return "", protocol.Failed(protocol.ErrNotFound, full), false
 	}
 
-	// Step 5b: the name, as the program will really receive it. os/exec
-	// and cmdline.Join quote correctly for anything reading
+	// Step 5b: the name, as the program will really receive it, a
+	// document's default program among them. os/exec and cmdline.Join quote correctly for anything reading
 	// GetCommandLineW, which every slicer tested here does - but "Add a
 	// slicer…" takes whatever the user points at, and a C runtime that
 	// builds argv from GetCommandLineA sees Windows' best-fit conversion
@@ -469,10 +584,7 @@ func (o *Opener) showPrint(req protocol.Request) protocol.Result {
 	if req.Print == nil {
 		return protocol.Failed(protocol.ErrOther, "the request named no print")
 	}
-	library, ok := o.printFolder(req.LibraryRoot)
-	if !ok {
-		library, ok = o.library(req.LibraryRoot)
-	}
+	library, ok := o.fileFolder(req.LibraryRoot)
 	if !ok {
 		return protocol.Failed(protocol.ErrNotMapped,
 			"no folder is set for the server's "+clip(plaintext.Line(req.LibraryRoot), 200))
@@ -564,6 +676,15 @@ func (o *Opener) printFolder(root string) (Library, bool) {
 	return Library{}, false
 }
 
+// fileFolder is this computer's folder for a print folder of the server's
+// or a library at `root`.
+func (o *Opener) fileFolder(root string) (Library, bool) {
+	if folder, ok := o.printFolder(root); ok {
+		return folder, true
+	}
+	return o.library(root)
+}
+
 // notThere is the answer for a file or folder under `library` that could
 // not be found, the download folder's own among them. When it is plainly
 // missing and the library's own folder is missing too, that is the
@@ -615,11 +736,16 @@ func gone(err error) bool {
 func (o *Opener) resolve(libraryRoot string, segments []string, what string) (Library, string, protocol.Result, bool) {
 	library, ok := o.library(libraryRoot)
 	if !ok {
-		return library, "", protocol.Failed(protocol.ErrNotMapped,
-			"no folder is set for the server's library "+clip(plaintext.Line(libraryRoot), 200)), false
+		return library, "", noLibrary(libraryRoot), false
 	}
 	full, failure, ok := o.resolveIn(library, segments, what)
 	return library, full, failure, ok
+}
+
+// noLibrary is the failure for a library this computer has no folder for.
+func noLibrary(root string) protocol.Result {
+	return protocol.Failed(protocol.ErrNotMapped,
+		"no folder is set for the server's library "+clip(plaintext.Line(root), 200))
 }
 
 // resolveIn is resolve for a folder of this computer's already found.

@@ -195,10 +195,13 @@ class MissingFile:
 # Each pattern captures a path that MAY CONTAIN SPACES, so every one is
 # anchored on the tool's own marker text rather than on whitespace
 # splitting - the real Vol 7 paths are full of spaces and parentheses.
+# And each stays on ONE LINE of one stream. unzip often writes the name
+# to stdout and " bad CRC ..." to stderr, and a pattern that ran from the
+# end of the one into the other named the last file unpacked, a good one.
 # unzip names the DESTINATION path and the other two name the path
 # inside the archive, which _as_relative below resolves uniformly.
 _CHECKSUM_PATTERNS = {
-    "zip": (re.compile(r"^\s*\S+:\s+(?P<path>.+?)\s+bad CRC\b", re.MULTILINE),),
+    "zip": (re.compile(r"^[^\S\n]*\S+:[^\S\n]+(?P<path>.+?)[^\S\n]+bad CRC\b", re.MULTILINE),),
     "7z": (re.compile(r"^ERROR: (?:CRC Failed|Data Error)\s*:\s*(?P<path>.+?)\s*$", re.MULTILINE),),
     "rar": (re.compile(r"^(?P<path>.+?) - (?:checksum error|CRC failed)\s*$", re.MULTILINE),),
 }
@@ -287,10 +290,11 @@ def checksum_failures(
         if relative is not None:
             found.add(relative)
     for pattern in _CHECKSUM_PATTERNS.get(ext, ()):
-        for match in pattern.finditer(f"{result.stdout}\n{result.stderr}"):
-            relative = _as_relative(match.group("path").strip(), dest_dir)
-            if relative is not None:
-                found.add(relative)
+        for said in (result.stdout, result.stderr):
+            for match in pattern.finditer(said):
+                relative = _as_relative(match.group("path").strip(), dest_dir)
+                if relative is not None:
+                    found.add(relative)
     return sorted(found)
 
 

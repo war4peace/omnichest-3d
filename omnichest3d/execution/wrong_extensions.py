@@ -422,7 +422,8 @@ class Wrong:
         not: its row goes. A model renamed as another model format, an STL
         named `.3mf`, keeps its row."""
         return (
-            content_kinds.ext_of(self.old) in MODEL_EXTS and content_kinds.ext_of(self.new_name) not in MODEL_EXTS
+            content_kinds.counted_ext(self.old.rsplit("/", 1)[-1]) in MODEL_EXTS
+            and content_kinds.counted_ext(self.new_name) not in MODEL_EXTS
         )
 
     @property
@@ -752,7 +753,7 @@ def _change(conn: sqlite3.Connection, item: Wrong, who: str, result: lost_extens
             os.rename(target, source)
             raise
         change.done()
-    if was_model is not None and content_kinds.ext_of(item.new_name) not in MODEL_EXTS:
+    if was_model is not None and content_kinds.counted_ext(item.new_name) not in MODEL_EXTS:
         library_db.delete_model(conn, item.pack_id, item.new)
         result.no_longer_models += 1
     library_db.set_content_ext(conn, item.pack_id, item.new, "")

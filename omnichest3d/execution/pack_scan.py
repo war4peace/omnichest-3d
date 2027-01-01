@@ -32,7 +32,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from omnichest3d import access_problems
+from omnichest3d import access_problems, content_kinds
 from omnichest3d.constants import MODEL_EXTS
 from omnichest3d.macos_metadata import is_macos_metadata_path
 from omnichest3d.locked_leftovers import is_locked_leftover
@@ -255,7 +255,7 @@ def scan_pack(
             files.append(ScannedFile(relative_path, size, st.st_mtime_ns, is_symlink))
             ext = _ext_of(name)
             file_exts.append(ext)
-            if ext in MODEL_EXTS and not is_macos_metadata_path(relative_path):
+            if content_kinds.counted_ext(name) in MODEL_EXTS and not is_macos_metadata_path(relative_path):
                 model_rows.append((relative_path, ext, size))
 
     return PackScan(

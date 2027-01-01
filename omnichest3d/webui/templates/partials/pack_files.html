@@ -7,13 +7,13 @@
    answer. #}
 <div id="pack-files">
   <div class="list-head">
-    {% if on_documents %}
-    {% include "partials/document_selection.html" %}
+    {% if file_tab %}
+    {% include "partials/pack_file_selection.html" %}
     {% else %}
     {% include "partials/model_selection.html" %}
+    {% endif %}
     {% if offer and offer.paired %}
     <div id="open-status" class="open-status-area"></div>
-    {% endif %}
     {% endif %}
   </div>
   <div id="pack-models">

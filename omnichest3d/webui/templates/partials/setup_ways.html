@@ -1,0 +1,9 @@
+{# The first page's two ways: an account made, or a backup restored in its
+   place. Two pages, and so two links, drawn as the choice they are: the
+   backups are looked for only when they are asked for. #}
+<div class="setup-ways">
+  <a class="setup-way" href="/setup"{% if way == 'account' %} aria-current="page"{% endif %}><strong>Create an admin account</strong>
+    <span>For a new installation. The next steps set up the tool.</span></a>
+  <a class="setup-way" href="/restore"{% if way == 'restore' %} aria-current="page"{% endif %}><strong>Restore a backup</strong>
+    <span>For a backup of another installation. The accounts and settings come from the backup.</span></a>
+</div>

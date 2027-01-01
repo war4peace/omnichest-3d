@@ -1,6 +1,6 @@
-{# What the pack holds, one tab for each: its models, and its documents where
-   it has any. Each count is under the filter and the folder shown, on both
-   tabs, so a name typed on one says whether the other has it.
+{# What the pack holds, one tab for each: its models, and its documents and
+   sliced files where it has any. Each count is under the filter and the folder
+   shown, on every tab, so a name typed on one says whether another has it.
 
    A tab is a link to the pack page, so it works without JavaScript; with it,
    the list and the bar above it are swapped and nothing else on the page
@@ -15,7 +15,7 @@
 </nav>
 {# What the search box above sends with its text: the tab and the folder that
    are shown. In here, because a click on either swaps this and not the box. #}
-{% if on_documents %}<input type="hidden" name="tab" value="documents" form="pack-filter">{% endif %}
+{% if file_tab %}<input type="hidden" name="tab" value="{{ file_tab.name }}" form="pack-filter">{% endif %}
 {% if folder is not none %}<input type="hidden" name="folder" value="{{ folder }}" form="pack-filter">{% endif %}
 {# The folder the pack's Open folder opens: its button is above the lists too.
    At the top there is none, and the button opens the pack's folder. #}

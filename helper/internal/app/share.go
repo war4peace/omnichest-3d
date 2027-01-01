@@ -261,7 +261,7 @@ func (a *App) describe(req protocol.Request) (what, in string) {
 		return plaintext.Line(path[len(path)-1])
 	}
 	switch req.Kind {
-	case protocol.KindOpen:
+	case protocol.KindOpen, protocol.KindOpenSliced:
 		return last(req.Path), " in " + a.slicerName(req.Slicer)
 	case protocol.KindOpenModels:
 		return fmt.Sprintf("%d models", len(req.Models)), " in " + a.slicerName(req.Slicer)
@@ -272,6 +272,8 @@ func (a *App) describe(req protocol.Request) (what, in string) {
 		return last(req.Path), ""
 	case protocol.KindShowFile, protocol.KindShowPrint:
 		return last(req.Path) + "'s folder", ""
+	case protocol.KindOpenDocument:
+		return last(req.Path), ""
 	case protocol.KindOpenDownloads:
 		return "the download folder", ""
 	}

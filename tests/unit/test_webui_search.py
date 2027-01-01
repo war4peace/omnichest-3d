@@ -672,14 +672,12 @@ def test_a_negated_bare_term_clears_every_field_at_once(client, config, tmp_path
 
 
 def test_a_term_and_its_negation_cover_the_library_between_them(client, config, tmp_path):
-    """The invariant behind the three-character floor applying in both
-    directions: `count(X) + count(!X) == count(*)`.
+    """`count(X) + count(!X) == count(*)`, for a short term as well.
 
-    Measured on one library when it did not hold: taking the model arm
-    only when a short term was negated put `v2` at 6 packs and `!v2` at
-    309 of 335, and the twenty in between - the ones whose FILE names
-    say v2 - were in neither answer. `model:` is how those are asked
-    for, and it scans in both directions.
+    Measured on one library when it did not hold: looking at the file
+    names only when a short term was negated put `v2` at 6 packs and
+    `!v2` at 309 of 335, and the twenty in between - the ones whose FILE
+    names say v2 - were in neither answer.
     """
     _login(client)
     first = _make_pack(config, tmp_path, "alpha set", "unit-1")
@@ -689,13 +687,9 @@ def test_a_term_and_its_negation_cover_the_library_between_them(client, config, 
     conn.commit()
     conn.close()
 
-    # Under three characters a bare term does not look at file names -
-    # in EITHER direction, so the two halves still add up.
-    assert _names(client.get("/packs", params={"q": "v2"})) == []
-    assert _names(client.get("/packs", params={"q": "!v2"})) == ["alpha set", "beta set"]
-    # Asked explicitly, the file names are searched however short it is.
-    assert _names(client.get("/packs", params={"q": "model:v2"})) == ["alpha set"]
-    assert _names(client.get("/packs", params={"q": "model:!v2"})) == ["beta set"]
+    for key in ("", "model:", "file:"):
+        assert _names(client.get("/packs", params={"q": f"{key}v2"})) == ["alpha set"]
+        assert _names(client.get("/packs", params={"q": f"{key}!v2"})) == ["beta set"]
 
 
 def test_a_negated_name_leaves_the_other_fields_alone(client, config, tmp_path):

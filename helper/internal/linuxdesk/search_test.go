@@ -197,6 +197,7 @@ func (s *shown) Activate(appID string, args []string) error              { retur
 func (s *shown) StartSandboxed(slicers.Slicer, []string, []string) error { return nil }
 func (s *shown) OpenFolder(path string) error                            { s.folders = append(s.folders, path); return nil }
 func (s *shown) ShowFile(path string) error                              { s.files = append(s.files, path); return nil }
+func (s *shown) OpenDocument(path string) error                          { return nil }
 
 // TestARequestResolvesUnderTheLinuxFolder: the opener, given Linux's rules
 // and files, finds a pack's folder and a model's file under the library's

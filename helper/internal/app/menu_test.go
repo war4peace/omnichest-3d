@@ -332,6 +332,8 @@ func TestALinuxSlicersChoicesAreLinesUnderIt(t *testing.T) {
 	want := []string{
 		"PrusaSlicer 2.9.7, Flathub",
 		choiceIndent + "Use 2.9.6, Ubuntu package",
+		// Shown with its slicer, whose installation it is, and tested apart.
+		"PrusaSlicer G-code Viewer 2.9.7, Flathub (not yet tested)",
 		"UltiMaker Cura 5.14.0, AppImage",
 		"CHITUBOX",
 		choiceIndent + "Remove",
@@ -346,7 +348,7 @@ func TestALinuxSlicersChoicesAreLinesUnderIt(t *testing.T) {
 	}
 	items[0].Do()
 	items[1].Do()
-	items[4].Do()
+	items[5].Do()
 	if toggled != "prusaslicer" || chosen != "prusaslicer /usr/bin/prusa-slicer" || removed != "custom-chitubox" {
 		t.Errorf("toggled %q, chose %q, removed %q", toggled, chosen, removed)
 	}

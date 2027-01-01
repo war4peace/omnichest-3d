@@ -65,6 +65,11 @@ def record_change_read(conn: sqlite3.Connection, folder_id: int) -> None:
     set_meta(conn, f"{CHANGE_READ_PREFIX}{folder_id}", _now_iso())
 
 
+def forget_meta(conn: sqlite3.Connection, key: str) -> None:
+    with conn:
+        conn.execute("DELETE FROM main.meta WHERE key = ?", (key,))
+
+
 def set_meta(conn: sqlite3.Connection, key: str, value: str) -> None:
     with conn:
         conn.execute("INSERT OR REPLACE INTO main.meta (key, value) VALUES (?, ?)", (key, value))

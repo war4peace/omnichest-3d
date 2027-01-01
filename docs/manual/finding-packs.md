@@ -11,8 +11,10 @@ a video, the video plays.
 ## Search
 
 Type a word in the search box. The tool looks for the word in the names of
-packs, categories, tags and model files. A pack that was found by one of its
-tags shows the tag on its card.
+packs, categories, tags and files. The files are all files in a pack: models,
+sliced files, documents, pictures and any other file. The names of the folders
+inside a pack count too. A pack that was found by one of its tags shows the tag
+on its card.
 
 To look in one place only, put its key before the word:
 
@@ -21,7 +23,9 @@ To look in one place only, put its key before the word:
 | `name:dragon` | Packs with *dragon* in their name |
 | `name:"dragon egg"` | The same, for words with a space between them |
 | `tag:gift` | Packs with a tag that holds *gift* |
+| `file:assembly` | Packs with any file that has *assembly* in its name |
 | `model:base` | Packs with a model file that has *base* in its name |
+| `ext:ctb` | Packs with a `.ctb` file. Type the whole extension: `ext:ct` does not find `.ctb` files. |
 | `in:Vases` | Packs in the category *Vases* |
 | `library:Miniatures` | Packs in the library *Miniatures* |
 | `type:resin` | Packs for resin printing. Also `fdm`, `both` and `none`. |
@@ -39,8 +43,6 @@ To look in one place only, put its key before the word:
   without *dragon*, and `in:!Vases` every pack outside *Vases*.
 - An asterisk stands for any characters: `spiral*vase` finds *Spiral Garden
   Vase*. A question mark stands for a single character.
-- One or two letters are not looked for in the names of model files, unless
-  you type `model:` before them.
 
 `type:!resin` finds every pack that `type:resin` does not, so it also finds the
 packs with no technology configured. A pack or a model marked *both* is found by

@@ -29,23 +29,7 @@
 {% if summary and not refusal %}
 <form method="post" action="{{ restore_url }}" class="database-restore-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  {% if summary.with_pictures %}
-  <p>The backup includes the thumbnails.</p>
-  {% elif not summary.need_thumbnails %}
-  <p>No thumbnails are lost.</p>
-  <input type="hidden" name="thumbnails" value="draw">
-  {% else %}
-  <fieldset>
-    <legend>{{ "{:,}".format(summary.need_thumbnails) }} {{ "model needs" if summary.need_thumbnails == 1 else "models need" }} a thumbnail</legend>
-    <label><input type="radio" name="thumbnails" value="shrink" checked>
-      {% set shrink = words(summary.shrink_seconds or 0) %}
-      Shrink their large pictures, {{ shrink if shrink.startswith("less") else "about " ~ shrink }}.
-      <span class="meta">Models without a usable large picture are drawn instead. In the dark theme, these thumbnails
-      have a light-gray background.</span></label>
-    <label><input type="radio" name="thumbnails" value="draw">
-      Draw them again, {{ summary.draw.said() }}{% if summary.draw.seconds is not none %}, {{ draw_basis }}{% endif %}.</label>
-  </fieldset>
-  {% endif %}
+  {% include "partials/restore_thumbnails.html" %}
   <button type="submit" class="dock-danger">Restore this backup</button>
   {% if upload %}
   <button type="submit" formaction="/admin/database/uploads/{{ upload }}/discard">Discard the upload</button>

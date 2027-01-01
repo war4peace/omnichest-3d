@@ -20,6 +20,10 @@ class NotAuthenticated(Exception):
     pass
 
 
+class SetUpAlready(Exception):
+    """A page for an installation with no account, asked once one exists."""
+
+
 async def number_no_row_has(request: Request, exc: OverflowError):
     """A route's number too large for SQLite, answered as the route answers
     a number no row has: 404.

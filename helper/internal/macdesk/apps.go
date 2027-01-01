@@ -286,12 +286,16 @@ func (f appFinder) check(candidate appCandidate) (slicers.Found, *slicers.Recipe
 	if program := filepath.Join(candidate.path, "Contents", "MacOS", exe); !f.isProgram(program) {
 		return slicers.Found{}, &actual, program + " is not a program that can be run"
 	}
+	started := startedAsApp
+	if actual.MacArgs {
+		started = startedWithFiles
+	}
 	return slicers.Found{
 		RecipeID: actual.ID,
 		Name:     actual.Name,
 		Version:  slicers.VersionIn(info.Version),
 		Program:  candidate.path,
-		Sandbox:  startedAsApp,
+		Sandbox:  started,
 		From:     candidate.from,
 	}, &actual, ""
 }

@@ -12,7 +12,7 @@ import (
 	"omnichest3d/helper/internal/slicers"
 )
 
-// The five slicers' Info.plists, as the test Mac's showed them.
+// The slicers' Info.plists, as the test Mac's showed them.
 var measuredApps = map[string]struct {
 	path, recipe, id, version, executable string
 }{
@@ -21,6 +21,8 @@ var measuredApps = map[string]struct {
 	"bambustudio": {"/Applications/BambuStudio.app", "bambustudio", "com.bambulab.bambu-studio", "02.09.02.62", "BambuStudio"},
 	"orcaslicer":  {"/Applications/OrcaSlicer.app", "orcaslicer", "com.orcaslicer.OrcaSlicer", "2.5.3", "OrcaSlicer"},
 	"lychee":      {"/Applications/LycheeSlicer.app", "lychee", "co.lychee.lycheeslicer", "", "LycheeSlicer"},
+	"chitubox":    {"/Applications/CHITUBOX.app", "chitubox", "com.cbd.chitubox2025", "", "CHITUBOX"},
+	"uvtools":     {"/Applications/UVtools.app", "uvtools", "pt.ptrtech.UVtools", "7.2.5", "UVtools"},
 }
 
 func measuredPlist(t *testing.T, name string) []byte {
@@ -33,7 +35,7 @@ func measuredPlist(t *testing.T, name string) []byte {
 }
 
 // TestEachMacAppIsARecipesSlicer: every identifier names a recipe, once;
-// the five measured are the five the test Mac had.
+// the ones measured are the ones the test Mac had.
 func TestEachMacAppIsARecipesSlicer(t *testing.T) {
 	seen := map[string]bool{}
 	withApps := 0
@@ -189,10 +191,11 @@ func newFakeMac() fakeMac {
 		plists: map[string][]byte{}, programs: map[string]bool{}}
 }
 
-// TestTheSlicersAreFoundAsTheTestMacHasThem: the five where they were,
-// PrusaSlicer in its folder, each found by Spotlight and in the folders
-// alike and listed once, in the recipes' order, each started as an app;
-// the other apps in Applications are nobody's business.
+// TestTheSlicersAreFoundAsTheTestMacHasThem: each where it was,
+// PrusaSlicer in its folder, found by Spotlight and in the folders
+// alike and listed once, in the recipes' order, each started as an app,
+// CHITUBOX and UVtools with the files on their command lines; the other apps in
+// Applications are nobody's business.
 func TestTheSlicersAreFoundAsTheTestMacHasThem(t *testing.T) {
 	mac := newFakeMac()
 	for name, app := range measuredApps {
@@ -205,14 +208,20 @@ func TestTheSlicersAreFoundAsTheTestMacHasThem(t *testing.T) {
 	var got []string
 	for _, f := range found {
 		got = append(got, f.RecipeID+" "+f.Version+" "+f.Program+" "+f.From)
-		if f.Sandbox != startedAsApp || f.AppID != "" || f.Form != "" {
+		started := startedAsApp
+		if f.RecipeID == "chitubox" || f.RecipeID == "uvtools" {
+			started = startedWithFiles
+		}
+		if f.Sandbox != started || f.AppID != "" || f.Form != "" {
 			t.Errorf("%s is not started as an app: %+v", f.Name, f)
 		}
 	}
 	want := []string{
 		"prusaslicer 2.9.7 /Applications/Original Prusa Drivers/PrusaSlicer.app Spotlight",
 		"cura 5.14.0 /Applications/UltiMaker Cura.app Spotlight",
+		"chitubox  /Applications/CHITUBOX.app Spotlight",
 		"lychee  /Applications/LycheeSlicer.app Spotlight",
+		"uvtools 7.2.5 /Applications/UVtools.app Spotlight",
 		"orcaslicer 2.5.3 /Applications/OrcaSlicer.app Spotlight",
 		"bambustudio 02.09.02.62 /Applications/BambuStudio.app Spotlight",
 	}
@@ -220,10 +229,10 @@ func TestTheSlicersAreFoundAsTheTestMacHasThem(t *testing.T) {
 		t.Errorf("found\n%s\nwant\n%s\nskipped %+v", strings.Join(got, "\n"), strings.Join(want, "\n"), skipped)
 	}
 
-	// Spotlight off: the folders alone find all five.
+	// Spotlight off: the folders alone find them all.
 	mac.spotlight = map[string][]string{}
 	found, _ = mac.finder().find()
-	if len(found) != 5 || found[0].From != "/Applications" {
+	if len(found) != len(measuredApps) || found[0].From != "/Applications" {
 		t.Errorf("without Spotlight: %+v", found)
 	}
 }
@@ -376,6 +385,30 @@ func TestAnAppIsHandedTheFilesAlone(t *testing.T) {
 	} {
 		if args, err := appArgs(c.app, c.files); err == nil {
 			t.Errorf("%s %q: %q", c.app, c.files, args)
+		}
+	}
+}
+
+// TestAnAppThatIgnoresHandedFilesGetsThemAsArguments: CHITUBOX starts
+// again with the files on its command line, and the same paths are refused.
+func TestAnAppThatIgnoresHandedFilesGetsThemAsArguments(t *testing.T) {
+	const app = "/Applications/CHITUBOX.app"
+	files := []string{"/Volumes/Software/a b.stl", "/Volumes/Software/-c.ctb"}
+	args, err := openArgs(startedWithFiles, app, files)
+	if err != nil || !slices.Equal(args, []string{"-n", "-a", app, "--args", files[0], files[1]}) {
+		t.Errorf("%q %v", args, err)
+	}
+	if args, err := openArgs(startedAsApp, app, files); err != nil || args[0] != "-a" {
+		t.Errorf("%q %v", args, err)
+	}
+	for _, c := range []struct{ sandbox, app, file string }{
+		{startedWithFiles, app, "-n"},
+		{startedWithFiles, app + "/Contents/MacOS/CHITUBOX", files[0]},
+		{"", app, files[0]},
+		{slicers.SandboxFlatpak, app, files[0]},
+	} {
+		if args, err := openArgs(c.sandbox, c.app, []string{c.file}); err == nil {
+			t.Errorf("%+v: %q", c, args)
 		}
 	}
 }

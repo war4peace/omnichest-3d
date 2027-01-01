@@ -446,9 +446,10 @@ func (a *App) state_() protocol.State {
 		if len(technologies) == 0 {
 			technologies = []string{slicers.FDM}
 		}
+		formats, more := protocol.PlainFormats(s.Formats)
 		reported = append(reported, protocol.SlicerInfo{
 			ID: s.ID, Name: s.Name, Version: s.Version,
-			Technologies: technologies, Formats: s.Formats,
+			Technologies: technologies, Formats: formats, MoreFormats: more,
 		})
 	}
 	return protocol.State{

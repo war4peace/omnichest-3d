@@ -79,24 +79,78 @@ back.
 Models are not touched. If you have added packs since the backup, press **Refresh
 library** on the tab of each library to find them again.
 
+If the backup has no pictures, the page asks how the thumbnails come back:
+
+| Choice | What the tool does |
+|---|---|
+| **Shrink their large pictures** | Makes each thumbnail from the model's large picture in the library. Shrinking is much faster than drawing, with no visible loss of quality. In the dark theme, a shrunk thumbnail has a light-gray background. |
+| **Draw them again** | Reads every model and draws each thumbnail again. Drawing a large library again can take days. A drawn thumbnail has a transparent background, which fits both themes. |
+
+## Restore a backup on a new installation
+
+A new installation can start from a backup. You do not need to create an admin account
+first.
+
+![The first page of a new installation: Restore a backup is chosen, and the page lists three backups](pictures/first-restore.webp)
+
+1. Open the web interface of the new installation and choose **Restore a backup**.
+2. Choose the backup:
+   - If the backup is in the backup folder or in the external folder, press **Restore…**
+     beside the backup.
+   - If the backup is on your computer, choose the file and press **Import a backup…**.
+3. The page shows what the backup holds. Press **Restore this backup**.
+4. The server restarts and opens the sign-in page. Sign in with an account and a password
+   from the backup.
+
+The first page is shown only until the first account exists. After that, use
+**Admin / Database**.
+
 ## Move to another machine
 
 1. On the old machine, press **Export** with **Library and pictures**.
 2. Copy your libraries to the new machine.
 3. [Install](installing.md) the tool on the new machine. Use the same container
    paths for the libraries, such as `/libraries/models`.
-4. Create an admin account and press **Cancel configuration** in the wizard.
-5. On **Admin / Database**, under **Import**, choose the file you exported and
-   press **Import a backup…**. Then restore the imported backup.
+4. Open the web interface of the new installation and choose **Restore a backup**.
+5. Under **Your computer**, choose the file you exported and press
+   **Import a backup…**. Then press **Restore this backup**.
 6. Sign in with your old account.
 
-If a library has another path now, open **Library settings…** on its tab and press
-**Set aside**. Then type the new path and press **Use this path**.
+If a library or a print folder has another path now, or a printer needs an API key, the
+page **After the restore** opens when you sign in.
+
+## After the restore
+
+If something is left to do after a restore, the tool shows this page to an admin at each
+sign-in, until nothing is left or an admin presses **Close**. **Admin / Database** also has
+a link to the page.
+
+![The page After the restore: a library and a print folder with a new path, and a printer that needs an API key](pictures/after-restore.webp)
+
+| What is left | What to do |
+|---|---|
+| A library is not at its old path | Check or type the new path and press **Use this path**. The packs keep their tags, marks and thumbnails |
+| A print folder is not at its old path | Check or type the new path and press **Use this path**. The prints keep their links and history |
+| A printer needs its API key | Type the API key. The key is saved as you enter it |
+
+The tool looks for the packs and the prints in the mapped folders, and in the folders
+directly inside the mapped folders. If the tool finds the packs of a library, the new path is
+already filled in. The tool refuses a folder that holds no pack of the library, or no print
+of the print folder.
+
+**A library without its new path is set aside.** The library stays on the **Libraries**
+page, marked *Set aside*, and viewers do not see the packs. You can bring the library back at
+any time: type the path on the library's tab and press **Use this path**.
+
+If a folder is missing in the container's settings, map the folder at its old path and start
+the container again. While the page is not closed, the library then comes back without
+**Use this path**.
 
 ## What a backup does not hold
 
 A backup holds no sign-ins and no printer API keys. If you restore a backup on
-another machine, type the API key of each printer again.
+another machine, type the API key of each printer again, on the page
+[After the restore](#after-the-restore).
 
 ---
 

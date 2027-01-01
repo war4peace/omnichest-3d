@@ -2241,22 +2241,20 @@ def test_facets_count_under_the_other_filters_but_not_their_own(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "term, expensive_step, scan",
+    "key, expensive_step, scan",
     [
-        # The indexed path: the name filter is an uncorrelated LIST
-        # SUBQUERY over models_fts. "VIRTUAL TABLE INDEX" and not "LIST
-        # SUBQUERY": a bare term now unions four fields, and the tag arm
-        # is two uncorrelated list subqueries of its own, so the generic
-        # label no longer names the expensive step. The FTS scan does.
-        ("%dragon%", "VIRTUAL TABLE INDEX", False),
+        # The indexed path: `model:` is an uncorrelated LIST SUBQUERY over
+        # models_fts.
+        ("model_terms", "VIRTUAL TABLE INDEX", False),
         # And the fallback, for a term too common for the index to pay -
         # still the correlated LIKE scan it always was, and still the
-        # thing that must not run twice. (A term too short for a trigram
-        # used to take this path; it asks pack names only.)
-        ("%dragon%", "CORRELATED SCALAR SUBQUERY", True),
+        # thing that must not run twice.
+        ("model_terms", "CORRELATED SCALAR SUBQUERY", True),
+        # A bare term, which looks through the names of all files.
+        ("any_terms", "SEARCH f USING COVERING INDEX sqlite_autoindex_pack_files_1", False),
     ],
 )
-def test_the_facet_query_evaluates_the_expensive_filter_once(tmp_path, term, expensive_step, scan):
+def test_the_facet_query_evaluates_the_expensive_filter_once(tmp_path, key, expensive_step, scan):
     """MATERIALIZED in the facet CTE is load-bearing and invisible:
     dropping it returns identical counts and doubles the work, so no
     behavioural test can catch its removal. The query PLAN can - without
@@ -2264,9 +2262,9 @@ def test_the_facet_query_evaluates_the_expensive_filter_once(tmp_path, term, exp
     subquery that finds every matching model path is evaluated twice
     instead of once.
 
-    Both name-filter shapes are checked, because the query has two:
-    which one appears depends on whether the trigram index is selective
-    enough for the term, and the guarantee has to hold either way.
+    Every name-filter shape is checked: which one `model:` takes depends
+    on whether the trigram index is selective enough for the term, and the
+    guarantee has to hold either way.
     """
     conn = _conn(tmp_path)
     _categorised_pack(conn, tmp_path, "dragon egg", "unit-1", "Fantasy")
@@ -2274,21 +2272,7 @@ def test_the_facet_query_evaluates_the_expensive_filter_once(tmp_path, term, exp
     # -1: a budget no term can meet, so the chooser always picks the scan.
     with _threshold(-1 if scan else library_db._FTS_MAX_CANDIDATES):
         sql, params = library_db._facet_query(
-            {
-                # A BARE term, which is the one that unions every field
-                # and so carries the model-path subquery this is about.
-                "any_terms": [term],
-                "name_terms": None,
-                "tag_terms": None,
-                "model_terms": None,
-                "technologies": None,
-                "statuses": None,
-                "favorite": None,
-                "wishlist": None,
-                "user_id": None,
-                "categories": None,
-                "starts": None,
-            },
+            {key: ["%dragon%"]},
             conn if scan else None,
         )
     plan = [row[3] for row in conn.execute("EXPLAIN QUERY PLAN " + sql, params)]
@@ -3999,9 +3983,10 @@ def _pack_with_paths(conn, tmp_path, name, paths, unit_id=None):
     return library_db.record_accepted_unit(conn, "run-1", record, scan_pack(dest))
 
 
-def _found(conn, raw):
-    """Pack names a search box entry finds, through the real grammar."""
-    rows, _ = library_db.search_packs(conn, any_terms=[glob_to_like(raw)], limit=100)
+def _found(conn, raw, key="model_terms"):
+    """Pack names a search box entry finds, through the real grammar: as
+    `model:`, whose index these tests are about, or as a word without a key."""
+    rows, _ = library_db.search_packs(conn, **{key: [glob_to_like(raw)]}, limit=100)
     return sorted(r["display_name"] for r in rows)
 
 
@@ -4010,12 +3995,10 @@ def _found(conn, raw):
     [
         ("dragon", ["egg pack"]),                     # inside a model path
         ("DRAGON", ["egg pack"]),                     # LIKE folds ASCII case
-        ("Wyrm", ["wyrm pack"]),                      # the pack's own name
         ("dragon*egg", ["egg pack"]),                 # a wildcard between fragments
         ("egg*dragon", []),                           # ...and it is still ordered
         ("d?agon", ["egg pack"]),                     # single-character wildcard
-        ("ag", []),                                   # too short: pack names only
-        ("eg", ["egg pack"]),                         # ...which this one is in
+        ("ag", ["egg pack"]),                         # too short for the index
         ("nothinghere", []),
         ("50%", ["percent pack"]),                    # an escaped literal wildcard
     ],
@@ -4026,10 +4009,9 @@ def test_the_search_index_does_not_change_what_matches(tmp_path, typed, expected
 
     Every one of these goes through the real grammar (glob_to_like) into
     the real query, and each picks a different route through it - the
-    trigram index, and the trigram index with a LIKE putting the
-    fragments back in order. The one exception is deliberate: a term with
-    no fragment three characters long matches pack names only, so `ag`,
-    which is only in a model path, no longer finds the pack.
+    trigram index, the trigram index with a LIKE putting the fragments
+    back in order, and the scan for a term that the index cannot answer.
+    A word without a key, which does not use the index, finds the same.
     """
     conn = _conn(tmp_path)
     _pack_with_paths(conn, tmp_path, "egg pack", ["Dragon/Egg_v2.stl"])
@@ -4037,29 +4019,26 @@ def test_the_search_index_does_not_change_what_matches(tmp_path, typed, expected
     _pack_with_paths(conn, tmp_path, "percent pack", ["scaled 50% down.stl"])
 
     assert _found(conn, typed) == expected
+    assert _found(conn, typed, "any_terms") == expected
 
 
-def test_a_term_too_short_to_index_matches_pack_names_only(tmp_path):
-    """A term with no three-character fragment cannot use the index, and
-    against the models it could only be the full scan - 135 ms a pass at
-    the target library - for something that matches a large share of it
-    anyway. So it asks the pack names and nothing else."""
+def test_a_short_word_looks_at_the_files_too(tmp_path):
+    """The index has no fragment for a term under three characters, so such
+    a term once asked the pack names and nothing else. A word without a key
+    finds everything, however short."""
     conn = _conn(tmp_path)
     _pack_with_paths(conn, tmp_path, "v2 Dragon", ["body.stl"])
     _pack_with_paths(conn, tmp_path, "other pack", ["v2/head.stl"])
+    _pack_with_paths(conn, tmp_path, "third pack", ["head.stl"])
 
-    indexed, _ = library_db._filter_clauses(any_terms=[glob_to_like("dragon")])
-    short, params = library_db._filter_clauses(any_terms=[glob_to_like("v2")])
-
-    assert "models_fts" in indexed
-    assert "m.relative_path LIKE ?" in indexed  # the narrowed set is still filtered
-    assert "models" not in short
-    assert _found(conn, "v2") == ["v2 Dragon"]
+    assert _found(conn, "v2", "any_terms") == ["other pack", "v2 Dragon"]
+    assert _found(conn, "v2") == ["other pack"]
+    missing, _ = library_db.search_packs(conn, any_terms=[library_db.Term("%v2%", negated=True)])
+    assert [row["display_name"] for row in missing] == ["third pack"]
 
 
 def test_the_pack_page_still_searches_its_model_paths_with_a_short_term(tmp_path):
-    """Only the pack LIST drops the model paths for a short term; inside
-    one pack the search is bounded and stays as it was."""
+    """Inside one pack too, a short term looks at the paths."""
     conn = _conn(tmp_path)
     pack_id = _pack_with_paths(conn, tmp_path, "other pack", ["v2/head.stl", "v1/head.stl"])
 
@@ -4080,7 +4059,7 @@ def test_a_rare_term_whose_first_trigram_is_common_uses_the_index(tmp_path):
 
     with _threshold(2):
         assert library_db._index_is_selective_enough(conn, glob_to_like("superhen")) is True
-        clause, _ = library_db._filter_clauses(conn, any_terms=[glob_to_like("superhen")])
+        clause, _ = library_db._filter_clauses(conn, model_terms=[glob_to_like("superhen")])
         assert "models_fts" in clause
         assert _found(conn, "superhen") == ["hero pack"]
         # And a term all of whose sampled trigrams are common still scans.
@@ -4200,7 +4179,7 @@ def test_a_backup_leaves_the_search_index_out(tmp_path):
     restored = library_db.connect(tmp_path / "restored")
     try:
         library_db.initialize_schema(restored)
-        rows, _ = library_db.search_packs(restored, any_terms=[glob_to_like("dragon")])
+        rows, _ = library_db.search_packs(restored, model_terms=[glob_to_like("dragon")])
         assert [r["display_name"] for r in rows] == ["egg pack"]
     finally:
         restored.close()
@@ -4225,7 +4204,7 @@ def test_a_term_in_most_of_the_library_goes_back_to_the_scan(tmp_path):
 
     with _threshold(0):
         assert library_db._index_is_selective_enough(conn, glob_to_like("dragon")) is False
-        scanned, _ = library_db._filter_clauses(conn, any_terms=[glob_to_like("dragon")])
+        scanned, _ = library_db._filter_clauses(conn, model_terms=[glob_to_like("dragon")])
         assert "models_fts" not in scanned
         # And the answer is the same either way - that is the point.
         assert _found(conn, "dragon") == ["common"]
@@ -4249,10 +4228,10 @@ def test_a_render_asks_about_a_term_once_not_once_per_query(tmp_path):
 
     conn.set_trace_callback(count)
     other.set_trace_callback(count)
-    library_db.search_packs(conn, any_terms=[glob_to_like("superhen")])
-    library_db.pack_facet_counts(conn, any_terms=[glob_to_like("superhen")])
+    library_db.search_packs(conn, model_terms=[glob_to_like("superhen")])
+    library_db.pack_facet_counts(conn, model_terms=[glob_to_like("superhen")])
     asked_once = len(probes)
-    library_db.search_packs(other, any_terms=[glob_to_like("superhen")])
+    library_db.search_packs(other, model_terms=[glob_to_like("superhen")])
 
     assert asked_once == 1
     assert len(probes) == 2  # another database is asked for itself
@@ -4527,9 +4506,8 @@ def test_a_hidden_tag_is_excluded_from_the_bare_arm_as_well(tmp_path):
 
 
 def test_a_short_bare_term_still_searches_tags_and_categories(tmp_path):
-    """The three-character floor is a models_fts limit, so since the
-    grammar change it applies to model NAMES only: pack, category and
-    tag names are a plain LIKE over small tables."""
+    """Pack, category and tag names are a plain LIKE over small tables,
+    which has no shortest word."""
     conn = _conn(tmp_path)
     pack_id, _ = _pack(conn, tmp_path, "some pack", "unit-1")
     library_db.add_tag_to_packs(conn, [pack_id], "v2", user_id=None)

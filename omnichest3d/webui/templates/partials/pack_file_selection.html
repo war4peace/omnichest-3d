@@ -1,0 +1,13 @@
+{# The selection bar of the Documents and the Sliced files tab, the models' bar
+   with what can be done with such files (partials/model_selection.html). The
+   browser keeps the selection of each list on its own. #}
+<div class="selection-bar" data-selection="omnichest.{{ file_tab.name }}.{{ pack.id }}">
+  <form id="file-selection" class="selection-form" method="get"
+        action="/packs/{{ pack.id }}/download-{{ file_tab.name }}" data-selection-form>
+    <span class="selection-count"><strong data-selection-count>0</strong> selected</span>
+    <button type="button" class="selection-clear" data-selection-clear>Clear</button>
+    <button type="submit" class="button" data-selection-min="1" data-selection-max="{{ zip_max }}">Download selected (.zip)</button>
+    <span class="meta selection-over" data-selection-over="{{ zip_max }}" hidden>A ZIP holds up to {{ zip_max }} {{ file_tab.what }}.</span>
+  </form>
+  <span class="meta needs-no-script">The button acts on the {{ file_tab.what }} selected on this page.</span>
+</div>

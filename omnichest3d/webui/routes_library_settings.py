@@ -30,11 +30,13 @@ from omnichest3d.webui.deps import (
     get_import_jobs,
     get_import_tracker,
     get_library_lock,
+    get_thumbnail_backfill_jobs,
     require_admin,
 )
 from omnichest3d.webui.forms import FormRoute
 from omnichest3d.webui.library_lock import LibraryLock
 from omnichest3d.webui.pipeline_jobs import PipelineJobRunner
+from omnichest3d.webui.routes_after_restore import start_owed_thumbnails
 from omnichest3d.webui.templating import render
 
 router = APIRouter(route_class=FormRoute)
@@ -311,6 +313,7 @@ def repoint_library(
     config: Config = Depends(get_config),
     conn: sqlite3.Connection = Depends(get_db),
     lock: LibraryLock = Depends(get_library_lock),
+    thumbnail_jobs: PipelineJobRunner = Depends(get_thumbnail_backfill_jobs),
 ):
     """A set-aside library's share at a new path, from its tab: every
     pack's and print job's path rewritten in one transaction, every id kept
@@ -326,5 +329,7 @@ def repoint_library(
                 library_folders.repoint(conn, config, library, path)
             except library_folders.LibraryRefused as exc:
                 error = str(exc)
+    if not error:
+        start_owed_thumbnails(conn, config, thumbnail_jobs, folder_id)
     said = {"aside_error": error, "aside_typed": path} if error else {}
     return notices.redirect(request, _tab(folder_id), **said)

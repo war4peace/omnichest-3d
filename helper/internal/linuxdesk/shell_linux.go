@@ -113,9 +113,16 @@ func (Desktop) OpenURL(address string) error {
 // started holds that output, so a browser it starts never writes into a
 // closed pipe.
 func openWith(what, program string, args ...string) error {
+	_, err := watchOpener(what, program, args...)
+	return err
+}
+
+// watchOpener is openWith for a caller that wants to know how the opener
+// ended: nil, or what went wrong, once it has.
+func watchOpener(what, program string, args ...string) (<-chan error, error) {
 	reader, writer, err := os.Pipe()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	cmd := exec.Command(program, args...)
 	cmd.Stderr = writer
@@ -124,8 +131,9 @@ func openWith(what, program string, args ...string) error {
 	writer.Close()
 	if err != nil {
 		reader.Close()
-		return err
+		return nil, err
 	}
+	how := make(chan error, 1)
 	said := &saidBuffer{}
 	drained := make(chan struct{})
 	go func() {
@@ -148,6 +156,7 @@ func openWith(what, program string, args ...string) error {
 	go func() {
 		err := cmd.Wait()
 		close(ended)
+		how <- err
 		if err == nil {
 			return
 		}
@@ -166,7 +175,7 @@ func openWith(what, program string, args ...string) error {
 		}
 		slog.Error("it did not open", fields...)
 	}()
-	return nil
+	return how, nil
 }
 
 // saidKept is how much of an opener's error output is logged, and
@@ -222,6 +231,43 @@ func NoScreen() string {
 
 func fileURI(path string) string {
 	return (&url.URL{Scheme: "file", Path: path}).String()
+}
+
+// documentWait is how long an opener is given to fail before a document
+// counts as opened: xdg-open ends at once when no program opens the file.
+const documentWait = 3 * time.Second
+
+// OpenDocument opens a document in the desktop's default program for it
+// (opener.Launcher), which xdg-open knows.
+func (Desktop) OpenDocument(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a file", path)
+	}
+	if err := openedWith(path, "xdg-open", path); err != nil {
+		return err
+	}
+	slog.Info("opened a document", "path", path)
+	return nil
+}
+
+// openedWith is openWith, and a failure within documentWait is the answer.
+func openedWith(what, program string, args ...string) error {
+	how, err := watchOpener(what, program, args...)
+	if err != nil {
+		return err
+	}
+	select {
+	case err := <-how:
+		if err != nil {
+			return fmt.Errorf("the desktop found no program that opens the file (%s: %w)", program, err)
+		}
+	case <-time.After(documentWait):
+	}
+	return nil
 }
 
 // fileManager asks org.freedesktop.FileManager1 - Files on GNOME, Dolphin

@@ -13,8 +13,8 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from omnichest3d import library_db
-from omnichest3d.webui import library_looks, new_library_pages, restart, session_prefs
+from omnichest3d import after_restore, library_db
+from omnichest3d.webui import library_looks, new_library_pages, restart, routes_after_restore, session_prefs
 from omnichest3d.webui.admin_common import safe_back
 from omnichest3d.webui.auth import (
     FAILED_LOGIN_FLOOR_SECONDS,
@@ -29,8 +29,10 @@ from omnichest3d.webui.auth import (
     set_session_cookie,
     verify_password,
 )
-from omnichest3d.webui.deps import get_db, get_session_prefs, require_user
+from omnichest3d.webui.deps import get_config, get_db, get_session_prefs, require_user
 from omnichest3d.webui.forms import FormRoute
+from omnichest3d.webui.routes_admin_database import restore_failure
+from omnichest3d.webui.routes_first_restore import ALREADY
 from omnichest3d.webui.templating import render
 
 router = APIRouter(route_class=FormRoute)
@@ -58,20 +60,32 @@ def _issue_session(request: Request, response: RedirectResponse, conn: sqlite3.C
     set_session_cookie(request, response, token)
 
 
-def _setup_page(request: Request, *, error: str = "", typed: str = "", status_code: int = 200):
+def _setup_page(
+    request: Request, conn: sqlite3.Connection, *, error: str = "", typed: str = "", status_code: int = 200
+):
     """The setup wizard's first step: no account exists yet. The other
-    steps are webui/routes_setup.py's."""
+    steps are webui/routes_setup.py's, and the page's other way, a
+    backup restored, is webui/routes_first_restore.py's.
+
+    It says which start of the server gave it, as the login page does: a
+    restore from the first page that failed ends here, and the page that
+    waits for the restart is sent here by the login page."""
     steps = new_library_pages.setup_steps(monitors=library_looks.looks_here(), first=True)
-    return render(
-        request, "setup.html", {"error": error, "typed": typed, "steps": steps}, status_code=status_code
+    response = render(
+        request,
+        "setup.html",
+        {"error": error, "typed": typed, "steps": steps, "failure": restore_failure(conn)},
+        status_code=status_code,
     )
+    response.headers[restart.START_HEADER] = request.app.state.start
+    return response
 
 
 @router.get("/setup")
 def get_setup(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     if library_db.count_users(conn) > 0:
         return RedirectResponse("/login", status_code=303)
-    return _setup_page(request)
+    return _setup_page(request, conn)
 
 
 # No session exists yet at either of these, so no guard checks their
@@ -95,7 +109,9 @@ def post_setup(
         error = problem
 
     if error:
-        return _setup_page(request, error=error, typed=display_name, status_code=400)
+        return _setup_page(request, conn, error=error, typed=display_name, status_code=400)
+    if request.app.state.first_restore.locked():
+        return _setup_page(request, conn, error=ALREADY, typed=display_name, status_code=409)
 
     user_id = library_db.add_user(conn, display_name, role="admin")
     library_db.set_user_password_hash(conn, user_id, hash_password(password))
@@ -185,9 +201,16 @@ async def post_login(
         return render(request, "login.html", {"error": error, "next": safe_back(next, "")}, status_code=400)
 
     # Back to the page asked for, or the pack list; an admin in the middle
-    # of the setup, to the step reached, which is where / leads.
-    setting_up = user["setup_step"] is not None and user["role"] == "admin"
-    response = RedirectResponse("/" if setting_up else safe_back(next, "/"), status_code=303)
+    # of the setup, to the step reached, which is where / leads. After a
+    # restore, an admin first sees what is left to do.
+    admin = user["role"] == "admin"
+    if user["setup_step"] is not None and admin:
+        goes_to = "/"
+    elif admin and await run_in_threadpool(after_restore.is_open, conn, get_config(request)):
+        goes_to = routes_after_restore.PAGE
+    else:
+        goes_to = safe_back(next, "/")
+    response = RedirectResponse(goes_to, status_code=303)
     await run_in_threadpool(_issue_session, request, response, conn, user["id"])
     return response
 

@@ -87,6 +87,7 @@ from omnichest3d.library_db.settings import (  # noqa: F401
     change_read_at,
     record_change_read,
     dismissed_warnings,
+    forget_meta,
     get_meta,
     save_dismissed_warnings,
     get_setting,
@@ -190,6 +191,7 @@ from omnichest3d.library_db.folders import (  # noqa: F401
     mark_library_folder_forgotten,
     model_count_in_library_folder,
     pack_count_in_library_folder,
+    pack_paths_in_library_folder,
     packs_waiting_for_a_library,
     record_library_folder_state,
     repoint_library_folder,
@@ -581,12 +583,14 @@ from omnichest3d.library_db.images import (  # noqa: F401
     thumbnailed_models,
     unmark_thumbnail_attempts,
 )
-from omnichest3d.library_db.documents import (  # noqa: F401
-    DOCUMENT_EXTS,
-    count_documents,
-    document_folders,
+from omnichest3d.library_db.file_kinds import (  # noqa: F401
+    DOCUMENT_FILES,
+    FileKind,
+    SLICED_FILES,
+    count_files_of_kind,
+    folders_of_kind,
     holds_file,
-    list_documents,
+    list_files_of_kind,
 )
 from omnichest3d.library_db.search import (  # noqa: F401
     DEFAULT_SORT,
@@ -610,6 +614,7 @@ from omnichest3d.library_db.search import (  # noqa: F401
     normalize_sort,
     pack_facet_counts,
     pack_marks_for_user,
+    packs_with_text,
     search_packs,
     sort_terms,
     wishes_for_packs,
@@ -647,6 +652,7 @@ from omnichest3d.library_db.prints import (  # noqa: F401
     normalize_print_job_sort,
     print_job_facets,
     print_jobs_outside,
+    print_paths_under,
     print_job_is_current,
     print_job_preview_generated_at,
     print_job_settings,

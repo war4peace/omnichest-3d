@@ -598,7 +598,7 @@ func (a *App) addCustomSlicer() {
 		kind = slicers.Resin
 	}
 	formats, ok := a.ask.ListMultiple("Which files should it be offered for?",
-		[]string{"stl", "3mf", "obj", "step", "stp", "amf", "lys", "chitubox"}, slicers.FormatsFor(kind))
+		slicers.OfferedFormats(kind), slicers.FormatsFor(kind))
 	if !ok || len(formats) == 0 {
 		return
 	}

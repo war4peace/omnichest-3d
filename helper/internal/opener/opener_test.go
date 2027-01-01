@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -32,6 +33,7 @@ type fakes struct {
 	sandboxed []sandboxed
 	explored  []string
 	shown     []string
+	documents []string
 	fail      error
 	files     map[string]bool // lower-case path -> is a regular file; false is a folder
 	notes     []string
@@ -87,6 +89,14 @@ func (f *fakes) ShowFile(path string) error {
 		return f.fail
 	}
 	f.shown = append(f.shown, path)
+	return nil
+}
+
+func (f *fakes) OpenDocument(path string) error {
+	if f.fail != nil {
+		return f.fail
+	}
+	f.documents = append(f.documents, path)
 	return nil
 }
 
@@ -1512,5 +1522,239 @@ func TestAPrintThatIsNotThereSaysWhy(t *testing.T) {
 	o.Files = dead
 	if result := o.Handle(request); result.Error != protocol.ErrNotFound || !strings.Contains(result.Detail, "the print folder is not there") {
 		t.Errorf("closed: %+v", result)
+	}
+}
+
+// --- a sliced file ------------------------------------------------------
+
+const viewerProgram = `C:\Program Files\Prusa3D\PrusaSlicer\prusa-slicer.exe`
+
+// slicedOpener has the G-code Viewer, and a program that opens a sliced
+// plate in the container of a 3MF.
+func slicedOpener(f *fakes) *Opener {
+	o := printsOpener(f)
+	list := []slicers.Slicer{
+		{ID: "prusaslicer", Name: "PrusaSlicer", Program: viewerProgram, Formats: []string{"stl", "3mf"}, Enabled: true},
+		{ID: "prusa-gcodeviewer", Name: "PrusaSlicer G-code Viewer", Program: viewerProgram, Args: []string{"--gcodeviewer"},
+			Formats: []string{"gcode", "bgcode"}, Enabled: true},
+		{ID: "bambustudio", Name: "Bambu Studio", Program: `C:\Bambu\bambu-studio.exe`, Formats: []string{"3mf", "gcode", "gcode.3mf"}, Enabled: true},
+	}
+	o.Slicers = func() []slicers.Slicer { return list }
+	return o
+}
+
+func slicedRequest(slicer, format, root string, path ...string) protocol.Request {
+	return protocol.Request{ID: "g1", Kind: protocol.KindOpenSliced, Slicer: slicer, LibraryRoot: root, Path: path,
+		File: &protocol.File{Name: path[len(path)-1], Format: format, SizeBytes: 10}}
+}
+
+// TestASlicedFileOpensInTheViewer, from the JSON the server queues
+// (tests/unit/test_webui_open_sliced.py): one in a library, and one in a
+// print folder.
+func TestASlicedFileOpensInTheViewer(t *testing.T) {
+	raw := `{"id": "g1", "kind": "open_sliced", "slicer": "prusa-gcodeviewer",
+		"file": {"name": "rose.gcode", "format": "gcode", "size_bytes": 88995},
+		"library_root": "/mnt/nas/software/Prints", "path": ["FDM", "Flowers", "rose.gcode"],
+		"requested_by": "workbench", "requested_at": "2027-01-01T12:00:00Z"}`
+	var request protocol.Request
+	if err := json.Unmarshal([]byte(raw), &request); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakes{files: map[string]bool{strings.ToLower(printFile): true, `\\tower\stl_lib\anime\tower.gcode`: true}}
+	o := slicedOpener(f)
+	if result := o.Handle(request); !result.OK {
+		t.Fatalf("%+v", result)
+	}
+	if result := o.Handle(slicedRequest("prusa-gcodeviewer", "gcode", libraryRoot, "Anime", "tower.gcode")); !result.OK {
+		t.Fatalf("%+v", result)
+	}
+	if len(f.launched) != 2 || f.launched[0].program != viewerProgram ||
+		!slices.Equal(f.launched[0].args, []string{"--gcodeviewer", printFile}) ||
+		!slices.Equal(f.launched[1].args, []string{"--gcodeviewer", `\\tower\stl_lib\Anime\tower.gcode`}) {
+		t.Errorf("%+v", f.launched)
+	}
+	if f.notes[0] != "Opening rose.gcode in PrusaSlicer G-code Viewer." {
+		t.Errorf("%q", f.notes)
+	}
+}
+
+// TestASlicedFileIsHeldToTheSameChecksAsAModel: nothing starts for a
+// format the program does not open, a name of another format, a path out of
+// the folder, a folder this computer does not have, or no file named.
+func TestASlicedFileIsHeldToTheSameChecksAsAModel(t *testing.T) {
+	f := &fakes{files: map[string]bool{strings.ToLower(printFile): true, strings.ToLower(printsFolder) + `\x.ini`: true,
+		strings.ToLower(printsFolder) + `\fdm\folder.gcode`: false, `\\tower\software\secret.gcode`: true}}
+	o := slicedOpener(f)
+	for name, c := range map[string]struct {
+		request protocol.Request
+		want    string
+	}{
+		"a format it does not open": {slicedRequest("prusa-gcodeviewer", "ctb", printsRoot, "x.ctb"), protocol.ErrUnsupportedFormat},
+		"another format by name":    {slicedRequest("prusa-gcodeviewer", "gcode", printsRoot, "x.ini"), protocol.ErrUnsupportedFormat},
+		"a model's slicer":          {slicedRequest("prusaslicer", "gcode", printsRoot, "FDM", "Flowers", "rose.gcode"), protocol.ErrUnsupportedFormat},
+		"no such program":           {slicedRequest("uvtools", "gcode", printsRoot, "FDM", "Flowers", "rose.gcode"), protocol.ErrUnknownSlicer},
+		"no folder for it":          {slicedRequest("prusa-gcodeviewer", "gcode", "/mnt/elsewhere", "rose.gcode"), protocol.ErrNotMapped},
+		"out of the folder":         {slicedRequest("prusa-gcodeviewer", "gcode", printsRoot, "..", "secret.gcode"), protocol.ErrOther},
+		"a file that is not there":  {slicedRequest("prusa-gcodeviewer", "gcode", printsRoot, "gone.gcode"), protocol.ErrNotFound},
+		"a folder":                  {slicedRequest("prusa-gcodeviewer", "gcode", printsRoot, "FDM", "folder.gcode"), protocol.ErrNotFound},
+		"no file named": {protocol.Request{ID: "g2", Kind: protocol.KindOpenSliced, Slicer: "prusa-gcodeviewer",
+			LibraryRoot: printsRoot, Path: []string{"FDM", "Flowers", "rose.gcode"}}, protocol.ErrOther},
+	} {
+		if result := o.Handle(c.request); result.OK || result.Error != c.want {
+			t.Errorf("%s: %+v, want %s", name, result, c.want)
+		}
+	}
+	if len(f.launched) != 0 {
+		t.Errorf("%+v", f.launched)
+	}
+}
+
+// TestAPlateInTheContainerOfA3MFIsAFormatOfItsOwn: a program that opens a
+// .3mf is not handed a .gcode.3mf, whatever the server calls the file.
+func TestAPlateInTheContainerOfA3MFIsAFormatOfItsOwn(t *testing.T) {
+	plate := `\\tower\stl_lib\anime\mask_plate_1.gcode.3mf`
+	f := &fakes{files: map[string]bool{plate: true, `\\tower\stl_lib\anime\mask.3mf`: true}}
+	o := slicedOpener(f)
+	path := []string{"Anime", "Mask_plate_1.GCODE.3mf"}
+	for _, slicer := range []string{"prusaslicer", "bambustudio"} {
+		if result := o.Handle(slicedRequest(slicer, "3mf", libraryRoot, path...)); result.Error != protocol.ErrUnsupportedFormat {
+			t.Errorf("%s, as a 3mf: %+v", slicer, result)
+		}
+		model := openRequest(path...)
+		model.Slicer, model.Model.Format = slicer, "3mf"
+		if result := o.Handle(model); result.Error != protocol.ErrUnsupportedFormat {
+			t.Errorf("%s, as a model: %+v", slicer, result)
+		}
+	}
+	if result := o.Handle(slicedRequest("bambustudio", "gcode.3mf", libraryRoot, path...)); !result.OK {
+		t.Errorf("%+v", result)
+	}
+	if result := o.Handle(slicedRequest("bambustudio", "gcode.3mf", libraryRoot, "Anime", "Mask.3mf")); result.Error != protocol.ErrUnsupportedFormat {
+		t.Errorf("a project as a plate: %+v", result)
+	}
+	if len(f.launched) != 1 {
+		t.Errorf("%+v", f.launched)
+	}
+}
+
+// --- a document ---------------------------------------------------------
+
+func documentRequest(root string, path ...string) protocol.Request {
+	return protocol.Request{ID: "d1", Kind: protocol.KindOpenDocument, LibraryRoot: root, Path: path,
+		File: &protocol.File{Name: path[len(path)-1], SizeBytes: 10}}
+}
+
+// TestADocumentOpensInItsDefaultProgram, from the JSON the server queues
+// (tests/unit/test_webui_open_document.py): the library's own file is handed
+// over, and no slicer is asked for.
+func TestADocumentOpensInItsDefaultProgram(t *testing.T) {
+	raw := `{"id": "d1", "kind": "open_document",
+		"file": {"name": "Read me.TXT", "format": "txt", "size_bytes": 512},
+		"library_root": "/mnt/nas/stl_lib", "path": ["Anime", "Mask", "Read me.TXT"],
+		"requested_by": "workbench", "requested_at": "2027-01-01T12:00:00Z"}`
+	var request protocol.Request
+	if err := json.Unmarshal([]byte(raw), &request); err != nil {
+		t.Fatal(err)
+	}
+	request.LibraryRoot = libraryRoot
+	f := &fakes{files: map[string]bool{}}
+	want := []string{}
+	for _, name := range []string{"Read me.TXT", "Assembly.pdf", "notes.v2.md"} {
+		path := `\\tower\stl_lib\Anime\Mask\` + name
+		f.files[strings.ToLower(path)] = true
+		want = append(want, path)
+	}
+	o := newOpener(f)
+	if result := o.Handle(request); !result.OK {
+		t.Fatalf("%+v", result)
+	}
+	for _, name := range []string{"Assembly.pdf", "notes.v2.md"} {
+		if result := o.Handle(documentRequest(libraryRoot, "Anime", "Mask", name)); !result.OK {
+			t.Errorf("%s: %+v", name, result)
+		}
+	}
+	if !slices.Equal(f.documents, want) || len(f.launched)+len(f.activated)+len(f.explored)+len(f.shown) != 0 {
+		t.Errorf("%+v", f)
+	}
+	if f.notes[0] != "Opening Read me.TXT." {
+		t.Errorf("%q", f.notes)
+	}
+	if !slices.Contains(Kinds, protocol.KindOpenDocument) {
+		t.Error("the helper does not say that it opens documents")
+	}
+}
+
+// TestOnlyADocumentIsOpenedInItsDefaultProgram: the default program of a
+// program is the program itself, so the end of the name decides, whatever
+// the server calls the file. A page of the web is none either.
+func TestOnlyADocumentIsOpenedInItsDefaultProgram(t *testing.T) {
+	f := &fakes{files: map[string]bool{}}
+	o := newOpener(f)
+	o.MaxPerMinute = 100
+	for _, name := range []string{"setup.exe", "run.bat", "run.cmd", "x.ps1", "x.vbs", "x.js", "x.lnk", "x.url", "x.scr",
+		"x.html", "x.htm", "x.hta", "x.docx", "x.docm", "x.rtf", "x.desktop", "x.sh", "x.command", "x.app", "x.stl", "x.gcode",
+		"readme.pdf.exe", "readme.txt.lnk", "readme", "txt", ".pdf.js", "x.pdfx", "x.md5"} {
+		f.files[strings.ToLower(`\\tower\stl_lib\Anime\`+name)] = true
+		for _, format := range []string{"pdf", "txt", "exe", ""} {
+			request := documentRequest(libraryRoot, "Anime", name)
+			request.File.Format = format
+			if result := o.Handle(request); result.OK || result.Error != protocol.ErrUnsupportedFormat {
+				t.Errorf("%s as %q: %+v", name, format, result)
+			}
+		}
+	}
+	// A path that turns out to end otherwise, once Windows has resolved it.
+	f.files[`\\tower\stl_lib\anime\readme.pdf`] = true
+	o.Files = elsewhere{f, `\\tower\stl_lib\Anime\setup.exe`}
+	if result := o.Handle(documentRequest(libraryRoot, "Anime", "readme.pdf")); result.Error != protocol.ErrUnsupportedFormat {
+		t.Errorf("resolved to a program: %+v", result)
+	}
+	if len(f.documents) != 0 || len(f.launched) != 0 || len(f.notes) != 0 {
+		t.Errorf("%+v", f)
+	}
+}
+
+// elsewhere resolves every path to one other.
+type elsewhere struct {
+	*fakes
+	path string
+}
+
+func (e elsewhere) FullPath(string) (string, error) { return e.path, nil }
+
+// TestADocumentIsHeldToTheSameChecksAsAModel: a folder, a missing file, a
+// path out of the library, a print folder, a name that a program could read
+// as something else, and no file named.
+func TestADocumentIsHeldToTheSameChecksAsAModel(t *testing.T) {
+	unsafe := "a\uff02 \uff02b.pdf"
+	f := &fakes{bestFit: true, files: map[string]bool{`\\tower\stl_lib\anime\folder.pdf`: false, `\\tower\stl_lib\anime\` + unsafe: true,
+		`\\tower\secret.pdf`: true, strings.ToLower(printsFolder) + `\notes.txt`: true}}
+	o := printsOpener(f)
+	for name, c := range map[string]struct {
+		request protocol.Request
+		want    string
+	}{
+		"a folder":             {documentRequest(libraryRoot, "Anime", "folder.pdf"), protocol.ErrNotFound},
+		"a missing file":       {documentRequest(libraryRoot, "Anime", "missing.pdf"), protocol.ErrNotFound},
+		"out of the library":   {documentRequest(libraryRoot, "..", "secret.pdf"), protocol.ErrOther},
+		"no such library":      {documentRequest("/mnt/elsewhere", "readme.txt"), protocol.ErrNotMapped},
+		"a print folder":       {documentRequest(printsRoot, "notes.txt"), protocol.ErrNotMapped},
+		"an unsafe name":       {documentRequest(libraryRoot, "Anime", unsafe), protocol.ErrOther},
+		"no path":              {protocol.Request{ID: "d2", Kind: protocol.KindOpenDocument, LibraryRoot: libraryRoot, File: &protocol.File{Name: "x.pdf"}}, protocol.ErrOther},
+		"no file named":        {protocol.Request{ID: "d3", Kind: protocol.KindOpenDocument, LibraryRoot: libraryRoot, Path: []string{"x.pdf"}}, protocol.ErrOther},
+		"another stream of it": {documentRequest(libraryRoot, "Anime", "setup.exe:x.pdf"), protocol.ErrOther},
+	} {
+		if result := o.Handle(c.request); result.OK || result.Error != c.want {
+			t.Errorf("%s: %+v, want %s", name, result, c.want)
+		}
+	}
+	f.files[`\\tower\stl_lib\anime\readme.md`] = true
+	f.fail = errors.New("the desktop found no program that opens the file")
+	if result := o.Handle(documentRequest(libraryRoot, "Anime", "readme.md")); result.Error != protocol.ErrLaunchFailed ||
+		!strings.Contains(result.Detail, "no program") {
+		t.Errorf("no program for it: %+v", result)
+	}
+	if len(f.documents) != 0 || len(f.notes) != 0 {
+		t.Errorf("%+v", f)
 	}
 }

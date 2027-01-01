@@ -147,6 +147,47 @@ def test_a_zip_member_unzip_cannot_even_name_is_still_found(tmp_path):
     assert damaged_zip_members(archive) == ["pack/broken.stl"]
 
 
+def _stored_zip_with_a_wrong_byte(path: Path, damaged: str, names: tuple[str, ...], data: bytes) -> None:
+    """A member stored without compression, one byte of it changed: it
+    unpacks to its full length, and only its checksum tells."""
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as zf:
+        for name in names:
+            zf.writestr(name, data)
+        info = zf.getinfo(damaged)
+    raw = bytearray(path.read_bytes())
+    raw[info.header_offset + 30 + len(info.filename.encode()) + len(data) // 2] ^= 0xFF
+    path.write_bytes(raw)
+
+
+@pytest.mark.parametrize("damaged", ["pack/first.stl", "pack/the second.stl"])
+def test_the_last_file_of_a_zip_is_not_blamed_for_the_damage_of_another(tmp_path, damaged):
+    """unzip's own words, from the real program: the names on stdout, and
+    " bad CRC ..." on stderr without a name. Read as one text, the last
+    name on stdout ran on into the message, so the last file unpacked was
+    called damaged, and deleted from the pack."""
+    archive = tmp_path / "t.zip"
+    names = ("pack/first.stl", "pack/the second.stl", "pack/the last.stl")
+    _stored_zip_with_a_wrong_byte(archive, damaged, names, b"solid " * 100)
+    dest = tmp_path / "dest"
+    dest.mkdir()
+
+    result = extract_zip(archive, dest)
+
+    assert result.exit_code == 2 and "bad CRC" in result.stderr
+    assert checksum_failures(result, "zip", dest) == []
+    assert checksum_failures(result, "zip", dest, damaged_zip_members(archive)) == [damaged]
+
+
+@pytest.mark.parametrize("ext", ["zip", "7z", "rar"])
+def test_what_the_two_streams_say_is_not_read_as_one_line(ext, dest):
+    result = ExtractResult(
+        success=False, warning=False, exit_code=2,
+        stdout=f"  inflating: {dest}/sub dir/keep me.stl  \n", stderr=" bad CRC 128f4cfb  (should be ddc05213)\n",
+    )
+
+    assert checksum_failures(result, ext, dest) == []
+
+
 def test_an_unopenable_zip_reports_no_damaged_members(tmp_path):
     """"Unopenable" is not "every member is damaged" - it is knowing
     nothing, and the caller has to fail the unit rather than accept a

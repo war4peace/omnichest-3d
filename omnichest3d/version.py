@@ -6,7 +6,7 @@ would show the old number until somebody installed the package again.
 """
 
 #: `.dev0` stands after the number until that version is released.
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 
 
 def shown() -> str:

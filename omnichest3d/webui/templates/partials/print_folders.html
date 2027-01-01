@@ -3,7 +3,8 @@
    leaves the Prints page; Add takes a folder typed or found with Browse….
    An Add that would take prints off the Prints page is not made: the row
    says how many, and Add it… opens the same question. The whole row is
-   what Add answers with (webui/routes_folders.py). #}
+   what Add answers with (webui/routes_folders.py). A folder that is not
+   there has a box for its new path, as a library set aside has. #}
 {% import "_macros.html" as macros %}
 {% set base = "setting-" ~ row.slug %}
 <div class="setting" id="{{ base }}">
@@ -17,6 +18,21 @@
       {%- if not folder.there %} <span class="job-error">not there</span>{% endif %}
       <a href="/admin/settings/print-folders/remove?{{ {'path': folder.path} | urlencode }}"
          data-fetch-modal="Remove print folder?">Remove…</a>
+      {% if not folder.there %}
+      {% set refused = moving == folder.number %}
+      <form class="print-folder-path" method="post" action="/admin/settings/print-folders/{{ folder.number }}/path"
+            hx-post="/admin/settings/print-folders/{{ folder.number }}/path" hx-target="#{{ base }}" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label for="print-folder-{{ folder.number }}">New path:</label>
+        <input type="text" id="print-folder-{{ folder.number }}" name="path" value="{{ typed if refused else folder.path }}"
+               autocomplete="off" spellcheck="false"{% if refused %} aria-invalid="true" class="is-invalid"{% endif %}>
+        <a class="button secondary" href="/admin/folders?purpose=print-folder-path&amp;item={{ folder.number }}"
+           data-fetch-modal="Choose a folder">Browse…</a>
+        <button type="submit">Use this path</button>
+        {% call macros.help("print-folder-" ~ folder.number ~ "-help", "About New path", mark="i") %}The prints of this folder keep their links and history.{% endcall %}
+      </form>
+      {% if refused %}<p class="name-cell-error" role="alert">{{ error }}</p>{% endif %}
+      {% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -27,13 +43,13 @@
         hx-post="/admin/settings/print-folders/add" hx-target="#{{ base }}" hx-swap="outerHTML">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label for="print-folder-path">Add a folder</label>
-    <input type="text" id="print-folder-path" name="path" value="{{ typed }}" placeholder="/prints"
+    <input type="text" id="print-folder-path" name="path" value="{{ '' if moving else typed }}" placeholder="/prints"
            autocomplete="off" spellcheck="false"
-           {%- if error %} aria-invalid="true" class="is-invalid"{% endif %}>
+           {%- if error and not moving %} aria-invalid="true" class="is-invalid"{% endif %}>
     <a href="/admin/folders?purpose=print-folder" data-fetch-modal="Choose a folder">Browse…</a>
     <button type="submit">Add</button>
   </form>
-  {% if error %}<p class="name-cell-error" role="alert">{{ error }}</p>{% endif %}
+  {% if error and not moving %}<p class="name-cell-error" role="alert">{{ error }}</p>{% endif %}
   {% if waiting %}
   <p class="setting-effect" role="alert">
     Not added yet: this would take {{ '{:,}'.format(waiting) }} print{{ '' if waiting == 1 else 's' }} off the

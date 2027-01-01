@@ -122,3 +122,30 @@ def test_a_folder_typed_is_added_in_place(browser, shares):
     row.get_by_role("button", name="Add", exact=True).click()
     expect(page.locator("#setting-print-folders .print-folders code")).to_have_text(str(tmp_path / "prints"))
     expect(page.locator("#print-folder-path")).to_have_value("")
+
+
+def test_a_print_folder_that_moved_gets_its_new_path_in_place(browser, shares):
+    base, tmp_path = shares
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    login(page, base)
+    page.goto(f"{base}/admin/settings")
+    row = page.locator("#setting-print-folders")
+    row.locator("#print-folder-path").fill(str(tmp_path / "prints"))
+    row.get_by_role("button", name="Add", exact=True).click()
+    expect(row.locator(".print-folders code")).to_have_text(str(tmp_path / "prints"))
+    (tmp_path / "prints").rename(tmp_path / "gcode")
+    page.reload()
+
+    box = row.get_by_label("New path:")
+    box.fill(str(tmp_path / "nowhere"))
+    row.get_by_role("button", name="Use this path").click()
+    expect(row.get_by_role("alert")).to_contain_text(f"There is no folder at {tmp_path / 'nowhere'}")
+    expect(box).to_have_value(str(tmp_path / "nowhere"))
+    row.scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path / "print-folder-path.png"))
+
+    box.fill(str(tmp_path / "gcode"))
+    row.get_by_role("button", name="Use this path").click()
+    expect(row.locator(".print-folders code")).to_have_text(str(tmp_path / "gcode"))
+    expect(row.get_by_label("New path:")).to_have_count(0)
+    page.close()

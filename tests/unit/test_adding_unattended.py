@@ -437,6 +437,28 @@ def test_an_adding_that_stops_is_a_warning_with_resume(client, tmp_path, monkeyp
     assert not client.app.state.library_line.look()
 
 
+def test_a_resumed_adding_is_running_before_it_leaves_the_line(client, tmp_path, monkeypatch):
+    """The other way round, a page drawn between the two showed the warning
+    that Resume had just answered."""
+    monkeypatch.setattr(import_mod, "_covers", lambda *args: 1 / 0)
+    _add_all(client, tmp_path / "Other")
+    monkeypatch.undo()
+    stopped = []
+    real = library_db.leave_line
+
+    def leaves(conn, folder_id):
+        left = real(conn, folder_id)
+        stopped.append([row["folder_id"] for row in library_db.addings_left_at(conn, "failed")])
+        return left
+
+    monkeypatch.setattr(library_db, "leave_line", leaves)
+    _post(client, f"/admin/libraries/{OTHER}/resume")
+    _wait(client.app.state.import_jobs)
+
+    assert stopped == [[]]
+    assert _latest(client.config, OTHER)["ready_at"]
+
+
 def test_the_warning_is_there_after_a_restart(client, tmp_path):
     conn = _conn(client.config)
     try:

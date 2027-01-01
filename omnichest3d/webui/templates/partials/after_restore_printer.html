@@ -1,0 +1,19 @@
+{# One printer's row on the page After the restore
+   (webui/routes_after_restore.py). The key is never written back into the
+   page: the box says only whether one is set, as on the printer's own page
+   (partials/printer_field.html). #}
+<tr id="printer-{{ printer.id }}">
+  <td>{{ printer.name }}</td>
+  <td>
+    <form method="post" action="/admin/after-restore/printers/{{ printer.id }}/key" class="after-restore-key"
+          hx-post="/admin/after-restore/printers/{{ printer.id }}/key" hx-trigger="change, submit"
+          hx-target="closest tr" hx-swap="outerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="password" name="key" value="" autocomplete="new-password" aria-label="API key of {{ printer.name }}"
+             placeholder="{{ 'a key is set' if printer.done else 'a key is needed' }}"{% if error %} class="is-invalid" aria-invalid="true"{% endif %}>
+      {% if printer.done %}<span class="after-restore-done" role="status" aria-label="Saved">✓</span>{% endif %}
+      <noscript><button type="submit">Save</button></noscript>
+    </form>
+    {% if error %}<p class="name-cell-error" role="alert">{{ error }}</p>{% endif %}
+  </td>
+</tr>

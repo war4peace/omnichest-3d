@@ -43,9 +43,11 @@ func TestAnAppImageIsItsSlicerByItsFileName(t *testing.T) {
 		"CrealityPrint-ubuntu2404-wayland-V7.2.1.5276-x86_64-Beta.AppImage": "crealityprint",
 		"SuperSlicer_2.5.59.13_linux64_240701.tar.zip":                      "",
 		"CrealityPrint-Linux-flatpak_V7.3.3-Release_x86_64.flatpak":         "",
-		"Cura.AppImage": "",
-		"UltiMaker-Cura-5.14.0-linux-X64.AppImage.zs-old": "",
-		"UltiMaker-Cura-5.14.0-linux-X64.zsync":           "",
+		"UVtools_linux-x64_v7.2.5.AppImage":                                 "uvtools",
+		"UVtools_linux-arm64_v7.2.5.AppImage":                               "uvtools",
+		"Cura.AppImage":                                                     "",
+		"UltiMaker-Cura-5.14.0-linux-X64.AppImage.zs-old":                   "",
+		"UltiMaker-Cura-5.14.0-linux-X64.zsync":                             "",
 	} {
 		recipe, _ := RecipeForAppImage(name)
 		if recipe.ID != want {
@@ -68,6 +70,7 @@ func TestAnAppImagesVersionIsTheSlicersOwn(t *testing.T) {
 		// A pattern without a group: the first dotted number.
 		"UltiMaker-Cura-5.14.0-linux-X64.AppImage":           "5.14.0",
 		"LycheeSlicer-8.0.5-linux-x86_64.GLIBC-235.AppImage": "8.0.5",
+		"UVtools_linux-x64_v7.2.5.AppImage":                  "7.2.5",
 	} {
 		recipe, ok := RecipeForAppImage(name)
 		if !ok {
@@ -125,7 +128,8 @@ func TestALinuxSlicerIsLabelledWithItsForm(t *testing.T) {
 		t.Error("an install with no version says its form")
 	}
 	list := Active([]Found{flathub}, Settings{})
-	if len(list) != 1 || list[0].Label() != "PrusaSlicer 2.9.7, Flathub" || list[0].Form != "Flathub" {
+	if len(list) != 2 || list[0].Label() != "PrusaSlicer 2.9.7, Flathub" || list[0].Form != "Flathub" ||
+		list[1].Label() != "PrusaSlicer G-code Viewer 2.9.7, Flathub" {
 		t.Fatalf("%+v", list)
 	}
 	if (Slicer{Name: "CHITUBOX", Version: "1.9.5"}).Label() != "CHITUBOX 1.9.5" {

@@ -17,6 +17,7 @@ stays.
     <label for="library-{{ library.id }}-path">Path:</label>
     <input type="text" id="library-{{ library.id }}-path" name="path" value="{{ aside_typed or library.path }}"
            autocomplete="off" spellcheck="false"{% if aside_error %} class="is-invalid" aria-invalid="true"{% endif %}>
+    <a class="button secondary" href="/admin/folders?purpose=set-aside&amp;item={{ library.id }}" data-fetch-modal="Choose a folder">Browse…</a>
     <button type="submit">Use this path</button>
     {% call macros.help("library-" ~ library.id ~ "-path-help", "About Path", mark="i") %}Brings the library back. If its folder is now at another path, type that path first. The packs keep their tags, marks and thumbnails.{% endcall %}
   </form>

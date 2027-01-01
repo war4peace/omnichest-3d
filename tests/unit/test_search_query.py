@@ -2,6 +2,7 @@ import pytest
 
 from omnichest3d.library_db import Term
 from omnichest3d.webui.search_query import (
+    extension_to_like,
     glob_to_like,
     parse_search_query,
     split_terms,
@@ -29,12 +30,42 @@ def test_quoted_value_is_one_token():
 
 
 def test_each_key_fills_its_own_field():
-    """The four text keys partition what a bare term unions."""
-    q = parse_search_query("name:dragon tag:canon model:base")
+    """The text keys narrow what a bare term unions."""
+    q = parse_search_query("name:dragon tag:canon model:base file:seat.ctb ext:pdf")
     assert q.name_terms == [Term("dragon")]
     assert q.tag_terms == [Term("canon")]
     assert q.model_terms == [Term("base")]
+    assert q.file_terms == [Term("seat.ctb")]
+    assert q.ext_terms == [Term("pdf")]
     assert q.any_terms == []
+
+
+@pytest.mark.parametrize("typed", ["ext:ctb", "ext:.ctb", "ext:*.ctb", "EXT:ctb"])
+def test_an_extension_is_read_with_or_without_its_dot(typed):
+    q = parse_search_query(typed)
+
+    assert q.ext_terms == [Term("ctb")]
+    assert q.unrecognized == []
+
+
+def test_an_extension_of_two_parts_and_its_opposite():
+    assert parse_search_query("ext:.gcode.3mf").ext_terms == [Term("gcode.3mf")]
+    assert parse_search_query("ext:!.ctb").ext_terms == [Term("ctb", negated=True)]
+
+
+@pytest.mark.parametrize("typed", ["ext:.", "ext:*.", "ext:!."])
+def test_a_dot_alone_is_no_extension(typed):
+    q = parse_search_query(typed)
+
+    assert q.ext_terms == []
+    assert q.unrecognized == [typed]
+
+
+def test_an_extension_is_a_pattern_with_nothing_around_it():
+    """`ext:ctb` must not find `seat.ctbx`, as `model:ctb` may."""
+    assert extension_to_like("ctb") == "ctb"
+    assert extension_to_like("st*") == "st%"
+    assert extension_to_like("x_t") == r"x\_t"
 
 
 def test_type_key_valid_value():
@@ -286,6 +317,14 @@ def test_the_cap_counts_every_kind_of_term_together():
     assert len(q.any_terms) == 11
 
 
+def test_the_cap_counts_files_and_extensions():
+    """Each is a look through the names of all files."""
+    q = parse_search_query(" ".join(f"file:name{n} ext:e{n}" for n in range(10)))
+
+    assert len(q.text_terms) == 12
+    assert len(q.file_terms) == len(q.ext_terms) == 6
+
+
 def test_the_term_cap_does_not_touch_the_keys_beside_it():
     q = parse_search_query("type:resin " + " ".join(f"term{n}" for n in range(20)))
 
@@ -308,10 +347,11 @@ def test_a_leading_bang_negates_a_bare_term():
     ("name:!dragon", "name_terms", Term("dragon", negated=True)),
     ("tag:!canon", "tag_terms", Term("canon", negated=True)),
     ("model:!base", "model_terms", Term("base", negated=True)),
+    ("file:!base", "file_terms", Term("base", negated=True)),
+    ("ext:!ctb", "ext_terms", Term("ctb", negated=True)),
 ])
 def test_every_key_that_matches_text_takes_the_bang(raw, field, expected):
-    """The five that match text negate; the ones that name a state do
-    not (see the test below)."""
+    """And so do the ones that name a state (see the test below)."""
     assert getattr(parse_search_query(raw), field) == [expected]
 
 

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Restore a backup - OmniChest 3D{% endblock %}
+{% block content %}
+{# The first page's other way (webui/routes_first_restore.py): the backups
+   this installation can reach, and a file from the user's computer. #}
+<h2>Set up OmniChest 3D</h2>
+<div class="setup">
+  {% with at=0, reached=-1, goes="go" %}{% include "partials/new_library/steps.html" %}{% endwith %}
+  <section class="setup-card">
+    <h3>Start</h3>
+    {% if refused %}<p class="error" role="alert">{{ refused }}</p>{% endif %}
+    {% if failure %}{% include "partials/first_restore_failure.html" %}{% endif %}
+    {% with way="restore" %}{% include "partials/setup_ways.html" %}{% endwith %}
+    <p class="setup-lead">Choose a backup. You see what the backup holds before you confirm.</p>
+
+    <h4>Backup folder</h4>
+    {% with place=here %}{% include "partials/first_restore_copies.html" %}{% endwith %}
+    {% if external %}
+    <h4>External folder</h4>
+    {% with place=external %}{% include "partials/first_restore_copies.html" %}{% endwith %}
+    {% endif %}
+
+    <h4>Your computer</h4>
+    <p class="meta">A <code>.db</code> file, or a <code>.zip</code> file if the backup has pictures.</p>
+    {% with import_url="/restore/import" %}{% include "partials/database_import.html" %}{% endwith %}
+  </section>
+</div>
+{% endblock %}

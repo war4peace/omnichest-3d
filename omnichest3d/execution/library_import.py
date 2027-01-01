@@ -1369,7 +1369,7 @@ def run_library_import(
         if folder_id is None:
             default = library_folders.default_folder(conn, config)
             if default is None:
-                raise library_folders.LibraryUnavailable(NO_LIBRARY)
+                raise library_folders.LibraryUnavailable(without_a_library(conn))
             folder_id = default.id
         # A forgotten library is walked again by its own import, and by
         # nothing else.
@@ -1394,7 +1394,6 @@ def run_library_import(
             renames = bool(latest["rename_packs"])
             cleanup = tuple(filter(None, latest["cleanup_steps"].split(",")))
             packs_checked = latest["packs_checked"]
-            library_db.leave_line(conn, folder_id)
         else:
             stages = [StageState(key) for key, _ in STAGES]
             first = _wants_review(conn, folder_id)
@@ -1409,6 +1408,10 @@ def run_library_import(
             )
             tracker.begin(import_id, stages, folder_id)
         _save(conn, tracker, RUNNING)
+        # Only once it is running: an adding that failed and is in no line has
+        # stopped, and a page drawn between the two said so again. A new one
+        # left the line as it was recorded.
+        library_db.leave_line(conn, folder_id)
         # Between stage boundaries the counts are written at most once a
         # minute (SAVE_EVERY_SECONDS), from this thread and connection -
         # as paused, once Pause has been pressed, so a timed save in the
@@ -1505,6 +1508,15 @@ def run_library_import(
 #: Why intake is closed while there is no library at all, as a fresh
 #: container starts.
 NO_LIBRARY = "There is no library yet. Add one on the Libraries page first."
+#: And while there are libraries, all set aside, as a restore on another
+#: machine can leave them: the folder added at its new path would be a second
+#: library beside the first.
+ALL_SET_ASIDE = "Every library is set aside. Bring a library back, or add a new library, on the Libraries page."
+
+
+def without_a_library(conn: sqlite3.Connection) -> str:
+    """Which of the two it is, once no library is in use."""
+    return ALL_SET_ASIDE if any(f.forgotten_at is None for f in library_folders.folders(conn)) else NO_LIBRARY
 
 
 def intake_refusal(conn: sqlite3.Connection, config: Config | None = None) -> str | None:
@@ -1529,7 +1541,8 @@ def intake_refusal(conn: sqlite3.Connection, config: Config | None = None) -> st
     would fail each such download at the move, half-way through, or file it
     into the empty mount point of a share that is not mounted. It opens again
     when the share is back or another library is made the default. With no
-    library at all it stays closed, NO_LIBRARY, until one is added.
+    library in use at all it stays closed (without_a_library) until one is
+    added or brought back.
     """
     in_use = [f for f in library_folders.folders(conn) if f.set_aside_at is None]
     libraries = [(f.id, f.label) for f in in_use if f.forgotten_at is None] if in_use else [(None, None)]
@@ -1540,7 +1553,7 @@ def intake_refusal(conn: sqlite3.Connection, config: Config | None = None) -> st
     if config is not None:
         default = library_folders.default_folder(conn, config)
         if default is None:
-            return NO_LIBRARY
+            return without_a_library(conn)
         return library_folders.refusal(conn, default, consequence=library_folders.NO_NEW_PACKS).sentence
     return None
 

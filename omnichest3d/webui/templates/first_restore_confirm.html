@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Restore a backup - OmniChest 3D{% endblock %}
+{% block content %}
+{# What a backup holds, before it is restored from the first page
+   (webui/routes_first_restore.py). Admin -> Database compares it with the
+   database as it is now (partials/database_restore.html); here there is
+   nothing to compare it with, and nothing to lose. #}
+<h2>Set up OmniChest 3D</h2>
+<div class="setup">
+  {% with at=1, reached=-1, goes="go" %}{% include "partials/new_library/steps.html" %}{% endwith %}
+  <section class="setup-card">
+    <h3>Restore this backup?</h3>
+    <p class="meta">{% if upload %}{{ copy.name }}, made{% else %}Made{% endif %} <time datetime="{{ taken }}">{{ taken }}</time>, {{ copy.holds_said | lower }}.</p>
+    {% if refusal %}<p class="error" role="alert">{{ refusal }}</p>{% endif %}
+    {% if summary %}
+    <table class="model-list database-restore">
+      <tbody>
+        <tr><th scope="row">Libraries</th><td>{{ "{:,}".format(summary.copy.libraries) }}</td></tr>
+        <tr><th scope="row">Packs</th><td>{{ "{:,}".format(summary.copy.packs) }}</td></tr>
+        <tr><th scope="row">Models</th><td>{{ "{:,}".format(summary.copy.models) }}</td></tr>
+        <tr><th scope="row">Accounts</th><td>{{ "{:,}".format(summary.copy.users) }}</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      {% if summary.copy.users %}
+      <li>The server restarts. Sign in with an account and a password from this backup.</li>
+      {% else %}
+      <li>The server restarts. This backup has no accounts, so you create an admin account after the restart.</li>
+      {% endif %}
+      <li>The files in your libraries are not touched.</li>
+    </ul>
+    {% endif %}
+    <form method="post" action="{{ restore_url }}" class="database-restore-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if summary and not refusal %}{% include "partials/restore_thumbnails.html" %}{% endif %}
+      <div class="setup-foot">
+        {% if upload %}
+        <button type="submit" class="secondary" formaction="/restore/uploads/{{ upload }}/discard">Discard the upload</button>
+        {% else %}
+        <a class="button secondary" href="/restore">Choose another backup</a>
+        {% endif %}
+        {% if summary and not refusal %}
+        <button type="submit" class="setup-next" data-pending-label="Checking the backup…">Restore this backup</button>
+        {% endif %}
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}

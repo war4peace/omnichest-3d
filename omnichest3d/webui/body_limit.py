@@ -24,10 +24,10 @@ is a wait at the models' own limits, 32 slicers and 64 library roots of
 three bytes a letter. The largest form is a selection of packs: every
 pack of an 11,723-pack library is 120 KB.
 
-**But one route, the database's upload** (`UPLOAD`), which is gigabytes
-by design. It takes no form: it reads its stream itself, after it knows
-that an admin is calling, and bounds it by the room free
-(routes_admin_database.import_copy).
+**But the database's upload**, at its two addresses (`UPLOADS`), which is
+gigabytes by design. It takes no form: it reads its stream itself, after
+it knows that an admin is calling, or that no account exists yet, and
+bounds it by the room free (routes_admin_database.received_upload).
 """
 
 from __future__ import annotations
@@ -38,8 +38,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 #: routes_helper_api's prefix, whose refusals are JSON.
 HELPER_API = "/api/helper/v1"
 
-#: The one route whose body is not bounded here.
-UPLOAD = "/admin/database/import"
+#: The routes whose body is not bounded here: Import on Admin -> Database,
+#: and on the first page while no account exists.
+UPLOADS = frozenset({"/admin/database/import", "/restore/import"})
 
 #: The largest body a request may carry.
 MAX_BODY = 1024 * 1024
@@ -57,7 +58,7 @@ class BodyLimit:
         self.limit = limit
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["path"] == UPLOAD or not _has_body(scope):
+        if scope["type"] != "http" or scope["path"] in UPLOADS or not _has_body(scope):
             await self.app(scope, receive, send)
             return
         length = _content_length(scope)

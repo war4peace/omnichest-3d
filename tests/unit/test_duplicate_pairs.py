@@ -653,7 +653,7 @@ def test_a_print_recorded_on_each_side_keeps_the_side_only_for_what_a_person_lin
     # A person confirmed which model the one that goes printed.
     conn.execute(
         "INSERT INTO print_job_objects (print_job_id, name, model_id, pack_id, link_state, confirmed_at) "
-        "VALUES (?, 'bb1', ?, ?, 'confirmed', 'then')",
+        "VALUES (?, 'bb1', ?, ?, 'unique', 'then')",
         (job, _model(conn, going, "bb1.stl"), going),
     )
     conn.commit()

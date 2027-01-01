@@ -2,7 +2,8 @@
 
 Click a pack's name or thumbnail to open its page. The page shows the cover and
 the tags at the top, and the models below. If the pack holds documents, such as
-instructions, the page has a second tab for the documents.
+instructions, the page has a tab for the documents. If the pack holds sliced files,
+the page has a tab for the sliced files.
 
 ![The page of a pack, with its cover, its tags and its models](pictures/pack-page.webp)
 
@@ -55,11 +56,31 @@ tool does not load pictures from the internet.
 
 ![The Documents tab of a pack, with two PDFs and two text files](pictures/pack-page-documents.webp)
 
+- **Open** beside a document opens the document in a program on your computer. **Open**
+  needs the [helper](slicer.md#open-a-document).
 - **Download** beside a document saves the file.
 - Check up to 200 documents and press **Download selected (.zip)** to save just
   those.
-- **Filter this pack's files** looks for the names of files and folders, on both
-  tabs. The text inside the documents is not searched.
+- **Filter this pack's files** looks for the names of files and folders, on every
+  tab. The text inside the documents is not searched.
+
+## Open or download the sliced files
+
+If the pack holds files that are already sliced for a printer, such as `.gcode` or
+`.ctb` files, the page has a **Sliced files** tab. The tab shows the name, the folder
+and the size of each sliced file.
+
+![The Sliced files tab of a pack, with the Open menu of a sliced file](pictures/pack-page-sliced.webp)
+
+- **Open…** beside a sliced file opens the file in a program on your computer, such as
+  *PrusaSlicer G-code Viewer*. **Open…** needs the
+  [helper](slicer.md#open-a-sliced-file).
+- **Download** beside a sliced file saves the file.
+- Check up to 200 sliced files and press **Download selected (.zip)** to save just
+  those.
+
+A `.gcode.3mf` file from Bambu Studio or OrcaSlicer is a sliced file too. The file holds
+G-code and no model, so the file is not on the **Models** tab.
 
 ## Mark what you printed
 

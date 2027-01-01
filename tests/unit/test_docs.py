@@ -409,6 +409,8 @@ _UNRAIDS = {
     "Install",
     "apply update",
 }
+#: Names of the Mac's own System Settings.
+_MACS = {"Files & Folders", "Network Volumes", "Privacy & Security", "System Settings"}
 #: Names a template puts together from a value: these packs' number stands
 #: in the middle, and the Log page's levels are listed by Python.
 _COMPOSED = {"Forget all", "Forget these", "WARNING and above"}
@@ -476,7 +478,7 @@ def test_every_name_the_manual_shows_in_bold_is_in_the_tool():
     missing = {
         f"{path.name}: {name}"
         for path in MANUAL.glob("*.md")
-        for name in _names_in_bold(path.read_text()) - _UNRAIDS - _COMPOSED
+        for name in _names_in_bold(path.read_text()) - _UNRAIDS - _MACS - _COMPOSED
         if name.lower() not in said
     }
     assert sorted(missing) == []

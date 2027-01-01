@@ -29,7 +29,7 @@ import logging
 import os
 import sqlite3
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -828,6 +828,41 @@ def remove(conn: sqlite3.Connection, config: Config, library: LibraryFolder) -> 
     return REMOVED
 
 
+def holds_one_of(folder: Path, wanted: Iterable[str]) -> bool:
+    """Whether any of the paths `wanted`, each below `folder`, is there.
+    Only one whose first folder is in `folder`'s own listing is asked for:
+    a wrong folder is told by that listing, however many are wanted."""
+    try:
+        with os.scandir(folder) as entries:
+            names = {entry.name for entry in entries}
+    except OSError:
+        return False
+    return any(path.partition("/")[0] in names and os.path.lexists(folder / path) for path in wanted)
+
+
+def below(root: Path | str, paths: Iterable[str]) -> list[str]:
+    """`paths` as they are below `root`, those that are."""
+    prefix = str(root).rstrip("/") + "/"
+    return [path[len(prefix):] for path in paths if path.startswith(prefix)]
+
+
+def new_place(
+    conn: sqlite3.Connection, config: Config, library: LibraryFolder, text: str
+) -> tuple[Path, int | None]:
+    """The path typed for a library, once the library can be there, and
+    the empty library already listed there that it takes the place of, if
+    any. LibraryRefused with the sentence otherwise."""
+    typed = os.path.normpath(str(text).strip()) if str(text).strip().startswith("/") else str(text).strip()
+    there = folder_at(conn, typed)
+    absorbing = None
+    if there is not None and there.id != library.id:
+        if library_db.pack_count_in_library_folder(conn, there.id):
+            raise LibraryRefused(f"{typed} is already the library “{there.label}”, which holds packs.")
+        absorbing = there.id
+    path = checked_path(conn, config, typed, keep=tuple(i for i in (library.id, absorbing) if i is not None))
+    return path, absorbing
+
+
 def repoint(conn: sqlite3.Connection, config: Config, library: LibraryFolder, text: str) -> tuple[int, int]:
     """A set-aside library's share at a new container path: its path, and
     every pack's and print job's under it, rewritten in one transaction
@@ -839,18 +874,18 @@ def repoint(conn: sqlite3.Connection, config: Config, library: LibraryFolder, te
     taken over, so the variable's new path and the old library's packs
     end up one library. The library is the variable's when the variable
     names the new path, and the page's otherwise. Its own path, given
-    again, simply brings it back."""
+    again, simply brings it back.
+
+    A folder with none of the library's packs is refused: the next
+    refresh would find every pack of it missing, and take what is there
+    for new packs."""
     if library.set_aside_at is None:
         raise LibraryRefused(f"“{library.label}” is in use: only a library set aside can be given a new path.")
     sync(conn, config)
-    typed = os.path.normpath(str(text).strip()) if str(text).strip().startswith("/") else str(text).strip()
-    there = folder_at(conn, typed)
-    absorbing = None
-    if there is not None and there.id != library.id:
-        if library_db.pack_count_in_library_folder(conn, there.id):
-            raise LibraryRefused(f"{typed} is already the library “{there.label}”, which holds packs.")
-        absorbing = there.id
-    path = checked_path(conn, config, typed, keep=tuple(i for i in (library.id, absorbing) if i is not None))
+    path, absorbing = new_place(conn, config, library, text)
+    packs = below(library.path, library_db.pack_paths_in_library_folder(conn, library.id))
+    if packs and not holds_one_of(path, packs):
+        raise LibraryRefused(f"No pack of {library.label} is in {path}. The path was not changed.")
     configured = {str(p) for p in config.library_paths}
     origin = library_db.ORIGIN_ENVIRONMENT if str(path) in configured else library_db.ORIGIN_PAGE
     rewritten = library_db.repoint_library_folder(conn, library.id, str(path), origin=origin, absorbing=absorbing)

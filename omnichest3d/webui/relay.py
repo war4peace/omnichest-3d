@@ -98,6 +98,14 @@ KIND_OPEN_DOWNLOADS = "open_downloads"
 # A print's file, selected in its folder: a print's Open folder. Its
 # root is a library's or a print folder's, which a helper keeps apart.
 KIND_SHOW_PRINT = "show_print"
+# A file already sliced for a printer, opened in one program: the Open...
+# menu of the Sliced files tab and of a print. Its root is a library's or a
+# print folder's, as show_print's is.
+KIND_OPEN_SLICED = "open_sliced"
+# A document of a library, opened in the client's default program for it: Open
+# on the Documents tab. It names no program, and a helper opens only the three
+# endings it knows as documents.
+KIND_OPEN_DOCUMENT = "open_document"
 KINDS = frozenset(
     {
         KIND_OPEN,
@@ -107,6 +115,8 @@ KINDS = frozenset(
         KIND_SHOW_FILE,
         KIND_OPEN_DOWNLOADS,
         KIND_SHOW_PRINT,
+        KIND_OPEN_SLICED,
+        KIND_OPEN_DOCUMENT,
     }
 )
 

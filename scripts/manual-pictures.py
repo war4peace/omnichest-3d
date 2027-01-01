@@ -24,7 +24,10 @@ import contextlib
 import functools
 import importlib.util
 import io
+import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -233,6 +236,77 @@ def _first_setup(browser, out: Path) -> None:
         _view(tool, "first-setup-library", 900, out=out)
 
 
+# --- docs/manual/backups.md ---
+
+
+def _first_restore(browser, out: Path) -> None:
+    """The first page of an empty tool that finds the backups of another."""
+    from omnichest3d import database_copies
+    from omnichest3d.config import Config
+
+    with tempfile.TemporaryDirectory(prefix="omnichest-backups-") as kept, studio._tool(browser, _files()) as old:
+        root = old.library.parent.parent
+        config = Config(
+            stl_dl_path=root / "downloads", stl_tmp_path=root / "scratch", stl_out_path=None,
+            config_path=root / "config", log_level="INFO", backup_folder=Path(kept),
+            free_space_floor_gb=0.0, free_space_safety_margin=1.15,
+        )
+        # The days are made up: three nights' backups cannot be waited for.
+        for day, with_pictures in (("08", False), ("09", True), ("10", True)):
+            made = database_copies.make_copy(config, with_pictures=with_pictures, made_by="daily")
+            database_copies._write_meta(made.library_file, "backup_taken_at", f"2027-01-{day}T03:00:00+00:00")
+            made.path.rename(made.path.with_name(made.path.name.replace("omnichest3d-", f"omnichest3d-{day}-")))
+        with studio._started(browser, _files()) as tool:
+            shutil.copytree(kept, tool.library.parent.parent / "config" / "backups")
+            tool.go("/restore")
+            _view(tool, "first-restore", 720, out=out)
+
+
+def _after_restore(browser, out: Path) -> None:
+    """What a restore left to do: a library and the print folder at another
+    path, and a printer without its key."""
+    from omnichest3d import after_restore, library_db
+
+    with studio._tool(browser, _files()) as tool:
+        libraries = tool.library.parent
+        root = libraries.parent
+        (root / "gcode").mkdir()
+        (root / "gcode" / "moon lamp.gcode").write_text("; a print\n")
+        conn = library_db.connect(root / "config")
+        try:
+            library_db.set_library_folders_aside(conn, [tool.library_id])
+            library_db.set_setting(conn, "print_archive_paths", str(root / "prints"), user_id=None)
+            with conn:
+                conn.execute(
+                    "INSERT INTO print_jobs (path, size_bytes, modified_at, read_at) VALUES (?, 1, '2027', '2027')",
+                    (str(root / "prints" / "moon lamp.gcode"),),
+                )
+            printer = library_db.add_printer(conn, "Prusa MK4", "fdm", moonraker_url="http://127.0.0.1:9")
+            library_db.set_printer_moonraker_key(conn, printer, "")
+            library_db.set_meta(conn, after_restore.NOTE, json.dumps({
+                "name": "omnichest3d.db", "taken": "2027-01-10T03:00:00+00:00",
+                "libraries": [{"id": tool.library_id, "path": str(tool.library)}],
+                "print_folders": [{"path": str(root / "prints"), "now": None}],
+                "printers": [printer],
+            }))
+        finally:
+            conn.close()
+        tool.library.rename(libraries / "3d-models")
+        tool.go("/admin/after-restore")
+        # The temporary folder shown as the container it stands for.
+        tool.page.evaluate(
+            """root => {
+              const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+              while (walk.nextNode()) { walk.currentNode.data = walk.currentNode.data.replaceAll(root, ''); }
+              for (const box of document.querySelectorAll('.after-restore-path input[type=text]')) {
+                box.value = box.value.replaceAll(root, '');
+              }
+            }""",
+            str(root),
+        )
+        _view(tool, "after-restore", 960, out=out)
+
+
 # --- the other pages, one library for all of them ---
 
 HOME = {
@@ -257,8 +331,10 @@ TAGS = {
 SLICERS = [
     {"id": "prusaslicer", "name": "PrusaSlicer", "version": "2.9.6", "technologies": ["fdm"],
      "formats": ["stl", "3mf", "obj", "step"]},
+    {"id": "prusa-gcodeviewer", "name": "PrusaSlicer G-code Viewer", "version": "2.9.6", "technologies": ["fdm"],
+     "formats": ["gcode", "bgcode"]},
     {"id": "orcaslicer", "name": "OrcaSlicer", "version": "2.4.3", "technologies": ["fdm"],
-     "formats": ["stl", "3mf", "obj", "step"]},
+     "formats": ["stl", "3mf", "obj", "step", "gcode"]},
     {"id": "lychee", "name": "Lychee Slicer", "version": "7.6.6", "technologies": ["resin"],
      "formats": ["stl", "obj"]},
 ]
@@ -345,6 +421,15 @@ def _sliced(shape, objects: list[str], *, printer: str, filament: str, color: st
     ]).encode()
 
 
+def _sliced_in_pack(pack: Path) -> None:
+    """Sliced files beside the models, as their maker ships them."""
+    studio._put(pack, {
+        "sliced/Spiral vase_0.2mm_PETG_3h46m.gcode": b"; G-code\nG1 X100 Y100 E1.2\n" * 90_000,
+        "sliced/Spiral vase_0.3mm_PLA_2h10m.gcode": b"; G-code\nG1 X100 Y100 E1.2\n" * 61_000,
+        "sliced/Spiral vase_plate_1.gcode.3mf": _zip({"Metadata/plate_1.gcode": os.urandom(900_000)}),
+    })
+
+
 def _prints(folder: Path) -> None:
     put = {
         "Vases/spiral_vase.gcode": _sliced(
@@ -418,7 +503,8 @@ def _helper(tool) -> Iterator[None]:
         tool.base, At, computer="OFFICE-PC", account="Admin", slicers=SLICERS,
         # Newer than any helper served, so no page offers an update.
         helper={"version": "99.0", "platform": "windows",
-                "kinds": ["open", "identify", "open_folder", "open_models", "show_file"]},
+                "kinds": ["open", "identify", "open_folder", "open_models", "show_file", "open_sliced",
+                          "open_document"]},
     )
     try:
         yield
@@ -499,6 +585,10 @@ def _tour(browser, out: Path) -> None:
         page.locator(".modal-panel [data-viewer-state=ready]").wait_for()
         page.locator(".modal-panel button[aria-label^='Change this color']").first.click()
         _view(tool, "pack-page-colors", 900, out=out)
+        _sliced_in_pack(tool.library / "Vases/Spiral Vase")
+        tool.go(_pack(tool, "Spiral Vase"))
+        page.get_by_role("button", name="Read again").click()
+        tool.wait("the sliced files", lambda: "Sliced files (3)" in _words(tool))
         with _helper(tool):
             tool.go(_pack(tool, "Moon Lamp"))
             _view(tool, "pack-page", 820, out=out)
@@ -509,6 +599,10 @@ def _tour(browser, out: Path) -> None:
             page.locator("main table").get_by_text("Open…").first.click()
             page.get_by_text("PrusaSlicer").first.wait_for()
             _view(tool, "slicer-open", 880, out=out)
+            page.get_by_role("link", name="Sliced files (3)").click()
+            page.locator("main table").get_by_text("Open…").first.click()
+            page.get_by_text("PrusaSlicer G-code Viewer").wait_for()
+            _view(tool, "pack-page-sliced", 880, out=out)
 
         tool.go("/admin/database")
         page.get_by_role("button", name="Internal").click()
@@ -528,7 +622,10 @@ def _tour(browser, out: Path) -> None:
         _view(tool, "printers", 480, out=out)
 
 
-TAKES = {"importing": _importing, "first-setup": _first_setup, "organizing": _organizing, "tour": _tour}
+TAKES = {
+    "importing": _importing, "first-setup": _first_setup, "first-restore": _first_restore,
+    "after-restore": _after_restore, "organizing": _organizing, "tour": _tour,
+}
 
 
 def main() -> None:

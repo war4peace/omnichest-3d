@@ -200,7 +200,7 @@ func TestTheTestDesktopsSlicersAreFoundWithTheirForms(t *testing.T) {
 	for _, s := range list {
 		labels = append(labels, s.Label())
 	}
-	if !slices.Equal(labels, []string{"PrusaSlicer 2.9.7, Flathub", "UltiMaker Cura 5.14.0, AppImage",
+	if !slices.Equal(labels, []string{"PrusaSlicer 2.9.7, Flathub", "PrusaSlicer G-code Viewer 2.9.7, Flathub", "UltiMaker Cura 5.14.0, AppImage",
 		"OrcaSlicer 2.5.0, Snap", "Bambu Studio 2.9.1, Flathub"}) {
 		t.Errorf("the tray shows %q", labels)
 	}
@@ -289,8 +289,9 @@ func TestTheThreeSlicersMeasuredLaterAreFound(t *testing.T) {
 			t.Errorf("OrcaSlicer's Snap is its other install: %+v", s.Alternatives)
 		}
 	}
-	if !slices.Equal(labels, []string{"PrusaSlicer 2.9.7, Flathub", "UltiMaker Cura 5.14.0, AppImage",
+	if !slices.Equal(labels, []string{"PrusaSlicer 2.9.7, Flathub", "PrusaSlicer G-code Viewer 2.9.7, Flathub", "UltiMaker Cura 5.14.0, AppImage",
 		"OrcaSlicer 2.5.3, Flathub", "Bambu Studio 2.9.1, Flathub", "SuperSlicer 2.5.59.13, AppImage",
+		"SuperSlicer G-code Viewer 2.5.59.13, AppImage",
 		"Creality Print 7.3.3.6465, AppImage"}) {
 		t.Errorf("the tray shows %q", labels)
 	}

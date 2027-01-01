@@ -76,7 +76,16 @@ from enum import StrEnum
 from itertools import groupby
 from pathlib import Path, PurePosixPath
 
-from omnichest3d import access_problems, change_list, deletions, file_head, library_db, library_folders, settings
+from omnichest3d import (
+    access_problems,
+    change_list,
+    content_kinds,
+    deletions,
+    file_head,
+    library_db,
+    library_folders,
+    settings,
+)
 from omnichest3d.cancellation import is_cancelled
 from omnichest3d.config import Config
 from omnichest3d.constants import ARCHIVE_EXTS, IMG_FOLDER_NAME, MODEL_EXTS, PRINT_FILE_EXTS, VIDEO_SIDECAR_EXTS
@@ -1042,10 +1051,10 @@ def _is_picture(name: str) -> bool:
 
 
 def holds_a_print_file(paths: Iterable[str]) -> bool:
-    """Whether any of `paths` is a sliced print job (PRINT_FILE_EXTS): not
-    a model, and not junk - a pack or a download holding one is never one
-    holding no model."""
-    return any(_ext(path.rsplit("/", 1)[-1]) in PRINT_FILE_EXTS for path in paths)
+    """Whether any of `paths` is a sliced print job (PRINT_FILE_EXTS, and a
+    plate in the container of a 3MF): not a model, and not junk - a pack or a
+    download holding one is never one holding no model."""
+    return any(content_kinds.counted_ext(path.rsplit("/", 1)[-1]) in PRINT_FILE_EXTS for path in paths)
 
 
 def _is_document(name: str) -> bool:

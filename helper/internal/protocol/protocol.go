@@ -67,6 +67,14 @@ const (
 	// folder: a print's Open folder. Its root is a library's or a print
 	// folder's.
 	KindShowPrint = "show_print"
+	// KindOpenSliced opens a file that is already sliced for a printer: the
+	// Open... menu of the Sliced files tab and of a print. Its file is in a
+	// library or in a print folder.
+	KindOpenSliced = "open_sliced"
+	// KindOpenDocument opens a document of a library in the default program
+	// of this computer: Open on the Documents tab. The server names no
+	// program.
+	KindOpenDocument = "open_document"
 )
 
 // Result error codes the server understands.
@@ -543,6 +551,9 @@ type SlicerInfo struct {
 	Version      string   `json:"version"`
 	Technologies []string `json:"technologies"`
 	Formats      []string `json:"formats"`
+	// MoreFormats are those that a server before 0.2.3 would refuse the
+	// whole report for (PlainFormats). Such a server passes this field over.
+	MoreFormats []string `json:"more_formats,omitempty"`
 }
 
 // LibraryInfo names a server library root this helper has a folder for.
@@ -589,6 +600,14 @@ type Print struct {
 	Name string `json:"name"`
 }
 
+// File is the sliced file an open_sliced request names, or the document of
+// an open_document request.
+type File struct {
+	Name      string `json:"name"`
+	Format    string `json:"format"`
+	SizeBytes int64  `json:"size_bytes"`
+}
+
 // ModelFile is one model of an open_models request, with its own path
 // under the library root.
 type ModelFile struct {
@@ -604,6 +623,7 @@ type Request struct {
 	Model  *Model `json:"model"`
 	Pack   *Pack  `json:"pack"`
 	Print  *Print `json:"print"`
+	File   *File  `json:"file"`
 	// Models is an open_models request's files, each with its own path.
 	Models         []ModelFile `json:"models"`
 	LibraryRoot    string      `json:"library_root"`
@@ -920,4 +940,26 @@ func (c *Client) FetchHelper(ctx context.Context, offered Shipped, into io.Write
 func (c *Client) Revoke(ctx context.Context) error {
 	_, err := c.do(ctx, c.short, http.MethodDelete, apiPrefix+"/computer", nil, nil, http.StatusNoContent)
 	return err
+}
+
+// maxPlainFormats is how many formats of one slicer a server before 0.2.3
+// accepts.
+const maxPlainFormats = 32
+
+// PlainFormats splits a slicer's formats into the two fields of a report:
+// the first 32 of one word, which every server accepts, and the others. The
+// first list is never empty, because no server accepts that: a slicer
+// of "gcode.3mf" alone is reported as "gcode3mf" too, which no file is.
+func PlainFormats(formats []string) (plain, more []string) {
+	for _, format := range formats {
+		if strings.Contains(format, ".") || len(plain) == maxPlainFormats {
+			more = append(more, format)
+			continue
+		}
+		plain = append(plain, format)
+	}
+	if len(plain) == 0 && len(more) > 0 {
+		plain = []string{strings.ReplaceAll(more[0], ".", "")}
+	}
+	return plain, more
 }

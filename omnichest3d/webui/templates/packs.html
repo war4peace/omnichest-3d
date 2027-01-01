@@ -427,10 +427,10 @@
        by the stylesheet alone. #}
     {% call macros.help('search-help-text', 'How to search') %}
         A word on its own searches everything: pack name, category, tag and
-        model file name. These narrow it to one of those:
-        <code>name:</code> <code>tag:</code> <code>model:</code>
+        file name. These narrow it to one of those:
+        <code>name:</code> <code>tag:</code> <code>file:</code> <code>model:</code>
         <code>in:&lt;category&gt;</code>. The rest filter:{% if library_options %}
-        <code>library:&lt;library&gt;</code>{% endif %}
+        <code>library:&lt;library&gt;</code>{% endif %} <code>ext:&lt;extension&gt;</code>
         <code>type:resin|fdm|both|none</code>
         <code>status:successful|failed|none</code> <code>fav:yes|no</code>
         <code>wish:yes|no</code> <code>preview:yes|no</code> <code>hasmodels:yes|no</code>

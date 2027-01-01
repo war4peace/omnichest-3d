@@ -35,7 +35,6 @@ The next features have not been chosen yet.
 
 | Feature | Description |
 |---|---|
-| More files to open from the browser | The helper will open print files, such as `.gcode`, in a program that can show them, and documents in the program that the computer uses for them. The helper will also offer each slicer for every model format which that slicer can read. Today, the helper offers a slicer only for the most common formats |
 | A standalone application | A core change of the helper, which will transform it into a standalone application. The goal is for users to be able to perform all the tool's functions directly from their native client, rather than only from the web interface. Today, the helper shows everything but notifications in a menu, which is too small for a workshop with a hundred printers |
 | Computers that share an address | The tool will try to recognize the user's computer among several computers with the same address, for example behind a proxy. Today, the user chooses the computer on the **Computers** page |
 
@@ -55,7 +54,6 @@ The next features have not been chosen yet.
 | Feature | Description |
 |---|---|
 | Notifications through other services | The tool will send notifications through Discord, Telegram, ntfy or MQTT, for example when a library is ready. The notifications will be optional, because Discord and Telegram need internet access |
-| A restore at the first start | A new installation will offer to restore a backup. Today, an admin must first create an account, which the restore then replaces |
 | A smaller Docker image | The image will leave out the parts of its drawing library that the tool never uses |
 
 ## Not planned

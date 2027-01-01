@@ -31,7 +31,7 @@ from starlette.concurrency import run_in_threadpool
 
 from urllib.parse import unquote
 
-from omnichest3d import appdata, database_copies, database_export, database_restore, database_uploads
+from omnichest3d import after_restore, appdata, database_copies, database_export, database_restore, database_uploads
 from omnichest3d.config import Config
 from omnichest3d.database_copies import DATABASE_COPY_ACTION, EXTERNAL, HERE, PLACES, CopyRefused
 from omnichest3d.execution import draw_estimate
@@ -147,7 +147,11 @@ def _where(config: Config, external) -> list[dict]:
 
 
 #: Where a place's copies are fetched and restored from.
-_COPY_URLS = {HERE: "/admin/database/copies", EXTERNAL: "/admin/database/external"}
+_COPY_URLS = {
+    HERE: "/admin/database/copies",
+    EXTERNAL: "/admin/database/external",
+    "upload": "/admin/database/uploads",
+}
 
 
 def _copies(config: Config, external) -> list[dict]:
@@ -155,7 +159,13 @@ def _copies(config: Config, external) -> list[dict]:
     copies = database_copies.kept_copies(config)
     if external is not None:
         copies += database_copies.kept_copies(config, EXTERNAL)
-    copies.sort(key=lambda copy: copy.taken, reverse=True)
+    return copies_by_time(copies, _COPY_URLS)
+
+
+def copies_by_time(copies: list[database_copies.KeptCopy], at: dict[str, str]) -> list[dict]:
+    """Copies as a list shows them, newest first; `at` is where each
+    place's are fetched and restored from."""
+    copies = sorted(copies, key=lambda copy: copy.taken, reverse=True)
     return [
         {
             "name": copy.name,
@@ -165,9 +175,9 @@ def _copies(config: Config, external) -> list[dict]:
             "made_by": copy.made_by_said,
             "theirs": not copy.of_this_database,
             "where": copy.where_said,
-            "download": f"{_COPY_URLS[copy.place]}/{copy.name}/download",
-            "restore": f"{_COPY_URLS[copy.place]}/{copy.name}/restore",
-            "delete": f"{_COPY_URLS[copy.place]}/{copy.name}/delete",
+            "download": f"{at[copy.place]}/{copy.name}/download",
+            "restore": f"{at[copy.place]}/{copy.name}/restore",
+            "delete": f"{at[copy.place]}/{copy.name}/delete",
             "download_name": copy.download_name,
         }
         for copy in copies
@@ -202,6 +212,7 @@ def _context(request: Request, config: Config, conn: sqlite3.Connection, jobs: P
         "daily": daily_backup.status(conn),
         "external_daily": daily_backup.external_status(conn, config),
         "restored": _restore_event(conn),
+        "left_to_do": after_restore.anything_left(conn, config),
         "user": session,
     }
 
@@ -221,6 +232,13 @@ def _restore_event(conn) -> dict | None:
         name, _, why = rest.partition("|")
         events.append({"at": when, "name": name, "why": why})
     return max(events, key=lambda event: event["at"]) if events else None
+
+
+def restore_failure(conn) -> dict | None:
+    """The last restore when it did not happen, for the first page, which
+    shows only while no account exists."""
+    event = _restore_event(conn)
+    return event if event is not None and event["why"] else None
 
 
 @router.get("/admin/database")
@@ -453,9 +471,13 @@ def _why_not_now(state, config: Config) -> str | None:
     return None
 
 
-def _restore_context(
-    request: Request, config: Config, copy, session, *, refused: str = "", upload: str | None = None
+def restore_context(
+    request: Request, config: Config, copy, *, at: dict[str, str], refused: str = "", upload: str | None = None
 ) -> dict:
+    """What the confirmation of a restore shows, on Admin -> Database and on
+    the first page (webui/routes_first_restore.py). `at` is where each
+    place's copies are restored from there, and under `upload` where an
+    upload is."""
     # Every page is read when Restore is pressed, beside the database
     # (database_restore.stage); here, what opens at once.
     refusal = refused or database_restore.check_copy(copy.library_file, copy.pictures_file, thorough=False)
@@ -472,12 +494,16 @@ def _restore_context(
         "summary": said,
         "draw_basis": draw_estimate.BASIS,
         "words": format_duration_in_words,
-        "restore_url": (
-            f"/admin/database/uploads/{upload}/restore"
-            if upload
-            else f"{_COPY_URLS[copy.place]}/{copy.name}/restore"
-        ),
+        "restore_url": f"{at['upload']}/{upload}/restore" if upload else f"{at[copy.place]}/{copy.name}/restore",
         "upload": upload,
+    }
+
+
+def _restore_context(
+    request: Request, config: Config, copy, session, *, refused: str = "", upload: str | None = None
+) -> dict:
+    return {
+        **restore_context(request, config, copy, at=_COPY_URLS, refused=refused, upload=upload),
         "user": session,
     }
 
@@ -629,18 +655,31 @@ def restore_external_copy(
 
 
 def _restore(request: Request, config: Config, copy, thumbnails: str, session, lock: LibraryLock):
+    refused = start_restore(request.app.state, config, copy, thumbnails, lock)
+    if refused is not None:
+        context = _restore_context(request, config, copy, session, refused=refused)
+        return render(request, "admin/database_restore.html", context, status_code=409)
+    return restarting_page(request, session, restoring=copy.name)
+
+
+def start_restore(state, config: Config, copy, thumbnails: str, lock: LibraryLock, *, still=None, undone=None):
+    """The copy staged and the server's restart onto it scheduled: None, or
+    why not, with nothing left staged. `still`, for the first page, is asked
+    once the copy is staged, which takes minutes for a large one, and says
+    why the restore may no longer happen. `undone` runs if the restart
+    fails."""
     if not copy.with_pictures and thumbnails not in (database_restore.SHRINK, database_restore.DRAW):
         refused = "Choose how the thumbnails come back."
     else:
-        refused = _why_not_now(request.app.state, config)
+        refused = _why_not_now(state, config)
     # A copy with its pictures is undone with them: the copy made first
     # holds them too, so every job is held back while it is made, as for
     # any copy with pictures, and anything that started in the moment
     # before is refused over.
-    hold = request.app.state.pictures_copy if copy.with_pictures and refused is None else None
+    hold = state.pictures_copy if copy.with_pictures and refused is None else None
     if hold is not None:
         hold.set()
-        refused = _why_not_now(request.app.state, config)
+        refused = _why_not_now(state, config)
         if refused is None:
             lock.no_turns_left()
     try:
@@ -657,15 +696,25 @@ def _restore(request: Request, config: Config, copy, thumbnails: str, session, l
     finally:
         if hold is not None:
             hold.clear()
-    if refused is None:
-        busy = restart_safely(_slots(request.app.state), lock, on_failure=lambda: database_restore.cancel(config))
-        if busy is not None:
-            database_restore.cancel(config)
-            refused = "Something started meanwhile: try again once nothing runs."
     if refused is not None:
-        context = _restore_context(request, config, copy, session, refused=refused)
-        return render(request, "admin/database_restore.html", context, status_code=409)
-    return restarting_page(request, session, restoring=copy.name)
+        return refused
+
+    def failed() -> None:
+        database_restore.cancel(config)
+        if undone is not None:
+            undone()
+
+    try:
+        refused = still() if still is not None else None
+        if refused is None and restart_safely(_slots(state), lock, on_failure=failed) is not None:
+            refused = "Something started meanwhile: try again once nothing runs."
+    except BaseException:
+        # Left staged, the next start would put it in place all the same.
+        database_restore.cancel(config)
+        raise
+    if refused is not None:
+        database_restore.cancel(config)
+    return refused
 
 
 # --- Import ---------------------------------------
@@ -703,8 +752,15 @@ async def import_copy(
 ):
     """A copy uploaded from the admin's computer, read as it arrives into
     the backup folder (database_uploads), checked, and answered with
-    where its Restore confirmation is - or why it is refused. The page's
-    script sends the file as the body, its name in `X-File-Name`.
+    where its Restore confirmation is - or why it is refused."""
+    return await received_upload(request, config, who=session["display_name"], at=_COPY_URLS["upload"])
+
+
+async def received_upload(request: Request, config: Config, *, who: str, at: str) -> JSONResponse:
+    """The upload of Import, and of the first page. The page's script
+    (partials/database_import.html) sends the file as the body, its name in
+    `X-File-Name`; `at` is where the uploads are confirmed, and `who` is
+    whose upload the deletions log names if it is refused.
 
     `async`, to read the body as it arrives, so the route runs on the
     event loop, and whatever it does there no other request is answered
@@ -730,19 +786,19 @@ async def import_copy(
     token, folder = await run_in_threadpool(database_uploads.new_folder, config, filename)
     try:
         await _receive(request, database_uploads.landing(folder))
-        await run_in_threadpool(database_uploads.finish, folder, session["display_name"], config.config_path)
+        await run_in_threadpool(database_uploads.finish, folder, who, config.config_path)
     except database_uploads.UploadRefused as refused:
         return JSONResponse({"refused": str(refused)}, status_code=400)
     except Exception as exc:
         await run_in_threadpool(
             database_uploads.discard_folder,
             folder,
-            who=session["display_name"],
+            who=who,
             why=f"the upload failed: {str(exc) or type(exc).__name__}",
             config_path=config.config_path,
         )
         raise
-    return JSONResponse({"restore": f"/admin/database/uploads/{token}/restore"})
+    return JSONResponse({"restore": f"{at}/{token}/restore"})
 
 
 def _upload(config: Config, token: str):

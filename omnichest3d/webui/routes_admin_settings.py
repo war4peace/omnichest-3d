@@ -16,13 +16,12 @@ import logging
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
-from omnichest3d import appdata, database_copies, library_db, library_folders, settings, spoolman
+from omnichest3d import appdata, database_copies, library_db, library_folders, print_folders, settings, spoolman
 from omnichest3d.config import Config
 from omnichest3d.webui import daily_backup, library_looks, new_library_pages, notices, spoolman_watch
 from omnichest3d.webui.deps import (
@@ -529,26 +528,35 @@ def _daily_said(row: _Row, config: Config, conn: sqlite3.Connection) -> daily_ba
     return daily_backup.status(conn)
 
 
-def _there(folder: Path) -> bool:
-    try:
-        return folder.is_dir()
-    except OSError:
-        return False
-
-
 def print_folders_row(
-    config: Config, conn: sqlite3.Connection, *, error: str = "", typed: str = "", waiting: int = 0
+    config: Config,
+    conn: sqlite3.Connection,
+    *,
+    error: str = "",
+    typed: str = "",
+    waiting: int = 0,
+    moving: int = 0,
 ) -> dict:
     """The print folders' row (partials/print_folders.html): each folder
     and whether it is there, the Add box with what was typed after a
     refusal, and `waiting`, how many prints an Add would take off the
-    Prints page, which it has not done until that is pressed."""
+    Prints page, which it has not done until that is pressed. `moving` is
+    the folder whose new path was refused (print_folders.number_of): the
+    refusal is under its box then, and not under Add's."""
     row = _BY_SLUG["print-folders"]
     current = settings.current(row.setting, config, conn)
     return {
         "row": row,
         "current": current,
-        "folders": [{"path": str(folder), "there": _there(folder)} for folder in current.value],
+        "folders": [
+            {
+                "path": str(folder),
+                "there": print_folders.is_there(conn, folder),
+                "number": print_folders.number_of(folder),
+            }
+            for folder in current.value
+        ],
+        "moving": moving,
         "error": error,
         "typed": typed,
         "waiting": waiting,
@@ -567,6 +575,7 @@ def _sections(
     failed: str,
     error: str,
     typed: str,
+    moving: int = 0,
     page: str = "/admin/settings",
 ) -> list:
     """The page's rows by their section, a refused one with what was typed.
@@ -578,7 +587,7 @@ def _sections(
         refused = row.slug == failed
         said = {"error": error if refused else "", "typed": typed if refused else ""}
         if row.kind == "folders":
-            context = print_folders_row(config, conn, **said)
+            context = print_folders_row(config, conn, **said, moving=moving if refused else 0)
         else:
             context = _row_context(row, config, conn, **said)
         shown = sections.setdefault(row.section, [])
@@ -604,7 +613,8 @@ def settings_page(
     setting = said.get("setting", "")
     error = said.get("error", "")
     typed = said.get("typed", "")
-    sections = _sections(config, conn, failed=setting, error=error, typed=typed)
+    moving = int(said.get("moving", 0))
+    sections = _sections(config, conn, failed=setting, error=error, typed=typed, moving=moving)
     return render(
         request,
         "admin/settings.html",

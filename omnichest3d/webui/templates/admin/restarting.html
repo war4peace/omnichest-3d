@@ -10,9 +10,12 @@
    Without the cookie, so that a signed-in browser's /login is not sent
    on to a page without the header. A browser without script keeps the
    meta refresh, later. #}
-<noscript><meta http-equiv="refresh" content="30;url=/admin/import"></noscript>
+<noscript><meta http-equiv="refresh" content="30;url={{ goes_to }}"></noscript>
 <h2>Restarting&hellip;</h2>
-{% if restoring %}
+{% if restoring and not user %}
+<p>The server is restarting with the backup {{ restoring }}. When the server answers, this page opens the sign-in page.
+   Sign in with an account and a password from the backup.</p>
+{% elif restoring %}
 <p>The server is starting again on the backup {{ restoring }}: it puts the backup in place and opens it first. This page
    goes on to the Import page when the server answers, through the sign-in page: everyone signs in again, with
    the backup's accounts.</p>
@@ -37,7 +40,7 @@
   function ask() {
     fetch('/login', {cache: 'no-store', credentials: 'omit'}).then(function (answer) {
       var start = answer.headers.get(header);
-      if (start && start !== before) { window.location.replace('/admin/import'); return; }
+      if (start && start !== before) { window.location.replace({{ goes_to|tojson }}); return; }
       again();
     }, again);
   }

@@ -51,6 +51,56 @@ the helper.
 The slicer opens the file as it is stored. If you turned the model in the 3D
 view, use **Download upright** on the model's own page to get a turned copy.
 
+## Open a sliced file
+
+The helper also opens files that are already sliced for a printer. **Open…** is beside
+each file on the **Sliced files** tab of a
+[pack](pack-page.md#open-or-download-the-sliced-files), and on the page of a
+[print](prints.md). The menu lists the programs on your computer that can show the file:
+
+| Program | Sliced files it opens |
+|---|---|
+| PrusaSlicer G-code Viewer | `.gcode`, `.gco`, `.g`, `.bgcode` |
+| SuperSlicer G-code Viewer | `.gcode`, `.gco`, `.g` |
+| UltiMaker Cura | `.gcode`, `.g`, `.ufp` |
+| OrcaSlicer | `.gcode`, and a `.gcode.3mf` file that OrcaSlicer saved |
+| Bambu Studio | `.gcode`, `.gcode.3mf` |
+| Creality Print | `.gcode` |
+| CHITUBOX | `.ctb`, `.cbddlp`, `.phz`, `.pwmx`, `.pwmo`, `.pwma` |
+| UVtools | The formats of resin printers, such as `.ctb`, `.photon`, `.pwmx`, `.sl1` and `.goo` |
+
+The two G-code viewers are parts of PrusaSlicer and SuperSlicer, so you do not have to
+install a viewer yourself.
+
+If your program is not in the table, choose **Add a slicer…** in the helper's menu, and
+check the formats that the program opens.
+
+> **UVtools can change a sliced file by opening the file.** UVtools rewrites some older
+> `.photon`, `.cbddlp`, `.phz` and `.ctb` files while opening them, and does not ask first.
+> **Open…** opens the library's own file, so UVtools then changes the file in the library.
+> To keep the library's file unchanged, press **Download** and open the downloaded file in
+> UVtools.
+
+UVtools may ask whether to change the version of a file. The answer does not change the file.
+The version in the file changes only if you save in UVtools.
+
+## Open a document
+
+The helper also opens the documents of a pack. **Open** is beside each document on the
+**Documents** tab of a [pack](pack-page.md#read-the-documents). The document opens in the
+program that your computer uses for such files, for example your PDF reader.
+
+> The program opens the library's own document. If you change the document and save it under
+> the same name, the document in the library changes, for everyone. To keep the library's
+> document unchanged, save your version under another name, or press **Download** and change
+> the downloaded document.
+
+The helper opens only `.pdf`, `.txt` and `.md` files this way, and refuses every other file.
+If your computer has no program for a document, Windows asks you to choose a program. On
+Linux and Mac, the web interface says that no program opened the file.
+
+> Some PDF viewers might warn against the local helper as not having a valid signature.
+
 ## The helper's menu
 
 Click the helper's icon in the notification area, the panel or the menu bar. The

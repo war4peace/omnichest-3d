@@ -1,0 +1,4 @@
+{# The menu of a sliced file, as htmx puts it beside its Open… button
+   (webui/routes_open_files.py). #}
+{% import "partials/open_menu.html" as openmenu %}
+{{ openmenu.file_menu(file, menu, csrf_token, floating=True) }}

@@ -871,3 +871,20 @@ def test_with_no_library_at_all_intake_says_to_add_one(config, conn):
     assert import_mod.intake_refusal(conn, bare) == import_mod.NO_LIBRARY
     with pytest.raises(library_folders.LibraryUnavailable, match="There is no library yet"):
         import_mod.run_library_import(bare, import_mod.ImportTracker(), start_thumbnails=lambda: "")
+
+
+def test_with_every_library_set_aside_intake_says_to_bring_one_back(config, conn, tmp_path):
+    """As a restore on another machine can leave them. "There is no library
+    yet. Add one" led to a second library beside the one set aside."""
+    import dataclasses
+
+    from omnichest3d import library_db, library_folders
+
+    bare = dataclasses.replace(config, stl_out_path=None)
+    (tmp_path / "Miniatures").mkdir()
+    library = library_folders.add(conn, bare, str(tmp_path / "Miniatures"), user_id=None)
+    library_db.set_library_folders_aside(conn, [library.id])
+
+    assert import_mod.intake_refusal(conn, bare) == import_mod.ALL_SET_ASIDE
+    with pytest.raises(library_folders.LibraryUnavailable, match="Every library is set aside"):
+        import_mod.run_library_import(bare, import_mod.ImportTracker(), start_thumbnails=lambda: "")

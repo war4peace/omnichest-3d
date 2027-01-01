@@ -38,13 +38,13 @@ pages, and htmx replaces parts of a page.
 ## The routes
 
 - **The routes are split by subject**, one router in one module each: `routes_auth`,
-  `routes_setup`, `routes_account`, `routes_activity`, `routes_library`, `routes_documents`, `routes_tags`,
+  `routes_setup`, `routes_first_restore`, `routes_after_restore`, `routes_account`, `routes_activity`, `routes_library`, `routes_pack_files`, `routes_tags`,
   `routes_admin_jobs`, `routes_admin_libraries`, `routes_cleanup`,
   `routes_admin_precheck`, `routes_admin_categories`, `routes_admin_packs`,
   `routes_pack_moves`, `routes_admin_pack_files`, `routes_admin_system`, `routes_admin_settings`,
   `routes_library_settings`, `routes_folders`, `routes_admin_database`,
   `routes_admin_printers`, `routes_prints`, `routes_filaments`, `routes_printers`,
-  `routes_computers`, `routes_open`, `routes_help` and `routes_helper_api`.
+  `routes_computers`, `routes_open`, `routes_open_files`, `routes_help` and `routes_helper_api`.
 - **Every route names who may use it**, in its own signature. A test reads all routes,
   and fails if a route has no guard and is not on the short list of open routes, such as
   the login. So a new route cannot be open by mistake.

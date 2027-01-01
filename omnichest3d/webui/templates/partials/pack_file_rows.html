@@ -1,0 +1,33 @@
+{% import "partials/open_menu.html" as openmenu %}
+{% set opens = offer and offer.paired %}
+{% for file in files %}
+<tr>
+  <td class="select-cell"><label><input class="model-select" type="checkbox" form="file-selection" name="ids"
+         value="{{ file.key }}" aria-label="Select {{ file.path }}" autocomplete="off"></label></td>
+  <td class="thumb-cell"><div class="file-kind{% if file.is_pdf %} is-pdf{% endif %}
+      {%- if file.kind|length > 6 %} is-longest{% elif file.kind|length > 5 %} is-long{% endif %}">{{ file.kind }}</div></td>
+  <td class="path-cell">
+    {%- if not file.is_document -%}
+    {{ file.path }}
+    {%- elif file.is_pdf -%}
+    <a href="{{ file.view_url }}" target="_blank" rel="noopener" title="Opens the document in a new tab">{{ file.path }}</a>
+    {%- else -%}
+    <a href="{{ file.view_url }}" data-fetch-modal="{{ file.path }}" title="Shows the document">{{ file.path }}</a>
+    {%- endif -%}
+  </td>
+  <td class="size-cell">{{ file.size }}</td>
+  <td class="file-links">{% if opens %}{% if file.is_document %}{{ openmenu.open_document(file.address, csrf_token) }}
+    {%- else %}{{ openmenu.open_button(file.address) }}{% endif %}{% endif %}
+    <a href="{{ file.download_url }}">Download</a></td>
+</tr>
+{% endfor %}
+{% if next_url %}
+{# The next chunk, as at the end of the models (partials/model_rows.html). #}
+<tr class="scroll-more-row">
+  <td colspan="5">
+    <a class="scroll-more" href="{{ next_page_url }}"
+       hx-get="{{ next_url }}" hx-trigger="revealed"
+       hx-target="closest tr" hx-swap="outerHTML">Show more</a>
+  </td>
+</tr>
+{% endif %}

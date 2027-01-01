@@ -408,6 +408,17 @@ def save_printer_moonraker_url(
     )
 
 
+def save_api_key(request: Request, conn: sqlite3.Connection, printer_id: int, key: str) -> str:
+    """A printer's key saved from another page than its own (After the
+    restore): "", or why it was not, as `_save` says it."""
+    printer_or_404(conn, printer_id)
+    with get_printer_histories(request).held([printer_id]) as held:
+        if not held:
+            return WAIT
+        library_db.set_printer_moonraker_key(conn, printer_id, key.strip())
+    return ""
+
+
 @router.post("/printers/{printer_id:int}/moonraker-key")
 def save_printer_moonraker_key(
     printer_id: int,

@@ -289,6 +289,22 @@ def test_the_list_takes_the_switched_on_kinds_and_lists_the_packs_holding_no_mod
     assert holds["Hidden Zip"].endswith("1 other file: no extension")
 
 
+def test_a_pack_of_bambu_plates_is_not_one_holding_no_model(library):
+    """Its plates are print files, which a slicer opens."""
+    config, conn, folder, root = library
+    _write(root / "Games/Plates/Mask_plate_1.gcode.3mf", _zip())
+    _write(root / "Games/Plates/front.jpg", b"\xff\xd8\xff\xe0 front")
+    reconcile_library(config, folder_id=None)
+    _import(config, STL_LIB)
+    junk.look_for_junk(config, STL_LIB)
+    plates = _pack(conn, root, "Games/Plates")
+    assert library_db.list_models(conn, plates["id"]) == []
+
+    listing = junk.listing(conn, folder, junk.load(config.config_path, folder))
+
+    assert [p.pack for p in listing.packs] == ["DAZ", "Hidden Zip", "Marked", "Pictures Only"]
+
+
 def test_a_packs_line_names_its_other_files_the_commonest_first():
     # A label printer's .lbx is a document, a program a program, and what
     # Orynt3D leaves junk: tests/unit/test_junk_programs.py.

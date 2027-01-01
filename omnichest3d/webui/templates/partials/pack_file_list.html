@@ -1,6 +1,6 @@
-{# The Documents tab: the models' list with a document's columns. Its folders
-   are those that hold documents, and only lead to them: what is done with a
-   whole folder is done on the Models tab. #}
+{# The Documents and the Sliced files tab: the models' list with the columns of
+   a file. Its folders are those that hold such files, and only lead to them:
+   what is done with a whole folder is done on the Models tab. #}
 {% include "partials/pack_tabs.html" %}
 {% include "partials/filter_note.html" %}
 <nav class="folder-nav" aria-label="Folders in this pack">
@@ -18,8 +18,8 @@
   {% endif %}
 </nav>
 
-{% if not documents %}
-<p>{% if q %}No documents in this pack match &ldquo;{{ q }}&rdquo;.{% else %}No documents in this folder.{% endif %}</p>
+{% if not files %}
+<p>No {{ file_tab.what }} in this {% if q %}pack match &ldquo;{{ q }}&rdquo;{% else %}folder{% endif %}.</p>
 {% else %}
 <table class="model-list">
   <thead>
@@ -28,11 +28,11 @@
       <th></th>
       <th>File</th>
       <th class="size-col">Size</th>
-      <th>Download</th>
+      <th>{% if offer and offer.paired %}Open / download{% else %}Download{% endif %}</th>
     </tr>
   </thead>
   <tbody>
-    {% include "partials/document_rows.html" %}
+    {% include "partials/pack_file_rows.html" %}
   </tbody>
 </table>
 {% endif %}

@@ -187,17 +187,19 @@ def measured_seconds(
     originals: dict[int, set[str]],
     libraries: list[library_folders.LibraryFolder],
     sample: int = 20,
-) -> float:
+) -> float | None:
     """How long shrinking `models` takes, from shrinking up to `sample`
     of them now - without writing anything - divided over the readers.
-    They are a copy's, which may be from before its packs named their
+    None when none of those has a usable picture here, as on a new
+    machine that cannot reach the libraries yet: looking for them takes no
+    time, and that said *less than a minute*. They are a copy's, which may be from before its packs named their
     library: it is told by the path, of `libraries`."""
     import time
 
     picked = list(models)[:: max(1, len(models) // sample)][:sample]
     if not picked:
         return 0.0
-    began = time.monotonic()
+    began, usable = time.monotonic(), 0
     for model in picked:
         library = library_folders.containing(libraries, model["stl_out_path"])
         path = usable_picture(
@@ -205,5 +207,8 @@ def measured_seconds(
         )
         if path is not None:
             shrunk(path)
+            usable += 1
+    if not usable:
+        return None
     each = (time.monotonic() - began) / len(picked)
     return each * len(models) / READERS

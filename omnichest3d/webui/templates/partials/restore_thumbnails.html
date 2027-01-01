@@ -1,0 +1,24 @@
+{# How the thumbnails come back after a restore: on the confirmation of
+   Admin -> Database and on the first page's. What sets the two ways apart
+   was measured on 498 models of a library: the shrunk thumbnail and the
+   drawn one differ by 1.6 of 255 per pixel. For that library's 680,000
+   models, shrinking was estimated at 4 hours and drawing at 24 days. #}
+{% if summary.with_pictures %}
+<p>The backup includes the thumbnails.</p>
+{% elif not summary.need_thumbnails %}
+<p>No thumbnails are lost.</p>
+<input type="hidden" name="thumbnails" value="draw">
+{% else %}
+<fieldset>
+  <legend>{{ "{:,}".format(summary.need_thumbnails) }} {{ "model needs" if summary.need_thumbnails == 1 else "models need" }} a thumbnail</legend>
+  <label><input type="radio" name="thumbnails" value="shrink" checked>
+    {% set shrink = words(summary.shrink_seconds or 0) %}
+    Shrink their large pictures{% if summary.shrink_seconds is not none %}, {{ shrink if shrink.startswith("less") else "about " ~ shrink }}{% endif %}.
+    <span class="meta">Much faster than drawing, with no visible loss of quality. In the dark theme, these thumbnails
+    have a light-gray background. Models without a usable large picture are drawn instead.</span></label>
+  <label><input type="radio" name="thumbnails" value="draw">
+    Draw them again, {{ summary.draw.said() }}{% if summary.draw.seconds is not none %}, {{ draw_basis }}{% endif %}.
+    <span class="meta">Slower, because the tool reads every model again. These thumbnails have a transparent
+    background, which fits both themes.</span></label>
+</fieldset>
+{% endif %}

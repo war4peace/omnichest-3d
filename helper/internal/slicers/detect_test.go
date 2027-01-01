@@ -1,6 +1,8 @@
 package slicers
 
 import (
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -324,14 +326,64 @@ func TestEveryRecipeIdIsOneTheServerAccepts(t *testing.T) {
 		if len(recipe.Programs) == 0 || len(recipe.Formats) == 0 || len(recipe.Technologies) == 0 {
 			t.Errorf("%s is incomplete", recipe.ID)
 		}
-		for _, format := range recipe.Formats {
-			if format != strings.ToLower(format) || strings.HasPrefix(format, ".") {
+		formats := recipe.Formats
+		if viewer := recipe.Viewer; viewer != nil {
+			if seen[viewer.ID] || viewer.Name == "" || len(viewer.Args) == 0 || len(viewer.Formats) == 0 {
+				t.Errorf("%s: its viewer %+v", recipe.ID, viewer)
+			}
+			seen[viewer.ID] = true
+			formats = append(append([]string{}, formats...), viewer.Formats...)
+		}
+		named := map[string]bool{}
+		for _, format := range formats {
+			if !acceptedFormat.MatchString(format) || named[format] {
 				t.Errorf("%s: format %q", recipe.ID, format)
 			}
-			if format == "ini" || format == "json" || format == "gcode" {
-				t.Errorf("%s: %q is not a model format", recipe.ID, format)
+			named[format] = true
+			if format == "ini" || format == "json" || format == "xml" {
+				t.Errorf("%s: %q is neither a model nor a sliced file", recipe.ID, format)
 			}
 		}
+		if len(formats) > 96 {
+			t.Errorf("%s: %d formats, and the server takes 96", recipe.ID, len(formats))
+		}
+	}
+}
+
+// acceptedFormat is the server's own rule (routes_helper_api.py).
+var acceptedFormat = regexp.MustCompile(`^[a-z0-9]{1,10}(\.[a-z0-9]{1,10})?$`)
+
+// TestASlicersViewerIsTheSameInstallation: PrusaSlicer's G-code Viewer is
+// found with PrusaSlicer, is the installation chosen for it, has its own
+// argument and its own tick, and no list of installations.
+func TestASlicersViewerIsTheSameInstallation(t *testing.T) {
+	found := []Found{
+		{RecipeID: "prusaslicer", Name: "PrusaSlicer", Version: "2.9.7", AppID: "com.prusa3d.PrusaSlicer", Program: "/flatpak/prusa", Form: "Flathub", Sandbox: SandboxFlatpak},
+		{RecipeID: "prusaslicer", Name: "PrusaSlicer", Version: "2.9.6", Program: "/usr/bin/prusa-slicer", Form: "Ubuntu package"},
+	}
+	active := Active(found, Settings{})
+	if len(active) != 2 || active[1].ID != "prusa-gcodeviewer" || active[1].AppID != "com.prusa3d.PrusaSlicer" || active[1].Sandbox != SandboxFlatpak {
+		t.Fatalf("%+v", active)
+	}
+	viewer := active[1]
+	if viewer.Label() != "PrusaSlicer G-code Viewer 2.9.7, Flathub" || len(viewer.Alternatives) != 0 {
+		t.Errorf("%q, %+v", viewer.Label(), viewer.Alternatives)
+	}
+	if len(viewer.Args) != 1 || viewer.Args[0] != "--gcodeviewer" {
+		t.Errorf("%q", viewer.Args)
+	}
+	for _, format := range []string{"gcode", "bgcode"} {
+		if !slices.Contains(viewer.Formats, format) || slices.Contains(active[0].Formats, format) {
+			t.Errorf("%s: viewer %q, slicer %q", format, viewer.Formats, active[0].Formats)
+		}
+	}
+
+	active = Active(found, Settings{}.Choose("prusaslicer", "/usr/bin/prusa-slicer").SetEnabled("prusa-gcodeviewer", false))
+	if active[1].Program != "/usr/bin/prusa-slicer" || active[1].Sandbox != "" || active[1].Enabled || !active[0].Enabled {
+		t.Errorf("%+v", active)
+	}
+	if len(Active(nil, Settings{})) != 0 {
+		t.Error("a viewer without its slicer")
 	}
 }
 
@@ -346,5 +398,59 @@ func TestOnlyAnExeIsAWindowsProgram(t *testing.T) {
 	}
 	if !Runnable(`C:\tools\slice.EXE`) {
 		t.Error("an .exe is what this is for, whatever its case")
+	}
+}
+
+// TestAddASlicerOffersWhatTheServerAccepts: models, and the sliced files of
+// its kind of printer, each once; the defaults are among them.
+func TestAddASlicerOffersWhatTheServerAccepts(t *testing.T) {
+	for technology, want := range map[string][]string{FDM: {"stl", "gcode", "bgcode", Sliced3MF}, Resin: {"stl", "lys", "ctb", "goo"}} {
+		offered := OfferedFormats(technology)
+		seen := map[string]bool{}
+		for _, format := range offered {
+			if seen[format] || !acceptedFormat.MatchString(format) {
+				t.Errorf("%s: %q", technology, format)
+			}
+			seen[format] = true
+		}
+		for _, format := range append(want, FormatsFor(technology)...) {
+			if !seen[format] {
+				t.Errorf("%s: %q is not offered", technology, format)
+			}
+		}
+	}
+	if slices.Contains(OfferedFormats(FDM), "ctb") || slices.Contains(OfferedFormats(Resin), "gcode") {
+		t.Error("the other kind's sliced files are offered")
+	}
+}
+
+// TestUVtoolsIsFoundByItsInstaller: its .msi writes the folder into the
+// uninstall entry, and into its own key. Found by either, and once by both.
+func TestUVtoolsIsFoundByItsInstaller(t *testing.T) {
+	const program = `C:\Program Files\UVtools\UVtools.exe`
+	entry := UninstallEntry{Key: "{2A6F}", DisplayName: "UVtools", DisplayVersion: "7.2.5", Publisher: "PTRTECH",
+		InstallLocation: `C:\Program Files\UVtools\`}
+	vendor := map[string]string{"UVtools": `C:\Program Files\UVtools\`}
+	files := map[string]string{strings.ToLower(program): "7.2.5.0"}
+	for name, src := range map[string]*fakeWindows{
+		"both":              {entries: []UninstallEntry{entry}, vendors: vendor, files: files},
+		"the uninstall one": {entries: []UninstallEntry{entry}, files: files},
+		"its own key":       {vendors: vendor, files: files},
+	} {
+		found := detectOnly(src)
+		if len(found) != 1 || found[0].RecipeID != "uvtools" || found[0].Program != program || !strings.HasPrefix(found[0].Version, "7.2.5") {
+			t.Errorf("%s: %+v", name, found)
+		}
+	}
+	recipe, _ := RecipeByID("uvtools")
+	for _, format := range []string{"ctb", "photon", "pwmx", "sl1", "goo", "pm7", "nanodlp"} {
+		if !slices.Contains(recipe.Formats, format) {
+			t.Errorf("no .%s", format)
+		}
+	}
+	for _, format := range []string{"stl", "3mf", "gcode", "zip", "png"} {
+		if slices.Contains(recipe.Formats, format) {
+			t.Errorf("a .%s is no sliced resin file", format)
+		}
 	}
 }

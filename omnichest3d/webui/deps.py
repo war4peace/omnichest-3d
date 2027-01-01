@@ -13,7 +13,7 @@ from omnichest3d import library_db, library_folders
 from omnichest3d.config import Config
 from omnichest3d.webui import activity, pairing
 from omnichest3d.webui.auth import SESSION_COOKIE_NAME, csrf_checked
-from omnichest3d.webui.errors import NotAuthenticated
+from omnichest3d.webui.errors import NotAuthenticated, SetUpAlready
 from omnichest3d.webui.held_deletions import DownloadDeletions
 from omnichest3d.webui.library_lock import LibraryLock
 from omnichest3d.webui.move_popup import Checks
@@ -135,6 +135,13 @@ def an_admin(session: sqlite3.Row = Depends(signed_in)) -> sqlite3.Row:
     if session["role"] != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")
     return session
+
+
+def before_the_first_account(conn: sqlite3.Connection = Depends(get_db)) -> None:
+    """Only while no account exists: the first page's restore
+    (webui/routes_first_restore.py). After that, the login page."""
+    if library_db.count_users(conn) > 0:
+        raise SetUpAlready()
 
 
 # The two guards a browser's route sits behind (webui/route_audit.py).

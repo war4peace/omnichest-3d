@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"time"
 
 	"omnichest3d/helper/internal/slicers"
 )
@@ -32,14 +33,14 @@ func start(program string, args []string, dir string) error {
 func (Desktop) Launch(program string, args []string, dir string) error {
 	run, runArgs := program, args
 	if isApp(program) {
-		openArgs, err := appArgs(program, args)
+		handed, err := appArgs(program, args)
 		if err != nil {
 			return err
 		}
 		if why := cannotHandOver(appName(program), program, args); why != "" {
 			return errors.New(why)
 		}
-		run, runArgs = openProgram, openArgs
+		run, runArgs = openProgram, handed
 	}
 	if err := start(run, runArgs, dir); err != nil {
 		return err
@@ -55,21 +56,19 @@ var errNoStore = errors.New("this computer has no Microsoft Store")
 // Activate is the Store's way to start a program, which a Mac has not.
 func (Desktop) Activate(appID string, args []string) error { return errNoStore }
 
-// StartSandboxed starts a slicer found as an app (startedAsApp) with
-// `files`: `open -a`, all of them in one, so ten ticked models are one
-// start. `args`, the recipe's own for Windows, are left out (appArgs).
+// StartSandboxed starts a slicer found as an app with `files`, all of them
+// in one start, so ten ticked models are one (openArgs). `args`, the
+// recipe's own for Windows, are left out: PrusaSlicer's app shows a sliced
+// file in its G-code Viewer without being told.
 func (Desktop) StartSandboxed(slicer slicers.Slicer, args, files []string) error {
-	if slicer.Sandbox != startedAsApp {
-		return fmt.Errorf("%s is started a way this helper does not know", slicer.Name)
-	}
-	openArgs, err := appArgs(slicer.Program, files)
+	runArgs, err := openArgs(slicer.Sandbox, slicer.Program, files)
 	if err != nil {
 		return err
 	}
 	if why := cannotHandOver(slicer.Name, slicer.Program, files); why != "" {
 		return errors.New(why)
 	}
-	if err := start(openProgram, openArgs, ""); err != nil {
+	if err := start(openProgram, runArgs, ""); err != nil {
 		return err
 	}
 	slog.Info("started an app", "app", slicer.Program, "files", len(files))
@@ -122,6 +121,35 @@ func (Desktop) ShowFile(path string) error {
 		return err
 	}
 	slog.Info("showed a file in its folder", "path", path)
+	return nil
+}
+
+// documentWait is how long `open` is given to fail before a document counts
+// as opened: it ends at once when no app opens the file.
+const documentWait = 3 * time.Second
+
+// OpenDocument opens a document in the Mac's default app for it
+// (opener.Launcher).
+func (Desktop) OpenDocument(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a file", path)
+	}
+	how, err := spawnWatched(openProgram, []string{path}, "")
+	if err != nil {
+		return err
+	}
+	select {
+	case err := <-how:
+		if err != nil {
+			return fmt.Errorf("macOS found no app that opens the file (open: %w)", err)
+		}
+	case <-time.After(documentWait):
+	}
+	slog.Info("opened a document", "path", path)
 	return nil
 }
 

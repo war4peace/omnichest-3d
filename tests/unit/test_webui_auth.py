@@ -351,7 +351,15 @@ def test_every_route_that_changes_something_checks_the_token(client):
 
     changing = [route for route in route_audit.audit(app) if set(route.methods) - {"GET", "HEAD"}]
     assert {route.path for route in changing if not route.token} == set(route_audit.NO_TOKEN_PATHS)
-    assert {route.path for route in changing if route.token and route.guard == "none"} == {"/login", "/setup"}
+    assert {route.path for route in changing if route.token and route.guard == "none"} == {
+        "/login",
+        "/setup",
+        "/restore/copies/{name}/restore",
+        "/restore/external/{name}/restore",
+        "/restore/import",
+        "/restore/uploads/{token}/restore",
+        "/restore/uploads/{token}/discard",
+    }
     assert len(changing) > 130
 
 

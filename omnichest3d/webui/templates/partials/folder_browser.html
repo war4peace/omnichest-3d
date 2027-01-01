@@ -12,6 +12,7 @@
 <form method="get" action="/admin/folders" class="folder-browser" data-modal-form>
   <input type="hidden" name="purpose" value="{{ purpose }}">
   {% if choices %}<input type="hidden" name="choices" value="{{ choices }}">{% endif %}
+  {% if item %}<input type="hidden" name="item" value="{{ item }}">{% endif %}
   {% if up %}<button type="submit" name="at" value="{{ up }}" class="folder-browser-up">Up</button>{% endif %}
   {% if error %}
   <p class="name-cell-error" role="alert">{{ error }}</p>

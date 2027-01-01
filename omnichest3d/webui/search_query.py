@@ -7,9 +7,11 @@ Grammar: whitespace-separated tokens (shlex-tokenized, so a quoted value
 like name:"Dragon Egg" is one token). A token shaped "key:value" (key one of
 the ones below, case-insensitive) is a structured filter; any other token is
 a BARE term, which searches everything - the pack's name, its category, its
-tags and its model file names. `name:`, `tag:` and `model:` are that same
+tags and the names of its files. `name:`, `tag:` and `file:` are that same
 match narrowed to one of those fields and `in:` names a category exactly, so
 the keys partition what a bare term unions (architecture.md, "Search").
+`model:` is `file:` narrowed to the models, and `ext:` names the extension
+of a file, whole: `ext:ctb` does not find `seat.ctbx`.
 `library:` names a library exactly, as `in:` names a category.
 `preview:yes|no` is whether the pack's card shows a picture, and
 `hasmodels:yes|no` whether it holds a model file at all (some packs can
@@ -57,8 +59,8 @@ class ParsedQuery:
     """One search box, taken apart.
 
     `any_terms` are the bare words, which match EVERYTHING - pack name,
-    category, tag, model file name. The other three term lists are the
-    same match narrowed to one field by `name:`, `tag:` and `model:`,
+    category, tag, file name. The other term lists are the same match
+    narrowed to one field by `name:`, `tag:`, `model:`, `file:` and `ext:`,
     `categories` is `in:`, which names a category exactly, and
     `libraries` is `library:`, which names a library the same way. A
     loose search is comprehensive, and a key is disciplined.
@@ -99,6 +101,9 @@ class ParsedQuery:
     name_terms: list[Term] = field(default_factory=list)
     tag_terms: list[Term] = field(default_factory=list)
     model_terms: list[Term] = field(default_factory=list)
+    file_terms: list[Term] = field(default_factory=list)
+    #: Extensions without their dot, however they were typed.
+    ext_terms: list[Term] = field(default_factory=list)
     #: `type:`, `status:` and `starts:`, each said as often as it was: they
     #: combine, as every filter does.
     technologies: list[Term] = field(default_factory=list)
@@ -121,7 +126,17 @@ class ParsedQuery:
         """Every term that is matched against text, whichever field it
         was aimed at - what the twelve-term cap counts, since each one
         is a SQL clause and an index probe wherever it lands."""
-        return [*self.any_terms, *self.name_terms, *self.tag_terms, *self.model_terms]
+        return [term for terms in self._text_lists() for term in terms]
+
+    def _text_lists(self) -> tuple[list[Term], ...]:
+        return (
+            self.any_terms,
+            self.name_terms,
+            self.tag_terms,
+            self.model_terms,
+            self.file_terms,
+            self.ext_terms,
+        )
 
 
 def glob_to_like(value: str) -> str:
@@ -140,8 +155,18 @@ def glob_to_like(value: str) -> str:
     strip, rather than of a character most people expect to mean
     "anything".
     """
+    return f"%{_as_like(value)}%"
+
+
+def extension_to_like(value: str) -> str:
+    """The same for `ext:`, which names an extension whole: nothing is put
+    around it, and `st*` finds `.stl` and `.step`."""
+    return _as_like(value)
+
+
+def _as_like(value: str) -> str:
     escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return f"%{escaped.replace('*', '%').replace('?', '_')}%"
+    return escaped.replace("*", "%").replace("?", "_")
 
 
 #: What the box will look at, in characters. A term is a SQL clause and
@@ -154,9 +179,8 @@ def glob_to_like(value: str) -> str:
 _MAX_QUERY_CHARS = 500
 
 #: And the number of text terms the pack list will actually search for,
-#: counted across `name:`, `tag:`, `model:` and the bare ones together.
-#: Each one is an FTS probe plus a LIKE over what it narrows to, and the
-#: unindexable ones (under three characters) are a scan each. The terms
+#: counted across every key that matches text and the bare ones together.
+#: Each one is a look through the names of up to every file. The terms
 #: past this go into `unrecognized`, so the page says they were dropped
 #: rather than quietly answering a different question.
 _MAX_NAME_TERMS = 12
@@ -272,11 +296,19 @@ def parse_search_query(raw: str) -> ParsedQuery:
             result.unrecognized.append(token)
             continue
 
-        if key in ("name", "tag", "model", "in", "library"):
+        if key == "ext":
+            # `.ctb` and `*.ctb` are the same extension as `ctb`.
+            extension = term.text.removeprefix("*.").lstrip(".")
+            if extension:
+                result.ext_terms.append(Term(extension, term.negated))
+            else:
+                result.unrecognized.append(token)
+        elif key in ("name", "tag", "model", "file", "in", "library"):
             {
                 "name": result.name_terms,
                 "tag": result.tag_terms,
                 "model": result.model_terms,
+                "file": result.file_terms,
                 "in": result.categories,
                 "library": result.libraries,
             }[key].append(term)
@@ -327,9 +359,7 @@ def parse_search_query(raw: str) -> ParsedQuery:
     # deliberate `tag:` and thirty pasted words keeps the deliberate one.
     dropped: list[str] = []
     while len(result.text_terms) > _MAX_NAME_TERMS:
-        longest = max(
-            (result.any_terms, result.model_terms, result.name_terms, result.tag_terms), key=len
-        )
+        longest = max(result._text_lists(), key=len)
         # Back into the text it was typed as, bang and all: this list is
         # printed to the reader as "not searched for", and a repr of the
         # dataclass is not a thing anybody typed.

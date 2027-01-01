@@ -44,6 +44,7 @@ static int omnichestSpawn(char **argv, char **envp, const char *dir, int *discla
 import "C"
 
 import (
+	"errors"
 	"log/slog"
 	"os"
 	"sync"
@@ -72,6 +73,13 @@ var warnOnce sync.Once
 // the helper is not one to it, and waited for off to the side, so it is
 // not left a zombie when it ends.
 func spawn(program string, args []string, dir string) error {
+	_, err := spawnWatched(program, args, dir)
+	return err
+}
+
+// spawnWatched is spawn for a caller that wants to know how the program
+// ended: nil, or what went wrong, once it has.
+func spawnWatched(program string, args []string, dir string) (<-chan error, error) {
 	argv := cStrings(append([]string{program}, args...))
 	defer freeStrings(argv)
 	envp := cStrings(os.Environ())
@@ -84,19 +92,26 @@ func spawn(program string, args []string, dir string) error {
 	var disclaimed C.int
 	pid := C.omnichestSpawn(&argv[0], &envp[0], cdir, &disclaimed)
 	if pid < 0 {
-		return syscall.Errno(-pid)
+		return nil, syscall.Errno(-pid)
 	}
 	if disclaimed == 0 {
 		warnOnce.Do(func() {
 			slog.Warn("macOS could not be told that a program the helper starts answers for itself")
 		})
 	}
+	how := make(chan error, 1)
 	go func() {
-		if process, err := os.FindProcess(int(pid)); err == nil {
-			_, _ = process.Wait()
+		process, err := os.FindProcess(int(pid))
+		if err != nil {
+			return
 		}
+		state, err := process.Wait()
+		if err == nil && !state.Success() {
+			err = errors.New(state.String())
+		}
+		how <- err
 	}()
-	return nil
+	return how, nil
 }
 
 // cStrings is `list` as C strings, with the NULL a C list ends in.

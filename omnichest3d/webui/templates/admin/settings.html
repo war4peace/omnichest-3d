@@ -20,7 +20,7 @@
   {% endwith %}
   {% elif context.row.kind == 'folders' %}
   {% with row=context.row, current=context.current, folders=context.folders, error=context.error,
-          typed=context.typed, waiting=context.waiting %}
+          typed=context.typed, waiting=context.waiting, moving=context.moving %}
   {% include "partials/print_folders.html" %}
   {% endwith %}
   {% elif context.row.kind == 'cleanup' %}

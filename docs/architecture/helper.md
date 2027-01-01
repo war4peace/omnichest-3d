@@ -2,9 +2,10 @@
 
 ## Synopsis
 
-The helper is an optional program on a user's own computer. The helper opens a model
-directly from the network share, in the user's slicer. A web page cannot do the same: a
-browser neither starts a program nor opens a file on a share. Nothing basic needs the
+The helper is an optional program on a user's own computer. The helper opens a model or a
+sliced file directly from the network share, in the user's slicer, and a document in the
+computer's default program. A web page cannot do the same: a browser neither starts a
+program nor opens a file on a share. Nothing basic needs the
 helper, and every model can be downloaded without the helper.
 
 | Section | |
@@ -99,6 +100,15 @@ folder for that library. Each refusal is a sentence that names what to do.
   model, or stop the whole computer. The folder of a corrupted model can still be shown.
 - **The kind of printer hides nothing.** A model made for resin can be printed with
   filament, and the user decides.
+- **A sliced file is a request of its own** (`open_sliced`), because a sliced file is no
+  model and has no number. The request holds the name, the format and the size of the
+  file. The file is in a library or in a print folder, and the helper then needs a folder
+  for that print folder. One sliced file is opened at a time.
+- **The server offers a sliced file only to a helper that knows the request.** To a user
+  with an older helper, the menu says that the helper cannot open the file yet.
+- **A document is a request without a program** (`open_document`). The computer's own
+  settings decide which program opens a `.pdf`, `.txt` or `.md` file, and the server learns
+  only whether the document was opened.
 
 ## The helper
 
@@ -133,8 +143,9 @@ The helper does not trust the server's request, and checks, in this order:
 
 1. The slicer was found on this computer, or added by the user.
 2. The slicer opens this format, and the file's ending says the same. Some slicers read
-   other files as settings.
-3. This computer has a folder for the library.
+   other files as settings. `.gcode.3mf` is a format apart from `.3mf`, because a slicer
+   that opens a project may refuse a sliced plate.
+3. This computer has a folder for the library, or for the print folder of a sliced file.
 4. Each name in the path is a plain name: no `..`, no slash, no device of Windows.
 5. The path, as the system itself resolves it, still lies in the library's folder and is
    a file.
@@ -142,6 +153,13 @@ The helper does not trust the server's request, and checks, in this order:
    turn into quotation marks in the conversion, and a file's name could then add options
    to the command.
 7. No more than ten programs were started within the last minute.
+
+**For a document, the ending of the file takes the place of the first two checks.** The
+system's default program for an ending can be anything, and opening a script or a program
+would run the script or the program. The helper therefore opens only `.pdf`, `.txt` and `.md` files this way,
+whatever the server asks. The helper reads the ending of the requested name and the ending of
+the file that the path leads to, because a link may lead to a file of another kind. A document
+is opened only from a library's folder, never from a print folder.
 
 **No shell is ever used**, and a test fails if the source mentions one. A folder is
 shown and a file is selected with calls that cannot run anything, even if a program was
@@ -154,6 +172,27 @@ known of each slicer: its names, the formats it opens, and how it takes a file. 
 option that a slicer does not know can keep it from starting, so an untested recipe has
 no options. The user can add any other program. On Windows the program must be an
 `.exe`, because a batch file reads its command line a second time.
+
+- **A sliced format is in a recipe only if the slicer showed such a file on a test
+  computer, or if its maker documents the format.** The slicers made from OrcaSlicer open
+  different sliced files, so none is taken to open what OrcaSlicer opens.
+- **A viewer is a part of its slicer's recipe.** PrusaSlicer's G-code Viewer is
+  PrusaSlicer itself, started with an option. The viewer has a name and a check mark of its
+  own in the menu, and is always the same installation as the slicer.
+- **Most Mac programs receive the file from macOS**, as if the user had opened the file in
+  Finder. CHITUBOX ignores a file from macOS and reads only the files on its command line
+  (`Recipe.MacArgs`), so each **Open…** starts one more CHITUBOX. UVtools, too, reads
+  only the files on its command line.
+- **UVtools opens the library's own file, and can change the file.** UVtools rewrites some
+  older resin files while opening them, without a question. A copy for UVtools would keep the
+  library unchanged, but the user would then save changes in a copy that the library never
+  sees. The manual warns of the change instead.
+- **The pack page lists every format that UVtools lists.** `uvtoolsFormats` in `recipes.go` and
+  `PRINT_FILE_EXTS` in `constants.py` name the formats, and a test compares the two lists.
+- **A format that an older server refuses is reported apart.** A server before 0.2.3
+  refuses a whole report with a format of two words, such as `gcode.3mf`, or with more than
+  32 formats for one slicer. The helper puts such formats into `more_formats`, which an
+  older server ignores.
 
 **A library's folder is found by its content.** The server's own paths mean nothing on
 another computer. The server names a few packs of a library, and the helper looks for
@@ -237,7 +276,8 @@ The programs come from the Computers page:
 |---|---|
 | `webui/routes_helper_api.py` | The helper's calls |
 | `webui/relay.py` | The requests in memory, and which computer is meant |
-| `webui/routes_open.py`, `webui/routes_computers.py` | The menus on the pages, and the Computers page |
+| `webui/routes_open.py`, `webui/routes_open_files.py` | The menus for models and for sliced files, and **Open** for documents |
+| `webui/routes_computers.py` | The Computers page |
 | `webui/client_folders.py`, `share_address.py` | What a folder is found by, and the address of its share |
 | `webui/helper_dist.py`, `webui/helper_updates.py` | The helpers that the server offers |
 | `library_db/users.py` | Computers, keys and pairings |

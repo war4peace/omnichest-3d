@@ -99,6 +99,10 @@ _SLICER_TEXT_MAX = 64
 _VERSION_MAX = 32
 _BUILT_AT_MAX = 40
 _FORMAT = re.compile(r"[a-z0-9]{1,10}")
+# A format that a server before 0.2.3 refuses the whole report for comes in a
+# field of its own, `more_formats`, which such a server passes over: two words,
+# "gcode.3mf" (content_kinds.opened_as), and any after the 32nd.
+_MORE_FORMAT = re.compile(r"[a-z0-9]{1,10}(\.[a-z0-9]{1,10})?")
 # The failure codes a result may carry; anything else a newer helper
 # sends is kept as "other".
 RESULT_ERRORS = frozenset(
@@ -143,6 +147,9 @@ class SlicerReport(BaseModel):
     version: str = Field("", max_length=256)
     technologies: list[Literal["fdm", "resin"]] = Field(min_length=1, max_length=2)
     formats: list[str] = Field(min_length=1, max_length=32)
+    more_formats: list[str] = Field(default_factory=list, max_length=96)
+
+    _more_none_is_empty = field_validator("more_formats", mode="before")(_none_is_empty)
 
     @field_validator("formats", mode="before")
     @classmethod
@@ -159,6 +166,12 @@ class SlicerReport(BaseModel):
             if not _FORMAT.fullmatch(fmt):
                 raise ValueError(f"not a file extension: {fmt[:16]!r}")
         return value
+
+    @field_validator("more_formats")
+    @classmethod
+    def _those_known(cls, value: list[str]) -> list[str]:
+        # A later helper's words are passed over, not refused.
+        return [fmt for fmt in value if _MORE_FORMAT.fullmatch(fmt)]
 
 
 class LibraryReport(BaseModel):
@@ -688,7 +701,7 @@ def _state_from(body: WaitBody) -> HelperState:
                 name=pairing.clean_text(s.name, _SLICER_TEXT_MAX) or s.id,
                 version=pairing.clean_text(s.version, _VERSION_MAX),
                 technologies=tuple(dict.fromkeys(s.technologies)),
-                formats=frozenset(s.formats),
+                formats=frozenset(s.formats) | frozenset(s.more_formats),
             )
             for s in body.slicers
         ),

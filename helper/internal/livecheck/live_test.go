@@ -268,6 +268,9 @@ func (r *recordingLauncher) ShowFile(path string) error {
 	return nil
 }
 
+// OpenDocument records nothing: no live check asks for a document.
+func (r *recordingLauncher) OpenDocument(path string) error { return nil }
+
 func (r *recordingLauncher) shownFiles() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()

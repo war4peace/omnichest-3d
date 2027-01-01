@@ -394,6 +394,13 @@ def pack_count_in_library_folder(conn: sqlite3.Connection, folder_id: int) -> in
     return conn.execute("SELECT COUNT(*) FROM packs WHERE folder_id = ?", (folder_id,)).fetchone()[0]
 
 
+def pack_paths_in_library_folder(conn: sqlite3.Connection, folder_id: int) -> list[str]:
+    """Where a library's packs are recorded, oldest first."""
+    return [
+        row[0] for row in conn.execute("SELECT stl_out_path FROM packs WHERE folder_id = ? ORDER BY id", (folder_id,))
+    ]
+
+
 def model_count_in_library_folder(conn: sqlite3.Connection, folder_id: int) -> int:
     return conn.execute(
         "SELECT COUNT(*) FROM models m JOIN packs p ON p.id = m.pack_id WHERE p.folder_id = ?", (folder_id,)

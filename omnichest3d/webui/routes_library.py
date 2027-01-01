@@ -30,7 +30,7 @@ from omnichest3d.webui import (
     mesh_export,
     model_selection,
     notices,
-    pack_documents,
+    pack_file_tabs,
     routes_filaments,
     routes_open,
     times_ago,
@@ -59,6 +59,8 @@ from omnichest3d.webui.forms import FormRoute
 from omnichest3d.webui.library_lock import LibraryLock
 from omnichest3d.webui.pack_mover import PackMover
 from omnichest3d.webui.search_query import (
+    ParsedQuery,
+    extension_to_like,
     glob_to_like,
     exactly,
     parse_search_query,
@@ -307,6 +309,28 @@ def _liked(term: library_db.Term) -> library_db.Term:
     return library_db.Term(glob_to_like(term.text), term.negated)
 
 
+def _packs_with_text(conn: sqlite3.Connection, parsed: ParsedQuery, user_id: int) -> list[int] | None:
+    """The packs that every word of the search box fits, or None for a box
+    without one.
+
+    A bare term searches every field; the keyed lists are the same match
+    narrowed to one of them (architecture.md, "Search"). glob_to_like turns the
+    typed text into a LIKE pattern; the negation rides along beside it
+    untouched, because whether a term is negated has nothing to do with how it
+    is matched.
+    """
+    return library_db.packs_with_text(
+        conn,
+        user_id=user_id,
+        any_terms=[_liked(term) for term in parsed.any_terms],
+        name_terms=[_liked(term) for term in parsed.name_terms],
+        tag_terms=[_liked(term) for term in parsed.tag_terms],
+        model_terms=[_liked(term) for term in parsed.model_terms],
+        file_terms=[_liked(term) for term in parsed.file_terms],
+        ext_terms=[library_db.Term(extension_to_like(term.text), term.negated) for term in parsed.ext_terms],
+    )
+
+
 def _matched_tags(
     conn: sqlite3.Connection, rows, parsed, session, tags: dict[int, list[str]] | None = None
 ) -> list[list[str]]:
@@ -429,15 +453,7 @@ def list_packs(
 
     parsed = parse_search_query(q)
     filters = {
-        # A bare term searches every field; the three keyed lists are the
-        # same match narrowed to one of them (architecture.md, "Search").
-        # glob_to_like turns the typed text into a LIKE pattern; the
-        # negation rides along beside it untouched, because whether a
-        # term is negated has nothing to do with how it is matched.
-        "any_terms": [_liked(term) for term in parsed.any_terms],
-        "name_terms": [_liked(term) for term in parsed.name_terms],
-        "tag_terms": [_liked(term) for term in parsed.tag_terms],
-        "model_terms": [_liked(term) for term in parsed.model_terms],
+        "found": _packs_with_text(conn, parsed, session["user_id"]),
         "technologies": parsed.technologies,
         "statuses": parsed.statuses,
         # Tri-state, passed straight through: parse_search_query already
@@ -944,8 +960,8 @@ def pack_detail(
     # against each model's whole relative path (a pack can hold
     # thousands of models, too many to scroll through).
     q: str = "",
-    # Which of the pack's two lists: "documents", or anything else for its
-    # models (partials/pack_tabs.html).
+    # Which of the pack's lists: one of FILE_TABS (webui/pack_file_tabs.py),
+    # or anything else for its models.
     tab: str = "",
     # One folder of the pack, exactly. Absent is the whole pack;
     # present-and-empty is the pack's own top level.
@@ -987,19 +1003,20 @@ def pack_detail(
             folder_gone = _folder_gone(pack)
 
     terms = [glob_to_like(term) for term in split_terms(q)]
-    documents_total = library_db.count_documents(conn, pack_id)
-    # A pack that has none has no such tab: its address, kept from before,
-    # shows the models.
-    on_documents = tab == pack_documents.TAB and documents_total > 0
-    tab = pack_documents.TAB if on_documents else ""
-    page_size = pack_documents.PAGE_SIZE if on_documents else MODEL_PAGE_SIZE
+    # A pack that has no such files has no such tab: its address, kept from
+    # before, shows the models.
+    file_tab = next((each for each in pack_file_tabs.FILE_TABS if each.name == tab), None)
+    if file_tab is not None and not library_db.count_files_of_kind(conn, pack_id, file_tab.kind):
+        file_tab = None
+    tab = file_tab.name if file_tab else ""
+    page_size = pack_file_tabs.PAGE_SIZE if file_tab else MODEL_PAGE_SIZE
     page = page_number(page, page_size)
     # One row more than fits, which is how the sentinel knows whether to
     # ask for another chunk - cheaper than a second COUNT, and right even
     # when the underlying set changes between chunks.
     window = {"name_terms": terms, "folder": folder, "limit": page_size + 1, "offset": (page - 1) * page_size}
-    if on_documents:
-        rows = library_db.list_documents(conn, pack_id, **window)
+    if file_tab:
+        rows = library_db.list_files_of_kind(conn, pack_id, file_tab.kind, **window)
     else:
         rows = library_db.list_models_with_marks(
             conn, pack_id, session["user_id"], include_hidden=sees_hidden(session), **window
@@ -1016,61 +1033,58 @@ def pack_detail(
         library_db.list_printers(conn),
         opening=open_menu,
         offer=routes_open.open_offer(request, conn, session, pack),
-        drawing=frozenset() if on_documents else _drawing_now(request, conn, pack),
+        drawing=frozenset() if file_tab else _drawing_now(request, conn, pack),
     ) | {
-        "on_documents": on_documents,
+        "file_tab": file_tab,
         "page": page,
         "next_url": _pack_url(pack_id, q, folder, tab=tab, page=page + 1, chunk=True) if has_more else None,
         "next_page_url": _pack_url(pack_id, q, folder, tab=tab, page=page + 1) if has_more else None,
         "user": session,
     }
-    if on_documents:
-        context["documents"] = pack_documents.listed(pack_id, rows)
+    if file_tab:
+        context["files"] = file_tab.listed(pack_id, rows)
     else:
         context |= {"models": rows, **_colours_context(conn, pack_id, folder, rows)}
     if chunk:
         # Just the rows and the next sentinel: htmx swaps this in place
         # of the sentinel row that asked for it, so it lands inside the
         # table body.
-        return render(
-            request, "partials/document_rows.html" if on_documents else "partials/model_rows.html", context
-        )
+        return render(request, "partials/pack_file_rows.html" if file_tab else "partials/model_rows.html", context)
 
     # Two counts, and they answer different questions: how many the
     # filter leaves, and how many the pack holds. Both are their own
     # query now - the rows arrive a chunk at a time, so counting the ones
     # on screen would count the chunk.
     model_total = library_db.count_models(conn, pack_id)
-    if on_documents:
-        children = library_db.document_folders(conn, pack_id, folder)
+    filtered = bool(terms) or folder is not None
+    tabs = [
+        {
+            "label": "Models",
+            "url": _pack_url(pack_id, q, folder),
+            "selected": file_tab is None,
+            "matching": library_db.count_models(conn, pack_id, name_terms=terms, folder=folder),
+            "total": model_total,
+        }
+    ]
+    for each in pack_file_tabs.FILE_TABS:
+        if held := library_db.count_files_of_kind(conn, pack_id, each.kind):
+            left = library_db.count_files_of_kind(conn, pack_id, each.kind, terms, folder) if filtered else held
+            tabs.append({
+                "label": each.label,
+                "url": _pack_url(pack_id, q, folder, tab=each.name),
+                "selected": each is file_tab,
+                "matching": left,
+                "total": held,
+            })
+    if file_tab:
+        children = library_db.folders_of_kind(conn, pack_id, file_tab.kind, folder)
     else:
         children, _files_here = library_db.folder_children(conn, pack_id, folder)
     context |= {
-        "tabs": [
-            {
-                "label": "Models",
-                "url": _pack_url(pack_id, q, folder),
-                "selected": not on_documents,
-                "matching": library_db.count_models(conn, pack_id, name_terms=terms, folder=folder),
-                "total": model_total,
-            },
-            *(
-                [
-                    {
-                        "label": "Documents",
-                        "url": _pack_url(pack_id, q, folder, tab=pack_documents.TAB),
-                        "selected": on_documents,
-                        "matching": library_db.count_documents(conn, pack_id, name_terms=terms, folder=folder),
-                        "total": documents_total,
-                    }
-                ]
-                if documents_total
-                else []
-            ),
-        ],
-        "list_template": "partials/document_list.html" if on_documents else "partials/model_list.html",
+        "tabs": tabs,
+        "list_template": "partials/pack_file_list.html" if file_tab else "partials/model_list.html",
         # How many the tab holds without the search.
-        "total": documents_total if on_documents else model_total,
+        "total": next(each["total"] for each in tabs if each["selected"]),
         "model_total": model_total,
         "folder_children": children,
         # Delete this folder... only for a folder spelt as this page spells
@@ -1093,7 +1107,7 @@ def pack_detail(
         # click swaps.
         "write_refusal": _browse_only(conn, pack) if session["role"] == "admin" else None,
         # The selection bar's limits.
-        "zip_max": pack_documents.MAX_ZIP if on_documents else model_selection.MAX_ZIP,
+        "zip_max": pack_file_tabs.MAX_ZIP if file_tab else model_selection.MAX_ZIP,
         "open_max": model_selection.MAX_OPEN,
         "delete_max": model_selection.MAX_DELETE,
     }

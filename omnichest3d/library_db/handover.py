@@ -552,7 +552,7 @@ def _prints_handed(
             taken.add(path)
             moved.append((job["id"], path))
         elif conn.execute(
-            "SELECT 1 FROM print_job_objects WHERE print_job_id = ? AND link_state = 'confirmed' "
+            "SELECT 1 FROM print_job_objects WHERE print_job_id = ? AND confirmed_at IS NOT NULL "
             "UNION ALL SELECT 1 FROM print_runs WHERE print_job_id = ? LIMIT 1",
             (job["id"], job["id"]),
         ).fetchone():

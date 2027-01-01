@@ -17,7 +17,7 @@ from tests.unit.test_webui_relay import (  # noqa: F401 - fixtures
     conn,
     short_waits,
 )
-from omnichest3d.webui import body_limit, routes_admin_database
+from omnichest3d.webui import body_limit, routes_admin_database, routes_first_restore
 from omnichest3d.webui.routes_helper_api import MAX_LIBRARIES, MAX_SLICERS
 
 ROUTES = ("/pairings", "/wait", "/requests/x/result")
@@ -97,12 +97,16 @@ def test_every_other_route_s_body_is_bounded_too(path):
 
 def test_the_database_s_upload_is_passed_through_to_its_own_bound():
     chunk = b"\0" * 100_000
-    assert _asgi(body_limit.UPLOAD, [chunk] * 64, declared=6_400_000) == (200, 1, [chunk])
+    for upload in body_limit.UPLOADS:
+        assert _asgi(upload, [chunk] * 64, declared=6_400_000) == (200, 1, [chunk])
 
 
 def test_the_upload_s_address_is_its_route_s():
     """It is written in two places: the bound's, and the route's own."""
-    assert routes_admin_database.router.url_path_for("import_copy") == body_limit.UPLOAD
+    assert {
+        routes_admin_database.router.url_path_for("import_copy"),
+        routes_first_restore.router.url_path_for("import_copy"),
+    } == body_limit.UPLOADS
 
 
 def test_a_request_with_no_body_goes_on_unread():

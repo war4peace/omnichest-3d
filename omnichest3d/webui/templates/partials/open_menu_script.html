@@ -12,10 +12,11 @@
    one row `open=` names and nothing else, so a second menu can only
    exist by first closing the first.
 
-   The selection bar's menu (partials/model_selection.html) is the same
-   kind of panel and follows the same rules - one menu at a time, gone
-   on a choice, a click elsewhere or Escape - but closing it has no row
-   to redraw: its slot is simply emptied. A tick or Clear is a click
+   The selection bar's menu (partials/model_selection.html), and the menu
+   of a sliced file (partials/open_menu.html, open_button), are the same
+   kind of panel and follow the same rules - one menu at a time, gone
+   on a choice, a click elsewhere or Escape - but closing one has no row
+   to redraw: its `.open-slot` is simply emptied. A tick or Clear is a click
    elsewhere, which matters: the menu was drawn for the ticks it was
    asked with. #}
 <script>
@@ -27,9 +28,10 @@
 
     function close(anchor) {
       if (!anchor) return;
-      if (anchor.hasAttribute('data-selection-menu')) {
-        anchor.querySelector('#selection-menu').innerHTML = '';
-        anchor.querySelector('.selection-open').classList.remove('active');
+      var slot = anchor.querySelector('.open-slot');
+      if (slot) {
+        slot.innerHTML = '';
+        anchor.querySelector('[data-open-menu]').classList.remove('active');
         return;
       }
       var link = anchor.querySelector('a.row-open');
@@ -66,13 +68,13 @@
       if (event.key === 'Escape') close(anchorOfOpenMenu());
     });
 
-    // The bar's Open… is its own menu's button: pressed again while the
-    // menu is showing, it closes it rather than asking again - the same
-    // as a row's second click.
+    // An Open… with a slot is its own menu's button: pressed again while
+    // the menu is showing, it closes it rather than asking again - the
+    // same as a model row's second click.
     document.addEventListener('htmx:beforeRequest', function (event) {
       var source = event.detail && event.detail.elt;
-      if (!source || !source.classList || !source.classList.contains('selection-open')) return;
-      var anchor = source.closest('[data-selection-menu]');
+      if (!source || !source.hasAttribute || !source.hasAttribute('data-open-menu')) return;
+      var anchor = source.closest('.open-anchor');
       if (anchor && anchor.querySelector('.open-pop')) {
         event.preventDefault();
         close(anchor);
@@ -82,8 +84,8 @@
     // Open, it says so, as a row's button does.
     document.addEventListener('htmx:afterSwap', function (event) {
       var target = event.detail && event.detail.target;
-      if (target && target.id === 'selection-menu' && target.querySelector('.open-pop')) {
-        target.closest('[data-selection-menu]').querySelector('.selection-open').classList.add('active');
+      if (target && target.classList.contains('open-slot') && target.querySelector('.open-pop')) {
+        target.closest('.open-anchor').querySelector('[data-open-menu]').classList.add('active');
       }
     });
   })();

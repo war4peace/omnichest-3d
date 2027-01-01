@@ -317,17 +317,18 @@ type fakeDesktop struct {
 	tray *fakeTray
 	ask  *fakeDialogs
 
-	mu       sync.Mutex
-	files    map[string]bool
-	launches []launched
-	urls     []string
-	folders  []string
-	shown    []string
-	login    bool
-	loginFor string
-	front    []bool
-	quitting func()
-	found    *library.Match
+	mu        sync.Mutex
+	files     map[string]bool
+	launches  []launched
+	urls      []string
+	folders   []string
+	shown     []string
+	documents []string
+	login     bool
+	loginFor  string
+	front     []bool
+	quitting  func()
+	found     *library.Match
 	// foundAt is what SearchLibrary finds for a server's root of its own,
 	// nil for nothing: the download folder (downloads_test.go).
 	foundAt map[string]*library.Match
@@ -425,6 +426,13 @@ func (d *fakeDesktop) ShowFile(path string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.shown = append(d.shown, path)
+	return nil
+}
+
+func (d *fakeDesktop) OpenDocument(path string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.documents = append(d.documents, path)
 	return nil
 }
 
@@ -966,7 +974,8 @@ func TestTheFirstRunSetsTheHelperUpAndAModelOpens(t *testing.T) {
 		t.Errorf("not saved: %+v, key %q", cfg, store.Key())
 	}
 	state, _ := server.lastState()
-	if state.Helper.Platform != "testos" || len(state.Slicers) != 1 || state.Slicers[0].ID != "prusaslicer" {
+	if state.Helper.Platform != "testos" || len(state.Slicers) != 2 || state.Slicers[0].ID != "prusaslicer" ||
+		state.Slicers[1].ID != "prusa-gcodeviewer" {
 		t.Errorf("the wait told the server %+v", state)
 	}
 	if !desk.tray.noted("Opening part.stl in PrusaSlicer.") {
@@ -976,8 +985,8 @@ func TestTheFirstRunSetsTheHelperUpAndAModelOpens(t *testing.T) {
 
 // TestRequestsReachTheDesktop: each kind of request is carried out by
 // the desktop - a model opened, its folder shown with the file selected,
-// a pack's folder opened - and a model the share does not have is
-// refused without starting anything.
+// a pack's folder opened, a document opened - and a model the share does
+// not have is refused without starting anything.
 func TestRequestsReachTheDesktop(t *testing.T) {
 	server := newFakeServer(t)
 	missing := openRequest("r-missing")
@@ -992,15 +1001,20 @@ func TestRequestsReachTheDesktop(t *testing.T) {
 			ID: "r-folder", Kind: protocol.KindOpenFolder, Pack: &protocol.Pack{ID: 1, Name: "Pack A"},
 			LibraryRoot: testRoot, Path: []string{"Pack A"},
 		},
+		protocol.Request{
+			ID: "r-document", Kind: protocol.KindOpenDocument, File: &protocol.File{Name: "readme.txt", Format: "txt"},
+			LibraryRoot: testRoot, Path: []string{"Pack A", "readme.txt"},
+		},
 		missing,
 	)
 	desk := newFakeDesktop()
+	desk.files[testLocal+`\Pack A\readme.txt`] = true
 	start(t, pairedStore(t, server.URL), desk)
 
-	for _, id := range []string{"r-open", "r-show", "r-folder", "r-missing"} {
+	for _, id := range []string{"r-open", "r-show", "r-folder", "r-document", "r-missing"} {
 		eventually(t, id+" answered", func() bool { _, ok := server.result(id); return ok })
 	}
-	for _, id := range []string{"r-open", "r-show", "r-folder"} {
+	for _, id := range []string{"r-open", "r-show", "r-folder", "r-document"} {
 		if result, _ := server.result(id); !result.OK {
 			t.Errorf("%s failed: %+v", id, result)
 		}
@@ -1014,6 +1028,12 @@ func TestRequestsReachTheDesktop(t *testing.T) {
 	}
 	if !slices.Equal(shown, []string{testModelFile}) || !slices.Equal(folders, []string{testLocal + `\Pack A`}) {
 		t.Errorf("shown %v, folders %v", shown, folders)
+	}
+	desk.mu.Lock()
+	documents := slices.Clone(desk.documents)
+	desk.mu.Unlock()
+	if !slices.Equal(documents, []string{testLocal + `\Pack A\readme.txt`}) {
+		t.Errorf("documents %v", documents)
 	}
 	// The desktop names what shows a folder: Explorer only on Windows.
 	if !desk.tray.noted("Opening Pack A in the test file manager.") || !desk.tray.noted("Showing part.stl in the test file manager.") {

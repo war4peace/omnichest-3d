@@ -164,12 +164,17 @@ def test_a_link_made_by_hand_is_counted_and_a_picture_goes_with_its_print(one, p
         job_id = conn.execute("SELECT id FROM print_jobs").fetchone()["id"]
         # One of its two objects linked by a person.
         conn.execute(
-            "UPDATE print_job_objects SET link_state = 'confirmed' WHERE id = "
+            "UPDATE print_job_objects SET confirmed_at = '2026' WHERE id = "
             "(SELECT MIN(id) FROM print_job_objects WHERE print_job_id = ?)",
             (job_id,),
         )
         conn.commit()
         library_db.record_print_job_preview(conn, job_id, b"picture")
+        assert [row["confirmed"] for row in print_folders.leaving(conn, one, (prints,))] == [1]
+        # "None of these" is an answer, and no link.
+        conn.execute("UPDATE print_job_objects SET pack_id = NULL, model_id = NULL, link_state = 'unmatched', "
+                     "confirmed_at = '2026' WHERE confirmed_at IS NULL")
+        conn.commit()
         assert [row["confirmed"] for row in print_folders.leaving(conn, one, (prints,))] == [1]
     finally:
         conn.close()
@@ -338,6 +343,85 @@ def test_remove_says_first_what_leaves_and_then_takes_it(one, prints):  # noqa: 
     assert done.status_code == 303
     assert _paths(one) == set()
     assert "No folders added." in page
+
+
+@pytest.fixture
+def moved(one, prints):  # noqa: F811
+    """The folder of prints listed and read, a link made by hand, and then
+    the folder renamed beside where it was."""
+    _job(prints / "2026", "alpha again.gcode", objects=("Alpha.stl",))
+    conn = _conn(one)
+    print_folders.change(conn, one, (prints,), user_id=None)
+    conn.close()
+    scan_print_archive(one)
+    conn = _conn(one)
+    with conn:
+        # As an answer on the print's page marks it: here "none of these".
+        conn.execute("UPDATE print_job_objects SET confirmed_at = '2026', link_state = 'unmatched', model_id = NULL, "
+                     "pack_id = NULL")
+    conn.close()
+    prints.rename(prints.with_name("gcode"))
+    return prints
+
+
+def _kept(config) -> list[tuple]:
+    conn = _conn(config)
+    try:
+        return [
+            tuple(row)
+            for row in conn.execute(
+                "SELECT print_job_id, link_state, confirmed_at FROM print_job_objects ORDER BY print_job_id, id"
+            )
+        ]
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("headers", [HX, {}], ids=["htmx", "plain"])
+def test_a_folder_that_is_not_there_gets_a_new_path_and_keeps_its_prints(one, moved, tmp_path, headers):  # noqa: F811
+    number, before = print_folders.number_of(moved), _kept(one)
+    assert {(state, when) for _id, state, when in before} == {("unmatched", "2026")}
+    (tmp_path / "wrong" / "2026").mkdir(parents=True)
+    with TestClient(create_app(one)) as client:
+        _login_as_admin(client)
+        page = " ".join(_settings(client).split())
+        token = _csrf(page)
+        assert ">not there<" in page and f"/admin/settings/print-folders/{number}/path" in page
+
+        def use(path):
+            said = client.post(
+                f"/admin/settings/print-folders/{number}/path",
+                data={"csrf_token": token, "path": str(path)}, headers=headers,
+            ).text
+            return " ".join(said.split())
+
+        refused = use(tmp_path / "wrong")
+        assert f"No print of {moved} is in {tmp_path / 'wrong'}. The path was not changed." in refused
+        # Under its own box, with what was typed, and not in Add's.
+        assert refused.count('class="name-cell-error"') == refused.count(f'value="{tmp_path / "wrong"}"') == 1
+        assert 'id="print-folder-path" name="path" value=""' in refused
+
+        done = use(tmp_path / "gcode")
+        assert f"<code>{tmp_path / 'gcode'}</code>" in done
+        assert 'class="name-cell-error"' not in done and ">not there<" not in done
+        # Pressed again on a page drawn before: nothing is left to move.
+        assert f"<code>{tmp_path / 'gcode'}</code>" in use(tmp_path / "gcode")
+    assert _kept(one) == before
+    assert _paths(one) == {str(tmp_path / "gcode" / "2026" / name) for name in ("vase.gcode", "alpha again.gcode")}
+    scan_print_archive(one)
+    assert _kept(one) == before
+
+
+def test_a_folder_that_is_there_has_no_box_for_a_new_path(one, moved, tmp_path):  # noqa: F811
+    (tmp_path / "gcode").rename(moved)
+    with TestClient(create_app(one)) as client:
+        _login_as_admin(client)
+        assert "New path:" not in _settings(client)
+        # Listed as empty, as a share that is not mounted is: not there.
+        moved.rename(tmp_path / "gcode")
+        moved.mkdir()
+        page = _settings(client)
+    assert ">not there<" in page and "New path:" in page
 
 
 def test_a_change_waits_while_the_library_is_walked(one, tmp_path):  # noqa: F811

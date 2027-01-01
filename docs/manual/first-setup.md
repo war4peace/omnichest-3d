@@ -6,6 +6,11 @@ creates your account, asks a few questions and adds your first library.
 If you leave every answer as it is, the tool renames nothing and deletes
 nothing.
 
+If you have a backup of another installation, choose **Restore a backup** at the top of
+the first page. The accounts and settings then come from the backup, and the steps below
+are not needed. [Backups](backups.md#restore-a-backup-on-a-new-installation) explains the
+restore.
+
 ## The steps
 
 Press **Next** after each step.

@@ -152,15 +152,28 @@ OTHER_MODEL_EXTS = {
 # `.pw*`/`.pm*`, Prusa's `.sl1`/`.sl1s`, Elegoo's `.goo`, Phrozen's
 # `.prz`, Creality's `.cxdlp`, Longer's `.lgs*`, Voxelab's `.fdg`,
 # Uniformation's `.jxs`, Creation Workshop's `.cws`, UVtools' `.uvj`,
-# XYZprinting Nobel's `.3wn`. Wider than the print archive's
-# PRINT_JOB_SUFFIXES, which is what this tool can read; this is only what
-# it must not call junk, so a kind too many costs nothing.
+# XYZprinting Nobel's `.3wn`, and every other format that UVtools lists
+# itself (version 7.2.5; the helper's recipes.go has the same list), so the
+# pack page shows each file that UVtools could open. Wider than the print
+# archive's PRINT_JOB_SUFFIXES, which is what this tool can read; this is only
+# what it must not call junk, so a kind too many costs nothing. One print file
+# more has an ending of two parts, SLICED_3MF_ENDING below.
 PRINT_FILE_EXTS = frozenset({
     "gcode", "gco", "g", "bgcode", "gx", "g3drem", "x3g", "s3g", "makerbot", "zcode", "ufp", "3w",
     "ctb", "cbddlp", "photon", "photons", "phz", "pwmx", "pwmo", "pwms", "pwma", "pwmb", "pwx", "pw0", "pws",
     "pwc", "pwsq", "dlp", "pm3", "pm3m", "pm3r", "pm4n", "pm5", "pm5s", "sl1", "sl1s", "goo", "prz", "cxdlp",
     "lgs", "lgs30", "lgs120", "lgs4k", "fdg", "jxs", "cws", "uvj", "3wn",
+    "dl2p", "pmx2", "px6s", "pm3n", "pmsq", "m5sp", "pm4u", "pm7", "pm7m", "pwsz", "pp1", "pp1m", "n4", "n7", "vdt",
+    "cxdlpv4", "nanodlp", "zcodex", "mdlp", "gr1", "svgx", "qdt", "osla", "osf", "vlr",
 })
+
+# Bambu Studio's sliced plates, and those of the slicers made from it: G-code,
+# the plates' pictures and the settings in the container of a 3MF, whose place
+# for the model is empty. A print file, although `3mf` is a model format
+# (content_kinds.counted_ext). All 18 in two libraries hold no triangle, and
+# every `.3mf` of another name there holds its model, the 12 that carry G-code
+# too included.
+SLICED_3MF_ENDING = ".gcode.3mf"
 
 MODEL_EXTS = (
     {"stl", "3mf", "step", "stp", "obj"}

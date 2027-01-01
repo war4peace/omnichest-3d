@@ -19,7 +19,7 @@ to face the internet. A VPN is the way to use the tool from outside.
 ## Authentication is mandatory
 
 Only a few addresses answer without a login: the login page, the first step of the setup
-while no admin exists, the style sheets and scripts, the [helper](helper.md) for the
+and the restore of a backup while no account exists, the style sheets and scripts, the [helper](helper.md) for the
 Mac, and four calls that a helper makes. The first of the four calls gives the server's
 name and version. Two calls pair a computer, and grant nothing until a signed-in user
 confirms the pairing. The last call checks the helper's key by itself. The Mac's helper

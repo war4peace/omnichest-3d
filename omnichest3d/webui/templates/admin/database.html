@@ -13,6 +13,7 @@
   {{ restored.why }}. The database is as it was.
   {% else %}
   The database was restored from {{ restored.name }} on <time datetime="{{ restored.at }}">{{ restored.at }}</time>.
+  {% if left_to_do %}<a href="/admin/after-restore">Show what is left to do</a>{% endif %}
   {% endif %}
 </p>
 {% endif %}
@@ -69,77 +70,8 @@
   </details>
 </section>
 
-{# Import: the file goes up as the body of one request, read into the backup
-   folder as it arrives, its token in a header - a form would be read whole
-   into the temporary folder first. Checked, it opens the same Restore
-   confirmation. Its line is the Prepare tab's, drawn here and filled in by
-   the script: the browser alone knows how much has gone up. #}
 <section class="settings-section">
   <h3>Import {% call macros.help('database-import-help', 'About Import', mark='i') %}Restores a backup from your computer: a <code>.db</code> file, or a <code>.zip</code> file if the backup has pictures. You see what will change before you confirm.{% endcall %}</h3>
-  <form id="database-import" class="database-import" data-csrf="{{ csrf_token }}">
-    <input type="file" id="database-import-file" accept=".db,.zip">
-    <button type="submit">Import a backup&hellip;</button>
-    <span id="database-import-said" class="meta" role="status"></span>
-  </form>
-  <div id="database-import-line" hidden>
-    {{ macros.progress_line('database-import', 'Uploading…', {'completed': 0, 'total': 100}, true, items='Uploaded') }}
-  </div>
-  <noscript><p class="meta">Import needs JavaScript.</p></noscript>
+  {% with import_url="/admin/database/import" %}{% include "partials/database_import.html" %}{% endwith %}
 </section>
-<script>
-(function () {
-  var form = document.getElementById('database-import');
-  if (!form) { return; }
-  form.addEventListener('submit', function (evt) {
-    evt.preventDefault();
-    var file = document.getElementById('database-import-file').files[0];
-    var said = document.getElementById('database-import-said');
-    var line = document.getElementById('database-import-line');
-    var state = line.querySelector('.pipeline-state');
-    var items = line.querySelector('.pipeline-items');
-    if (!file) { said.textContent = 'Choose a file to import.'; return; }
-    // A size as the rest of the page says it (appdata.size_said).
-    function size(bytes) {
-      if (bytes >= 1e12) { return (bytes / 1e12).toFixed(1) + ' TB'; }
-      if (bytes >= 1e9) { return (bytes / 1e9).toFixed(1) + ' GB'; }
-      return (bytes ? Math.max(1, Math.round(bytes / 1e6)) : 0) + ' MB';
-    }
-    function uploaded(done, total) {
-      var percent = Math.floor(done * 100 / total);
-      items.firstChild.data = 'Uploaded: ' + size(done) + '/' + size(total) + ' ';
-      items.querySelector('.items-bar').setAttribute('aria-valuenow', percent);
-      items.querySelector('.items-bar-fill').style.width = percent + '%';
-      items.querySelectorAll('.items-bar-text').forEach(function (text) { text.textContent = percent + '%'; });
-    }
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', '/admin/database/import');
-    xhr.setRequestHeader('X-CSRF-Token', form.getAttribute('data-csrf'));
-    // Said outright: a body labelled a form would be read as one.
-    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-    xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
-    xhr.upload.addEventListener('progress', function (e) {
-      if (e.lengthComputable) { uploaded(e.loaded, e.total); }
-    });
-    // All of it sent: the server reads every page of it before it answers.
-    xhr.upload.addEventListener('load', function () {
-      state.textContent = 'Checking ' + file.name + '…';
-      items.hidden = true;
-    });
-    xhr.onload = function () {
-      var answer = {};
-      try { answer = JSON.parse(xhr.responseText); } catch (e) { answer = {}; }
-      if (xhr.status === 200 && answer.restore) { window.location.href = answer.restore; return; }
-      line.hidden = true;
-      said.textContent = answer.refused || ('The upload failed (' + xhr.status + ').');
-    };
-    xhr.onerror = function () { line.hidden = true; said.textContent = 'The upload failed: the server did not answer.'; };
-    said.textContent = '';
-    state.textContent = 'Uploading ' + file.name + '…';
-    uploaded(0, file.size || 1);
-    items.hidden = false;
-    line.hidden = false;
-    xhr.send(file);
-  });
-})();
-</script>
 {% endblock %}

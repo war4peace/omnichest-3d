@@ -23,7 +23,7 @@ from fastapi.testclient import TestClient
 from tests.unit.test_database_location import _tetrahedron
 from tests.unit.test_library_walks import _config, _pack
 from tests.unit.test_webui_import import _csrf, _login_as_admin
-from omnichest3d import database_copies, database_restore, library_db
+from omnichest3d import after_restore, database_copies, database_restore, library_db
 from omnichest3d.execution import picture_thumbnails
 from omnichest3d.execution.reconcile import reconcile_library
 from omnichest3d.execution.run_state import RunMeta, now_iso, write_current_run_pointer, write_run_meta
@@ -254,7 +254,10 @@ def test_a_copy_with_its_pictures_replaces_both_files(config, restarts):
     database_restore.stage(config, made.library_file, made.pictures_file, name=made.name, thumbnails=None)
     outcome = database_restore.apply_pending(config)
 
-    assert outcome.ok and outcome.thumbnails is None
+    assert outcome.ok
+    conn = library_db.connect(config.database_path)
+    assert after_restore.thumbnails_owed(conn) == (None, set())
+    conn.close()
     assert _count(config, "SELECT thumbnail_data FROM images.thumbnails") == b"the backup's"
 
 

@@ -2,12 +2,15 @@
 {% block title %}Set up OmniChest 3D{% endblock %}
 {% block content %}
 {# The setup wizard's first step (webui/routes_auth.py), the only one that
-   cannot be skipped. The others are setup_wizard.html's. #}
+   cannot be skipped, and the way to a backup in its place (first_restore.html). The others are setup_wizard.html's. #}
 <h2>Set up OmniChest 3D</h2>
 <div class="setup">
   {% with at=0, reached=0, goes="go" %}{% include "partials/new_library/steps.html" %}{% endwith %}
   <section class="setup-card">
-    <h3>Admin account</h3>
+    <h3>Start</h3>
+    {% if failure %}{% include "partials/first_restore_failure.html" %}{% endif %}
+    {% with way="account" %}{% include "partials/setup_ways.html" %}{% endwith %}
+    <h4>Admin account</h4>
     <p class="setup-lead">This account can change everything in the tool. Accounts for other people can be created in
       step 3.</p>
     {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}

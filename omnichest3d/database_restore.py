@@ -54,7 +54,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from omnichest3d import appdata, copying, database_copies, library_db, library_folders
+from omnichest3d import after_restore, appdata, copying, database_copies, library_db, library_folders
 from omnichest3d.config import Config
 from omnichest3d.execution import draw_estimate, picture_thumbnails
 from omnichest3d.execution.run_state import pointer_path
@@ -74,8 +74,8 @@ _SIDECARS = ("", "-wal", "-shm")
 _HEADER = b"SQLite format 3\x00"
 
 #: How the thumbnails a restore leaves missing come back.
-SHRINK = "shrink"
-DRAW = "draw"
+SHRINK = after_restore.SHRINK
+DRAW = after_restore.DRAW
 
 
 class RestoreRefused(Exception):
@@ -155,6 +155,7 @@ class Counts:
     packs: int
     models: int
     users: int
+    libraries: int
 
 
 @dataclass(frozen=True)
@@ -175,11 +176,40 @@ class Summary:
     before_with_pictures: bool | None = None
 
 
+def _taken(library: Path) -> str | None:
+    """When a copy was made; None for an Export, which does not say. The
+    first opening of a restored database forgets it."""
+    copy = _open_ro(library)
+    try:
+        return _meta(copy, "backup_taken_at")
+    finally:
+        copy.close()
+
+
 def _counts(conn: sqlite3.Connection) -> Counts:
     def one(table: str) -> int:
         return conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
 
-    return Counts(one("packs"), one("models"), one("users"))
+    # A copy from before a library was a row of its own has no such table.
+    libraries = one("library_folders") if _has_table(conn, "library_folders") else 0
+    return Counts(one("packs"), one("models"), one("users"), libraries)
+
+
+def _has_table(conn: sqlite3.Connection, name: str) -> bool:
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)).fetchone() is not None
+
+
+def _libraries(live: sqlite3.Connection, copy: sqlite3.Connection) -> list[library_folders.LibraryFolder]:
+    """The libraries the copy's packs may be in: this database's, or, for a
+    database that has no pack yet, the copy's own, whose folders are
+    usually at the same paths here."""
+    ours = library_folders.folders(live)
+    if live.execute("SELECT 1 FROM packs LIMIT 1").fetchone() is not None:
+        return ours
+    try:
+        return ours + library_folders.folders(copy)
+    except (sqlite3.Error, IndexError):
+        return ours  # a copy from before its libraries' rows held all that is read of them
 
 
 #: What the estimates read of a copy's models, and what a copy made
@@ -238,7 +268,7 @@ def summary(config: Config, library: Path, pictures: Path | None) -> Summary:
         originals = {}
         for row in missing[:: max(1, len(missing) // 20)][:20]:
             originals[row["pack_id"]] = set(library_db.pack_original_images(live, row["pack_id"]))
-        shrink = picture_thumbnails.measured_seconds(missing, originals, library_folders.folders(live))
+        shrink = picture_thumbnails.measured_seconds(missing, originals, _libraries(live, copy))
         return Summary(taken, False, copy_counts, now_counts, only_now, len(missing), shrink, drawn)
     finally:
         copy.close()
@@ -327,21 +357,36 @@ def stage(config: Config, library: Path, pictures: Path | None, *, name: str, th
         if ours is not None:
             _keep_database_id(staged / database_copies.LIBRARY_FILE, ours)
         _keep_moonraker_keys(config, staged / database_copies.LIBRARY_FILE)
-        keep_pictures = pictures is not None and _room_for_pictures(config, 0)
-        try:
-            database_copies.make_copy(config, with_pictures=keep_pictures, made_by="before-restore")
-        except database_copies.CopyRefused as refused:
-            raise RestoreRefused(f"No backup of the database as it is now could be made first: {refused}") from None
+        if not _holds_nothing(config):
+            keep_pictures = pictures is not None and _room_for_pictures(config, 0)
+            try:
+                database_copies.make_copy(config, with_pictures=keep_pictures, made_by="before-restore")
+            except database_copies.CopyRefused as refused:
+                raise RestoreRefused(
+                    f"No backup of the database as it is now could be made first: {refused}"
+                ) from None
         note = {
             "name": name,
             "with_pictures": pictures is not None,
             "thumbnails": thumbnails if pictures is None else None,
+            "taken": _taken(staged / database_copies.LIBRARY_FILE),
             "staged_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
         (config.database_path / PENDING).write_text(json.dumps(note), encoding="utf-8")
     except BaseException:
         _remove(staged)
         raise
+
+
+def _holds_nothing(config: Config) -> bool:
+    """Whether the database has no account and no pack: a new installation's,
+    restored from the first page (webui/routes_first_restore.py). No copy of
+    it is made first, since there is nothing to go back to."""
+    conn = library_db.connect(config.database_path)
+    try:
+        return all(conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() is None for table in ("users", "packs"))
+    finally:
+        conn.close()
 
 
 def _keep_database_id(library: Path, database_id: str) -> None:
@@ -388,7 +433,6 @@ def cancel(config: Config) -> None:
 class Outcome:
     ok: bool
     name: str
-    thumbnails: str | None = None
     why: str = ""
 
 
@@ -435,6 +479,7 @@ def apply_pending(config: Config) -> Outcome | None:
             if note.get("with_pictures"):
                 library_db.mark_pictures_restored(conn)
             library_db.delete_all_sessions(conn)
+            after_restore.begin(conn, note.get("thumbnails"), name=note["name"], taken=note.get("taken"))
             library_db.set_meta(
                 conn, "restored_from", f"{datetime.now(timezone.utc).isoformat(timespec='seconds')}|{note['name']}"
             )
@@ -448,7 +493,7 @@ def apply_pending(config: Config) -> Outcome | None:
     _delete_folder(aside, config, what="the database it replaced", why=f"{note['name']} is in place")
     _remove_if_empty(staged)
     logger.warning("restored the database from %s", note["name"])
-    return Outcome(ok=True, name=note["name"], thumbnails=note.get("thumbnails"))
+    return Outcome(ok=True, name=note["name"])
 
 
 def _aside_name(folder: Path) -> str:

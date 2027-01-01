@@ -11,7 +11,8 @@ folder typed is. Without JavaScript the same list is a page.
 (print_folders.py). Add takes a folder typed or browsed to; Remove… says
 first what leaves the Prints page, and so does an Add that takes prints
 off it, the first folder added while the libraries' print files were
-read.
+read. A folder that is not there gets a box for its new path, which its
+prints follow (print_folders.move).
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
-from omnichest3d import print_folders, share_address
+from omnichest3d import after_restore, print_folders, share_address
 from omnichest3d.config import Config
 from omnichest3d.webui import library_lock as lib_lock
 from omnichest3d.webui import notices
@@ -42,11 +43,27 @@ _PURPOSES = {
     "library": {"start": "/libraries", "use": "Use this folder", "post": "/admin/libraries/add/check"},
     "first-library": {"start": "/libraries", "use": "Use this folder", "post": "/setup/library/check"},
     "print-folder": {"start": "/prints", "use": "Add this folder", "post": "/admin/settings/print-folders/add"},
+    "set-aside": {
+        "start": "/libraries", "use": "Use this folder", "post": "/admin/libraries/{item}/settings/path",
+    },
+    "print-folder-path": {
+        "start": "/prints", "use": "Use this folder", "post": "/admin/settings/print-folders/{item}/path",
+    },
+    "after-restore-library": {
+        "start": "/libraries", "use": "Use this folder", "post": "/admin/after-restore/libraries/{item}/path",
+    },
+    "after-restore-prints": {
+        "start": "/prints", "use": "Use this folder", "post": "/admin/after-restore/print-folders/{item}/path",
+    },
 }
 _BACK = {
     "library": "/admin/libraries/add",
     "first-library": "/setup/library",
     "print-folder": "/admin/settings#setting-print-folders",
+    "print-folder-path": "/admin/settings#setting-print-folders",
+    "set-aside": "/admin/libraries?library={item}",
+    "after-restore-library": "/admin/after-restore",
+    "after-restore-prints": "/admin/after-restore",
 }
 
 #: The most folders one list shows. A folder holding more is a library's
@@ -112,12 +129,14 @@ def browse(
     at: str = "",
     purpose: str = "library",
     choices: str = "",
+    item: int = 0,
     session=Depends(require_admin),
 ):
     """One folder's folders, for Browse…: the pop-up's body when asked
     with HX-Request (base.html, data-fetch-modal), and otherwise the page
     it is without JavaScript. `choices` are those of *With the wizard…*,
-    which the folder used goes back to with them."""
+    which the folder used goes back to with them; `item` is the library or
+    the print folder that gets the path, where the address names one."""
     if purpose not in _PURPOSES:
         raise HTTPException(status_code=404)
     path, note = _where(purpose, at)
@@ -129,8 +148,9 @@ def browse(
         "up": str(path.parent) if path != path.parent else "",
         "note": note,
         "not_mapped": share_address.inside_no_mapping(path),
-        "back": _BACK[purpose],
-        **_PURPOSES[purpose],
+        "item": item,
+        "back": _BACK[purpose].format(item=item),
+        **{name: text.format(item=item) for name, text in _PURPOSES[purpose].items()},
         **_listing(path),
     }
     template = "partials/folder_browser.html" if request.headers.get("hx-request") else "admin/folder_browser.html"
@@ -276,3 +296,34 @@ def remove_print_folder(
         return notices.redirect(request, SETTINGS_PAGE, setting="print-folders", error=error)
     return RedirectResponse(SETTINGS_PAGE, status_code=303)
 
+
+@router.post("/admin/settings/print-folders/{number:int}/path")
+def use_print_folder_path(
+    request: Request,
+    number: int,
+    path: str = Form(""),
+    session=Depends(require_admin),
+    config: Config = Depends(get_config),
+    conn: sqlite3.Connection = Depends(get_db),
+    lock: LibraryLock = Depends(get_library_lock),
+):
+    """A print folder of the list at a new path, with its prints, as the
+    page After the restore gives it one. One no longer in the list, and one
+    that was moved meanwhile, is not touched: the row shows what is."""
+    error = ""
+    with lock.held_by(lib_lock.PRINT_FOLDERS) as blocked_by:
+        folder = next(
+            (one for one in print_folders.named(config, conn) if print_folders.number_of(one) == number), None
+        )
+        if blocked_by is not None:
+            error = lib_lock.busy_message(blocked_by)
+        elif folder is not None:
+            try:
+                new = print_folders.move(conn, config, folder, path, user_id=session["user_id"])
+                after_restore.print_folder_moved(conn, str(folder), new)
+            except print_folders.PrintFolderRefused as exc:
+                error = str(exc)
+    if request.headers.get("hx-request"):
+        return _row(request, config, conn, error=error, typed=path if error else "", moving=number if error else 0)
+    said = {"setting": "print-folders", "error": error, "typed": path, "moving": number} if error else {}
+    return notices.redirect(request, SETTINGS_PAGE, **said)

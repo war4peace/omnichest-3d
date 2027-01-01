@@ -19,7 +19,7 @@ from fastapi.responses import RedirectResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from omnichest3d.execution.library_import import ImportTracker
-from omnichest3d import library_db, library_folders, needed
+from omnichest3d import after_restore, library_db, library_folders, needed
 from omnichest3d.appdata import database_left_behind, room_for_a_job, tidy_appdata
 from omnichest3d.config import Config, ConfigError
 from omnichest3d import database_restore
@@ -29,6 +29,7 @@ from omnichest3d.webui import (
     routes_account,
     routes_activity,
     routes_admin_libraries,
+    routes_after_restore,
     routes_cleanup,
     routes_admin_database,
     routes_admin_settings,
@@ -43,13 +44,15 @@ from omnichest3d.webui import (
     routes_admin_system,
     routes_auth,
     routes_computers,
-    routes_documents,
-    routes_filaments,
+        routes_filaments,
+    routes_first_restore,
     routes_help,
     routes_helper_api,
     routes_library,
     routes_setup,
     routes_open,
+    routes_open_files,
+    routes_pack_files,
     routes_pack_moves,
     routes_printers,
     routes_prints,
@@ -58,7 +61,7 @@ from omnichest3d.webui import (
 )
 from omnichest3d.webui.activity import LibraryGlance
 from omnichest3d.webui.body_limit import BodyLimit
-from omnichest3d.webui.errors import NotAuthenticated, number_no_row_has
+from omnichest3d.webui.errors import NotAuthenticated, SetUpAlready, number_no_row_has
 from omnichest3d.webui.htmx_history import HtmxHistory
 from omnichest3d.webui.library_counts import LibraryCounts
 from omnichest3d.webui.shared_count import SharedCount
@@ -132,7 +135,7 @@ def create_app(config: Config) -> FastAPI:
         # A copy being restored goes in before anything opens the database:
         # this server keeps a connection for its whole life, so the swap
         # happens here or not at all.
-        restored = database_restore.apply_pending(config)
+        database_restore.apply_pending(config)
         # A library found writable after being read-only - now, or by any
         # pass or writer later - starts the thumbnail backfill, which owes
         # it its previews.
@@ -158,6 +161,10 @@ def create_app(config: Config) -> FastAPI:
             # it is read-only or there at all now, not when last walked.
             library_folders.sync(conn, config)
             library_folders.look_at_every_library(conn)
+            # What a restore left to do, and its libraries that are at their
+            # old path again (omnichest3d/after_restore.py).
+            after_restore.look(conn, config)
+            thumbnails_owed = after_restore.thumbnails_can_start(conn)
             # The Spoolman address the heartbeat checks, until Admin ->
             # Settings changes it (webui/spoolman_watch.py).
             app.state.spoolman_watch.follow(spoolman_watch.address_in_force(config, conn))
@@ -202,17 +209,12 @@ def create_app(config: Config) -> FastAPI:
         # What the last stop of the server cut off - the library import, the
         # thumbnail backfill - is started again; what an admin paused stays
         # paused. After the schema is migrated, above, and before the first
-        # request. webui/resume.py says what is never resumed, and why. The
-        # thumbnails a restored copy of the library alone left missing, brought
-        # back the way the admin chose, before the resume below can start a
-        # plain drawing pass.
-        if restored is not None and restored.ok and restored.thumbnails:
-            start_thumbnail_backfill(
-                config,
-                app.state.thumbnail_backfill_jobs,
-                from_pictures=restored.thumbnails == database_restore.SHRINK,
-            )
+        # request. webui/resume.py says what is never resumed, and why. Also
+        # the thumbnails a restored copy of the library alone left missing,
+        # until each library's turn has come.
         resume_interrupted_work(app, config)
+        if thumbnails_owed:
+            start_thumbnail_backfill(config, app.state.thumbnail_backfill_jobs)
         # In a Docker install, each library is watched for changes, from
         # the look below on.
         watching = LibraryWatching(app.state, config) if library_looks.looks_here() else None
@@ -350,6 +352,9 @@ def create_app(config: Config) -> FastAPI:
     # `room` above reads.
     app.state.database_jobs = PipelineJobRunner(room)
     app.state.pictures_copy = threading.Event()
+    # Held while a backup is restored from the first page, until the
+    # restart (webui/routes_first_restore.py): no account is made meanwhile.
+    app.state.first_restore = threading.Lock()
     # A sixth, for a category's new name and for categories merged
     # (execution/rename_category.py, execution/merge_categories.py), each
     # of which runs with nothing beside it that reads or changes a
@@ -462,6 +467,12 @@ def create_app(config: Config) -> FastAPI:
     async def _not_authenticated(request, exc):
         return RedirectResponse(routes_auth.login_address(request), status_code=303)
 
+    # Plainly to the login, never with the address asked for: a signed-in
+    # user would be sent back to it, and from there to the login again.
+    @app.exception_handler(SetUpAlready)
+    async def _set_up_already(request, exc):
+        return RedirectResponse("/login", status_code=303)
+
     # A number past SQLite's largest, typed into any route's address or
     # form, answers 404 as a number no row has does.
     app.add_exception_handler(OverflowError, number_no_row_has)
@@ -472,10 +483,12 @@ def create_app(config: Config) -> FastAPI:
 
     app.include_router(routes_auth.router)
     app.include_router(routes_setup.router)
+    app.include_router(routes_first_restore.router)
+    app.include_router(routes_after_restore.router)
     app.include_router(routes_account.router)
     app.include_router(routes_activity.router)
     app.include_router(routes_library.router)
-    app.include_router(routes_documents.router)
+    app.include_router(routes_pack_files.router)
     app.include_router(routes_tags.router)
     # Several admin routers rather than one. No route in one router can
     # catch a path another declares, so this order is not load-bearing;
@@ -500,6 +513,7 @@ def create_app(config: Config) -> FastAPI:
     app.include_router(routes_printers.router)
     app.include_router(routes_computers.router)
     app.include_router(routes_open.router)
+    app.include_router(routes_open_files.router)
     app.include_router(routes_help.router)
     app.include_router(routes_helper_api.router)
 

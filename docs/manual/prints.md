@@ -20,6 +20,11 @@ If you save your sliced files in a folder of their own:
 
 The tool then reads only the folders you added.
 
+If a print folder has another path now, type the new path in **New path**, below the
+folder on **Admin / Settings**, and press **Use this path**. The prints keep their links
+and history. **New path** is shown only if the print folder is not at its old path, or is
+empty.
+
 ## Read the files
 
 *Admins only.* Press **Scan for prints**. Later, press **Refresh print archive** to
@@ -40,6 +45,10 @@ technology, material and printer, and a click on a heading sorts the list.
 
 Press a print to open its page. The page shows the plate, the time, the material,
 every setting of the slicer, and each time a printer ran the file.
+
+**Open…** on the page of a print opens the sliced file in a program on your computer,
+such as *PrusaSlicer G-code Viewer*. **Open…** needs the
+[helper](slicer.md#open-a-sliced-file).
 
 **Download** saves the sliced file to your computer, for example to print the file
 again. In the list, the arrow beside the picture of a print does the same. The tool

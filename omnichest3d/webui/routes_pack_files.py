@@ -1,6 +1,6 @@
-"""A pack's documents: one shown in the browser, one downloaded, and the
-selected ones as one ZIP. The list itself is a tab of the pack page
-(webui/routes_library.py, pack_detail).
+"""A pack's documents and its sliced files: one downloaded, the selected ones
+as one ZIP, and a document shown in the browser. The lists themselves are tabs
+of the pack page (webui/routes_library.py, pack_detail).
 
 Every route answers for a pack the account may see, and a hidden one is no
 pack to a viewer, as on the pack page.
@@ -16,9 +16,10 @@ from fastapi.responses import FileResponse, RedirectResponse, Response, Streamin
 
 from omnichest3d import library_db
 from omnichest3d.paths import ensure_within
-from omnichest3d.webui import downloads, file_checks, notices, pack_documents, routes_library
+from omnichest3d.webui import downloads, file_checks, notices, pack_documents, pack_file_tabs, routes_library
 from omnichest3d.webui.deps import get_db, require_user, sees_hidden
 from omnichest3d.webui.forms import FormRoute
+from omnichest3d.webui.pack_file_tabs import DOCUMENTS, SLICED, FileTab, PackFile
 from omnichest3d.webui.templating import render
 
 router = APIRouter(route_class=FormRoute)
@@ -35,10 +36,10 @@ def _pack(conn: sqlite3.Connection, pack_id: int, session) -> sqlite3.Row:
     return pack
 
 
-def _document(conn: sqlite3.Connection, pack: sqlite3.Row, key: str) -> pack_documents.Document:
-    found = pack_documents.with_keys(conn, pack["id"], {key})
+def _listed(conn: sqlite3.Connection, pack: sqlite3.Row, tab: FileTab, key: str) -> PackFile:
+    found = tab.with_keys(conn, pack["id"], {key})
     if not found:
-        raise HTTPException(status_code=404, detail="No such document")
+        raise HTTPException(status_code=404, detail="No such file")
     return found[0]
 
 
@@ -69,7 +70,7 @@ def view_document(
     a page of its own where nothing opened a pop-up. `name` is what a browser
     calls the tab, and the key alone says which document."""
     pack = _pack(conn, pack_id, session)
-    document = _document(conn, pack, key)
+    document = _listed(conn, pack, DOCUMENTS, key)
     if (away := routes_library.out_of_reach(request, conn, pack)) is not None:
         return away
     path = _file(pack, document.path)
@@ -95,7 +96,7 @@ def document_picture(
     """A picture that a Markdown file of the pack shows, by its number in the
     file: the file says where the picture is, and the browser does not."""
     pack = _pack(conn, pack_id, session)
-    document = _document(conn, pack, key)
+    document = _listed(conn, pack, DOCUMENTS, key)
     if (away := routes_library.out_of_reach(request, conn, pack)) is not None:
         return away
     text, _problem = pack_documents.read_text(_file(pack, document.path)) if document.kind == "MD" else ("", "")
@@ -107,6 +108,16 @@ def document_picture(
     return FileResponse(_file(pack, path), media_type=kind, headers=_AS_IT_SAYS)
 
 
+def _download(request: Request, conn: sqlite3.Connection, session, pack_id: int, tab: FileTab, key: str) -> Response:
+    pack = _pack(conn, pack_id, session)
+    file = _listed(conn, pack, tab, key)
+    if (away := routes_library.out_of_reach(request, conn, pack)) is not None:
+        return away
+    return FileResponse(
+        _file(pack, file.path), filename=file.name, media_type="application/octet-stream", headers=_AS_IT_SAYS
+    )
+
+
 @router.get("/packs/{pack_id}/documents/{key}/download")
 def download_document(
     pack_id: int,
@@ -115,13 +126,52 @@ def download_document(
     session=Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> Response:
+    return _download(request, conn, session, pack_id, DOCUMENTS, key)
+
+
+@router.get("/packs/{pack_id}/sliced/{key}/download")
+def download_sliced_file(
+    pack_id: int,
+    key: str,
+    request: Request,
+    session=Depends(require_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> Response:
+    return _download(request, conn, session, pack_id, SLICED, key)
+
+
+def _download_selected(
+    request: Request, conn: sqlite3.Connection, session, pack_id: int, tab: FileTab, keys: list[str]
+) -> Response:
+    """The files selected on a tab as one ZIP, by the rules of the models'
+    (routes_library.download_selected): each in its folder, what is no longer
+    there left out, and the count in the name is what went in."""
     pack = _pack(conn, pack_id, session)
-    document = _document(conn, pack, key)
+
+    def refuse(message: str) -> RedirectResponse:
+        return notices.redirect(request, f"/packs/{pack_id}?tab={tab.name}", error=message)
+
+    wanted = set(keys)
+    if not wanted:
+        return refuse(f"Select the {tab.what} to download first.")
     if (away := routes_library.out_of_reach(request, conn, pack)) is not None:
         return away
-    return FileResponse(
-        _file(pack, document.path), filename=document.name, media_type="application/octet-stream", headers=_AS_IT_SAYS
-    )
+    if len(wanted) > pack_file_tabs.MAX_ZIP:
+        return refuse(
+            f"A ZIP of selected {tab.what} holds up to {pack_file_tabs.MAX_ZIP}, and {len(wanted)} are selected. "
+            "Deselect some, or download the pack or a folder instead."
+        )
+    files = []
+    for file in tab.with_keys(conn, pack_id, wanted):
+        try:
+            files.append((_file(pack, file.path), f"{pack['display_name']}/{file.path}"))
+        except HTTPException:
+            continue
+    if not files:
+        return refuse(f"None of the selected {tab.what} can be read on the server anymore.")
+    name = f"{pack['display_name']} - {len(files)} {tab.what}.zip"
+    headers = {"Content-Disposition": downloads.content_disposition(name)}
+    return StreamingResponse(downloads.stream_zip(files), media_type="application/zip", headers=headers)
 
 
 @router.get("/packs/{pack_id}/download-documents")
@@ -132,32 +182,15 @@ def download_documents(
     session=Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db),
 ) -> Response:
-    """The documents selected on the pack page as one ZIP, by the rules of the
-    models' (routes_library.download_selected): each in its folder, what is no
-    longer there left out, and the count in the name is what went in."""
-    pack = _pack(conn, pack_id, session)
+    return _download_selected(request, conn, session, pack_id, DOCUMENTS, ids)
 
-    def refuse(message: str) -> RedirectResponse:
-        return notices.redirect(request, f"/packs/{pack_id}?tab={pack_documents.TAB}", error=message)
 
-    wanted = set(ids)
-    if not wanted:
-        return refuse("Select the documents to download first.")
-    if (away := routes_library.out_of_reach(request, conn, pack)) is not None:
-        return away
-    if len(wanted) > pack_documents.MAX_ZIP:
-        return refuse(
-            f"A ZIP of selected documents holds up to {pack_documents.MAX_ZIP}, and {len(wanted)} are selected. "
-            "Deselect some, or download the pack or a folder instead."
-        )
-    files = []
-    for document in pack_documents.with_keys(conn, pack_id, wanted):
-        try:
-            files.append((_file(pack, document.path), f"{pack['display_name']}/{document.path}"))
-        except HTTPException:
-            continue
-    if not files:
-        return refuse("None of the selected documents can be read on the server anymore.")
-    name = f"{pack['display_name']} - {len(files)} documents.zip"
-    headers = {"Content-Disposition": downloads.content_disposition(name)}
-    return StreamingResponse(downloads.stream_zip(files), media_type="application/zip", headers=headers)
+@router.get("/packs/{pack_id}/download-sliced")
+def download_sliced_files(
+    pack_id: int,
+    request: Request,
+    ids: list[str] = Query(default=[]),
+    session=Depends(require_user),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> Response:
+    return _download_selected(request, conn, session, pack_id, SLICED, ids)

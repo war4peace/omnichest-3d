@@ -1,6 +1,7 @@
-"""The pack page's Documents tab in a real browser (architecture.md,
-"Documents"): a tab swaps the lists and moves nothing else, each list keeps a
-selection of its own, and a document opens where a reader expects it."""
+"""The pack page's Documents and Sliced files tabs in a real browser
+(architecture.md, "Documents and sliced files"): a tab swaps the lists and
+moves nothing else, each list keeps a selection of its own, and a document
+opens where a reader expects it."""
 
 from __future__ import annotations
 
@@ -157,3 +158,54 @@ def test_a_text_opens_over_the_list_and_a_pdf_in_a_new_tab(browser, castle):
     with page.context.expect_page():
         link.click()
     expect(_select(page, "a/Assembly.pdf")).to_be_visible()
+
+
+@pytest.fixture
+def printed(tmp_path):
+    config = _config(tmp_path)
+    pack_id, _models = _pack(config, "rocket", ["parts/fin.stl", "parts/nose.stl"])
+    root = Path(config.stl_out_path) / "rocket"
+    for name in ("gcode/fin.gcode", "gcode/nose_0.2mm.bgcode", "resin/nose.cbddlp", "resin/fin.photons",
+                 "gcode/old/fin.makerbot", "README.txt"):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_bytes(name.encode() * 3000)
+    conn = library_db.connect(config.config_path)
+    content_index.index_pack(conn, pack_id, root)
+    conn.close()
+    base, stop = _serve(config)
+    yield base, f"{base}/packs/{pack_id}"
+    stop()
+
+
+def test_the_sliced_files_are_a_third_tab_with_a_selection_of_its_own(browser, printed, tmp_path):
+    page = _open(browser, printed)
+    names = page.locator(".pack-tab")
+    expect(names).to_have_text(["Models (2)", "Documents (1)", "Sliced files (5)"])
+    tabs_at = page.locator(".pack-tabs").bounding_box()
+    rows_at = page.locator(".model-list tbody tr").nth(1).bounding_box()["height"]
+    _tab(page, "Sliced files").click()
+    expect(_select(page, "gcode/fin.gcode")).to_be_visible()
+    assert page.locator(".pack-tabs").bounding_box() == tabs_at
+    assert page.url.endswith("?tab=sliced")
+    # The name of a format stays inside its box, and a row is as high as a model's.
+    boxes = page.locator(".file-kind")
+    assert boxes.evaluate_all("all => all.every(box => box.scrollWidth <= box.clientWidth)")
+    assert abs(page.locator(".model-list tbody tr").nth(1).bounding_box()["height"] - rows_at) <= 1
+
+    _select(page, "resin/nose.cbddlp").check()
+    page.locator(".folder-children a", has_text="gcode").click()
+    expect(page.locator(".crumb-current")).to_have_text("gcode")
+    _select(page, "gcode/fin.gcode").check()
+    expect(page.locator(".selection-bar [data-selection-count]")).to_have_text("2")
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Download selected").click()
+    assert download.value.suggested_filename == "rocket - 2 sliced files.zip"
+    with zipfile.ZipFile(io.BytesIO(Path(download.value.path()).read_bytes())) as z:
+        assert sorted(z.namelist()) == ["rocket/gcode/fin.gcode", "rocket/resin/nose.cbddlp"]
+
+    with page.expect_download() as download:
+        page.locator("tr", has_text="nose_0.2mm.bgcode").get_by_role("link", name="Download").click()
+    assert download.value.suggested_filename == "nose_0.2mm.bgcode"
+    _tab(page, "Documents").click()
+    expect(page.locator(".selection-bar [data-selection-count]")).to_have_text("0")
+    page.close()

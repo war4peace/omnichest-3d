@@ -25,6 +25,17 @@ from typing import Any, Iterator
 #: served to anyone, which is what a stylesheet is for.
 ANONYMOUS_PATHS: dict[str, str] = {
     "/setup": "first run - it creates the first admin, and refuses once one exists",
+    **dict.fromkeys(
+        (
+            "/restore",
+            "/restore/copies/{name}/restore",
+            "/restore/external/{name}/restore",
+            "/restore/import",
+            "/restore/uploads/{token}/restore",
+            "/restore/uploads/{token}/discard",
+        ),
+        "first run - a backup restored in place of the first admin, and refused once an account exists",
+    ),
     "/login": "the login page and form",
     "/api/helper/v1/hello": "what a helper asks before it has a key: the server's name and version",
     "/api/helper/v1/pairings": "a helper asking for a pairing code",
@@ -41,7 +52,8 @@ ANONYMOUS_PATHS: dict[str, str] = {
 
 #: The routes that change something without the form's CSRF token, and why
 #: each may. Every other POST or DELETE route checks it: the session
-#: guards end with `auth.csrf_checked`, and /login and /setup declare it.
+#: guards end with `auth.csrf_checked`, and /login, /setup and the first
+#: page's restore declare it.
 #: These five are the helper's API, which a program calls with its key, or
 #: before it has one; it reads no cookie and sets none, so there is
 #: nothing a page elsewhere could borrow.

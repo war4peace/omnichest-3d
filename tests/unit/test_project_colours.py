@@ -17,6 +17,7 @@ from tests.unit.test_import_review import _import
 from tests.unit.test_library_walks import _config, _conn
 from omnichest3d import library_db
 from omnichest3d.execution import colour_reading
+from omnichest3d.execution.pack_scan import scan_pack
 from omnichest3d.execution.reconcile import reconcile_library
 from omnichest3d.execution.thumbnailing import generate_missing_thumbnails
 from omnichest3d.rendering import project_colours
@@ -822,3 +823,53 @@ def test_the_model_page_lists_its_colours(admin):
     listed = listed[listed.index("<tbody>") :]
     assert _swatches(listed) == ["#000000", "#D6001C"] and "PETG" in listed
     assert "model-colours" not in plain
+
+
+def test_a_sliced_plate_is_no_model_after_the_update(library):
+    """Schema 107: a `.gcode.3mf` had a models row. It goes with everything
+    recorded about it, and every model, the file and its place in the content
+    index stay."""
+    config, conn, ids, pack, pack_id = library
+    plates = ("Owl_plate_1.gcode.3mf", "Plates/Many.GCODE.3MF")
+    with conn:
+        for name in plates:
+            (pack / name).write_bytes(b"PK")
+            conn.execute(
+                "INSERT INTO models (pack_id, relative_path, ext, size_bytes) VALUES (?, ?, '3mf', 2)", (pack_id, name)
+            )
+            conn.execute(
+                "INSERT INTO pack_files (pack_id, relative_path, size_bytes, mtime_ns, crc32, sha256) "
+                "VALUES (?, ?, 2, 1, 0, '')",
+                (pack_id, name),
+            )
+        rows = {row["relative_path"]: row["id"] for row in library_db.list_models(conn, pack_id)}
+        user = library_db.add_user(conn, "maker", role="viewer")
+        for model_id in rows.values():
+            conn.execute(
+                "INSERT INTO images.thumbnails (model_id, thumbnail_data, generated_at) VALUES (?, x'00', '2026')",
+                (model_id,),
+            )
+            conn.execute(
+                "INSERT INTO model_colour_readings (model_id, outcome, detail, read_at) VALUES (?, 'one', '', '2026')",
+                (model_id,),
+            )
+            conn.execute(
+                "INSERT INTO user_marks (user_id, kind, model_id, created_at) VALUES (?, 'favorite', ?, '2026')",
+                (user, model_id),
+            )
+        conn.execute("PRAGMA user_version = 106")
+
+    library_db.initialize_schema(conn)
+
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == library_db._SCHEMA_VERSION >= 107
+    kept = {row["relative_path"]: row["id"] for row in library_db.list_models(conn, pack_id)}
+    assert kept == {name: model_id for name, model_id in rows.items() if name not in plates}
+    assert kept and set(ids.values()) <= set(kept.values())
+    for table in ("images.thumbnails", "model_colour_readings", "user_marks"):
+        assert {row[0] for row in conn.execute(f"SELECT model_id FROM {table}")} == set(kept.values()), table
+    assert conn.execute("SELECT COUNT(*) FROM models_fts WHERE models_fts MATCH 'gcode'").fetchone()[0] == 0
+    listed = library_db.list_files_of_kind(conn, pack_id, library_db.SLICED_FILES)
+    assert sorted(row["relative_path"] for row in listed) == sorted(plates)
+    assert all((pack / name).is_file() for name in plates)
+    # The pack's next reading agrees.
+    assert {row[0] for row in scan_pack(pack).model_rows} == set(kept)

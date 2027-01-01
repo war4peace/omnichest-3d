@@ -43,7 +43,7 @@ func TestTheMacsSlicersAreFound(t *testing.T) {
 	var got []string
 	for _, f := range found {
 		got = append(got, f.RecipeID+" "+f.Version)
-		if f.Sandbox != startedAsApp || !(files{}).IsProgram(f.Program) {
+		if (f.Sandbox != startedAsApp && f.Sandbox != startedWithFiles) || !(files{}).IsProgram(f.Program) {
 			t.Errorf("%+v is not an app to start", f)
 		}
 	}

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% import "partials/open_menu.html" as openmenu %}
+{# The menu of a sliced file without JavaScript: Open… is then a link to this
+   page. A choice answers with a small page of its own. #}
+{% block title %}Open {{ file.name }} - OmniChest 3D{% endblock %}
+{% block content %}
+<p><a href="{{ file.back_url }}">&laquo; Back to {{ file.back_to }}</a></p>
+<h2>Open {{ file.name }}</h2>
+{{ openmenu.file_menu(file, menu, csrf_token) }}
+{% endblock %}

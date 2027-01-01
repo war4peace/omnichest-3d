@@ -35,6 +35,9 @@ A print's Open folder goes the same way too (`open_print_folder`): the file that
 selected in its folder. It is in a library, or in a print folder the helper has found by itself
 (webui/client_folders.py).
 
+A file that is already sliced, and a document, go the same way from
+webui/routes_open_files.py.
+
 WHICH COMPUTER. Only the signed-in user's own computers, whatever the
 role: a click in one household account never launches anything on
 another account's desktop. Among those, this browser's pin, or the one
@@ -129,6 +132,26 @@ _PRINT_FAILURES = {
     "share_closed": "the share it is on is not open there, and its helper offers to open it",
 }
 
+# And for a sliced file opened in a program, which may be no slicer and whose
+# file may be in no library.
+_SLICED_FAILURES = {
+    **_FAILURES,
+    "not_mapped": "its helper has no folder set for the one the file is in",
+    "share_closed": "the share it is on is not open there, and its helper offers to open it",
+    "unknown_slicer": "its helper does not know that program",
+    "unsupported_format": "that program does not open this kind of file",
+    "launch_failed": "the program did not start",
+}
+
+
+# And for a document opened in its default program, which the request does not
+# name.
+_DOCUMENT_FAILURES = {
+    **_FAILURES,
+    "unsupported_format": "its helper does not open this kind of file",
+    "launch_failed": "no program opened the file",
+}
+
 
 def file_manager(platform: str) -> str:
     """What shows a folder on a helper's platform: Explorer on Windows,
@@ -138,6 +161,8 @@ def file_manager(platform: str) -> str:
     if platform == "linux":
         return "the file manager"
     return "Finder" if platform == "darwin" else "Explorer"
+
+
 # And for several models at once, where the helper names the one file in
 # its detail and nothing was opened.
 _MODELS_FAILURES = {
@@ -355,6 +380,8 @@ def describe(view: RequestView) -> tuple[str, str | None]:
             return f"Opened {view.model_name or 'the folder'} in {file_manager(view.platform)} on {c}.", None
         if shown:
             return f"Opened the folder of {what} on {c}.", None
+        if view.kind == relay_mod.KIND_OPEN_DOCUMENT:
+            return f"Opened {what} on {c}.", None
         return f"Opened {what} in {view.slicer_name or 'the slicer'} on {c}.", None
     if view.status == relay_mod.FAILED:
         failures = (
@@ -368,6 +395,10 @@ def describe(view: RequestView) -> tuple[str, str | None]:
             if is_print
             else _FILE_FOLDER_FAILURES
             if shown
+            else _SLICED_FAILURES
+            if view.kind == relay_mod.KIND_OPEN_SLICED
+            else _DOCUMENT_FAILURES
+            if view.kind == relay_mod.KIND_OPEN_DOCUMENT
             else _FAILURES
         )
         reason = failures.get(view.error or "other", failures["other"])
@@ -419,23 +450,25 @@ def render_status(
 # --- routes ------------------------------------------------------------
 
 
-def _file_segments(library, pack, model) -> tuple[list[str] | None, str | None]:
-    """The model's path inside the pack's library, as segments, or why
-    the server will not send one."""
+def file_segments(
+    library, pack, relative_path: str, what: str = "This model's file"
+) -> tuple[list[str] | None, str | None]:
+    """The path of a pack's file inside the pack's library, as segments, or
+    why the server will not send one. `what` names the file in that sentence."""
     if library is None:
-        return None, "This model's file is not inside the library on the server."
+        return None, f"{what} is not inside the library on the server."
     library_root = library.path
     pack_dir = Path(pack["stl_out_path"])
     try:
         ensure_within(pack_dir, library_root, action="open", root_label="the library")
         # Resolved, like the download: a symlink out of the pack is refused.
-        abs_path = ensure_within(pack_dir / model["relative_path"], pack_dir, action="open", root_label="the pack")
+        abs_path = ensure_within(pack_dir / relative_path, pack_dir, action="open", root_label="the pack")
     except RuntimeError, OSError:
-        return None, "This model's file is not inside the library on the server."
+        return None, f"{what} is not inside the library on the server."
     _, problem = file_checks.readable_file(abs_path)
     if problem is not None:
         if problem.status == 404:
-            return None, "This model's file is missing on the server, so there is nothing to open."
+            return None, f"{what} is missing on the server, so there is nothing to open."
         return None, problem.message
     return list(abs_path.relative_to(library_root.resolve()).parts), None
 
@@ -516,7 +549,7 @@ def open_model(
         return render_status(request, session, problem=OpenOffer.CORRUPTED, back_url=back_url)
 
     library = library_folders.folder_of(conn, pack)
-    segments, problem = _file_segments(library, pack, model)
+    segments, problem = file_segments(library, pack, model["relative_path"])
     if problem is not None:
         return render_status(request, session, problem=problem, back_url=back_url)
 
@@ -592,7 +625,7 @@ def show_file(
         return render_status(request, session, problem=problem, back_url=back_url, computers_link=True)
 
     library = library_folders.folder_of(conn, pack)
-    segments, problem = _file_segments(library, pack, model)
+    segments, problem = file_segments(library, pack, model["relative_path"])
     if problem is not None:
         return render_status(request, session, problem=problem, back_url=back_url)
 
@@ -779,20 +812,20 @@ def has_computer(conn: sqlite3.Connection, session) -> bool:
     return bool(own_computers(conn, session))
 
 
-def _print_problem(
-    conn: sqlite3.Connection, target: Resolution, root: Path, is_print_folder: bool
+def folder_problem(
+    conn: sqlite3.Connection, target: Resolution, root: Path, is_print_folder: bool, kind: str
 ) -> str | None:
-    """Why a print's file under `root` cannot be shown on this browser's
-    computer now, or None: the checks _reachable makes for a library, for
-    a helper that may be from before prints and a folder that may be a
-    print folder."""
+    """Why a request of `kind` about a file under `root` cannot go to this
+    browser's computer now, or None: the checks _reachable makes for a
+    library, for a helper that may be from before such requests and a folder
+    that may be a print folder."""
     if target.computer_id is None:
         return target_summary(target, here="on the Computers page")
     name = target.computer_name
     if target.link is None:
         return f"{name}'s helper is not running."
     state = target.link.state
-    if not state.shows_prints:
+    if kind not in state.kinds:
         return refusal_text(RelayRefused.KIND, name)
     if is_print_folder:
         if state.has_prints(str(root)):
@@ -832,7 +865,7 @@ def open_print_folder(
         return refuse(refused.message)
 
     target = browser_target(conn, session, request, relay, prefs)
-    problem = _print_problem(conn, target, file.root, file.in_print_folder)
+    problem = folder_problem(conn, target, file.root, file.in_print_folder, relay_mod.KIND_SHOW_PRINT)
     if problem is not None:
         return refuse(problem, computers_link=True)
     segments = list(file.path.relative_to(file.root.resolve()).parts)
@@ -1003,7 +1036,7 @@ def open_selected(
     library = library_folders.folder_of(conn, pack)
     files = []
     for model in selected.models:
-        segments, problem = _file_segments(library, pack, model)
+        segments, problem = file_segments(library, pack, model["relative_path"])
         if problem is not None:
             return refuse(f"{Path(model['relative_path']).name}: {problem}")
         files.append((model, segments))

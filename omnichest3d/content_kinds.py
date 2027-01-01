@@ -33,7 +33,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from omnichest3d import file_head
-from omnichest3d.constants import ARCHIVE_EXTS, COVER_IMAGE_EXTS, MODEL_EXTS, PRINT_FILE_EXTS, VIDEO_SIDECAR_EXTS
+from omnichest3d.constants import (
+    ARCHIVE_EXTS,
+    COVER_IMAGE_EXTS,
+    MODEL_EXTS,
+    PRINT_FILE_EXTS,
+    SLICED_3MF_ENDING,
+    VIDEO_SIDECAR_EXTS,
+)
 from omnichest3d.macos_metadata import APPLEDOUBLE_MAGIC, APPLESINGLE_MAGIC, FINDER_STATE_MAGIC
 from omnichest3d.rendering import file_kind
 
@@ -434,6 +441,23 @@ FORMAT_KINDS = frozenset({VIDEO, WEB_SHORTCUT, ARCHIVE, MODEL, PRINT_FILE})
 def ext_of(name: str) -> str:
     """A file name's extension, lower case, or "" for none."""
     return name.rsplit(".", 1)[1].lower() if "." in name else ""
+
+
+def counted_ext(name: str) -> str:
+    """The extension a file is counted by, among the models or the print files:
+    its own, but for a sliced plate in the container of a 3MF, which holds
+    G-code and no model (constants.SLICED_3MF_ENDING)."""
+    ext = ext_of(name)
+    return "gcode" if ext == "3mf" and name.lower().endswith(SLICED_3MF_ENDING) else ext
+
+
+def opened_as(name: str) -> str:
+    """The format by which a program of a user's computer is offered a sliced
+    file: its extension, and `gcode.3mf` for a sliced plate in the container of
+    a 3MF. Few of the programs that open a `.3mf` open such a plate, so a
+    helper names the two apart."""
+    ext = ext_of(name)
+    return SLICED_3MF_ENDING[1:] if ext == "3mf" and name.lower().endswith(SLICED_3MF_ENDING) else ext
 
 
 def _binary_stl(head: bytes, size: int) -> bool:

@@ -7,9 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -836,5 +838,30 @@ func TestThePrintFoldersAreToldAskedAboutAndReported(t *testing.T) {
 	}
 	if _, said := (*calls)[3].body["prints"]; said {
 		t.Error("a helper with no print folder says nothing of them")
+	}
+}
+
+// TestAReportIsOneEveryServerAccepts: a server before 0.2.3 refuses the
+// whole report for a format of two words, for more than 32 formats and for
+// none, so those go into the field it does not know.
+func TestAReportIsOneEveryServerAccepts(t *testing.T) {
+	many := []string{}
+	for n := range 40 {
+		many = append(many, fmt.Sprintf("f%d", n))
+	}
+	for _, c := range []struct{ formats, plain, more []string }{
+		{[]string{"stl", "gcode.3mf", "gcode"}, []string{"stl", "gcode"}, []string{"gcode.3mf"}},
+		{[]string{"stl"}, []string{"stl"}, nil},
+		{many, many[:32], many[32:]},
+		{[]string{"gcode.3mf"}, []string{"gcode3mf"}, []string{"gcode.3mf"}},
+		{nil, nil, nil},
+	} {
+		if plain, more := PlainFormats(c.formats); !slices.Equal(plain, c.plain) || !slices.Equal(more, c.more) {
+			t.Errorf("%q: %q and %q", c.formats, plain, more)
+		}
+	}
+	raw, err := json.Marshal(SlicerInfo{ID: "a", Formats: []string{"stl"}})
+	if err != nil || strings.Contains(string(raw), "more_formats") {
+		t.Errorf("%s %v", raw, err)
 	}
 }

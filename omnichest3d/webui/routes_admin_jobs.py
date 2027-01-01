@@ -9,7 +9,6 @@ Admin-only, like every module whose name starts `routes_admin`.
 
 from __future__ import annotations
 
-import functools
 import logging
 import sqlite3
 import threading
@@ -23,7 +22,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
-from omnichest3d import library_db, library_folders, settings
+from omnichest3d import after_restore, library_db, library_folders, settings
 from omnichest3d.config import Config
 from omnichest3d.execution import cut_off_run, thumbnailing
 from omnichest3d.execution.library_import import (
@@ -897,7 +896,7 @@ def _still_rendered(config: Config, folder_id: int) -> bool:
     return any(library.id == folder_id for library in _libraries_to_render(config))
 
 
-def start_thumbnail_backfill(config: Config, jobs: PipelineJobRunner, *, from_pictures: bool = False) -> str:
+def start_thumbnail_backfill(config: Config, jobs: PipelineJobRunner) -> str:
     """Start the thumbnail backfill in its slot, from any of its starters,
     and say what happened: THUMBNAILS_STARTED, THUMBNAILS_RUNNING (one is
     already going, and reaches these models), or THUMBNAILS_PAUSED: every
@@ -907,16 +906,10 @@ def start_thumbnail_backfill(config: Config, jobs: PipelineJobRunner, *, from_pi
     other, whoever starts it: a button pressed starts its own library's
     first - its tab's *Start thumbnails*, the Import page's every
     library's - and a starter nobody pressed, a run's chaining or the
-    import's hand-off, starts none, so an admin's Pause holds against it.
-
-    `from_pictures`: each library's models are first given the thumbnail
-    their large picture shrinks to, where it will do, and only the rest
-    are drawn - a restore's quicker way back
-    (execution/picture_thumbnails.py)."""
+    import's hand-off, starts none, so an admin's Pause holds against it."""
     if not _libraries_to_render(config):
         return THUMBNAILS_PAUSED
-    run = functools.partial(_run_thumbnail_backfill, from_pictures=True) if from_pictures else _run_thumbnail_backfill
-    if jobs.start("thumbnail_backfill", lambda cancel: run(config, jobs, cancel)):
+    if jobs.start("thumbnail_backfill", lambda cancel: _run_thumbnail_backfill(config, jobs, cancel)):
         return THUMBNAILS_STARTED
     running = jobs.current is not None and jobs.current.status == "running"
     if not running and jobs.short_of_room() is not None:
@@ -971,9 +964,39 @@ def _record_thumbnail_state(config: Config, state: str | None) -> None:
         conn.close()
 
 
-def _run_thumbnail_backfill(
-    config: Config, jobs: PipelineJobRunner, cancel: threading.Event, *, from_pictures: bool = False
-) -> str:
+def _shrink_after_a_restore(
+    config: Config, library: library_folders.LibraryFolder, halt: threading.Event
+) -> int | None:
+    """The library's thumbnails after a restore of a backup without
+    pictures: when the admin chose the quicker way, each model is first
+    given the thumbnail its large picture shrinks to, where it will do, and
+    only the rest are drawn (execution/picture_thumbnails.py). Returns how
+    many were shrunk, or None when there was nothing to shrink.
+
+    Its turn has come (after_restore.thumbnails_back) once every picture
+    was looked at. One stopped before that, or a library that is not there,
+    is shrunk the next time."""
+    conn = library_db.connect(config.database_path)
+    try:
+        how, owed = after_restore.thumbnails_owed(conn)
+        if library.id not in owed or library_folders.state(conn, library).unavailable:
+            return None
+    finally:
+        conn.close()
+    shrunk = None
+    if how == after_restore.SHRINK:
+        shrunk = shrink_large_pictures(config, folder_id=library.id, cancel=halt).shrunk
+        if halt.is_set():
+            return shrunk
+    conn = library_db.connect(config.database_path)
+    try:
+        after_restore.thumbnails_back(conn, library.id)
+    finally:
+        conn.close()
+    return shrunk
+
+
+def _run_thumbnail_backfill(config: Config, jobs: PipelineJobRunner, cancel: threading.Event) -> str:
     """The backfill as a job, recording what it owes so a restart can resume
     it (schema 39): running while it runs; nothing once it has finished its
     list or failed - failed work waits for a person, or one that fails at
@@ -1002,7 +1025,7 @@ def _run_thumbnail_backfill(
     found_done: dict[int, int] = {}
     #: The libraries that went while they were drawn and have not come back.
     dropped: set[int] = set()
-    shrunk = 0
+    shrunk: int | None = None
     try:
         while not cancel.is_set():
             # Not while a category is renamed or merged, which moves the
@@ -1024,8 +1047,9 @@ def _run_thumbnail_backfill(
                 if not _still_rendered(config, library.id):
                     continue
                 started = time.monotonic()
-                if from_pictures and library.id not in found_done:
-                    shrunk += shrink_large_pictures(config, folder_id=library.id, cancel=halt).shrunk
+                from_pictures = _shrink_after_a_restore(config, library, halt)
+                if from_pictures is not None:
+                    shrunk = (shrunk or 0) + from_pictures
                 progress = _LiveThumbnailProgress(jobs, label=library.label)
                 result = generate_missing_thumbnails(
                     config,
@@ -1078,7 +1102,7 @@ def _run_thumbnail_backfill(
     jobs.attach_payload(done)
     stopped = bool(dropped) and not cancel.is_set()
     summary = _backfill_summary(done, cancel, stopped=stopped)
-    if from_pictures:
+    if shrunk is not None:
         shrank = f"{shrunk:,} {'thumbnail' if shrunk == 1 else 'thumbnails'} shrunk from the large pictures."
         summary = f"{shrank} {summary}"
     if stopped:

@@ -252,6 +252,33 @@ def mounted_in(folder: str, mountinfo: str | None = None) -> list[str]:
     return sorted({mount[0] for mount in _mounts(mountinfo) if mount[0] == folder or mount[0].startswith(under)})
 
 
+#: Filesystems the kernel makes, which hold nobody's files, and the
+#: container's own.
+_NO_FILES = {
+    "autofs", "binfmt_misc", "bpf", "cgroup", "cgroup2", "configfs", "debugfs", "devpts", "devtmpfs", "efivarfs",
+    "fusectl", "hugetlbfs", "mqueue", "nsfs", "overlay", "proc", "pstore", "ramfs", "rpc_pipefs", "securityfs",
+    "squashfs", "sysfs", "tmpfs", "tracefs",
+}
+#: Folders of the system itself, where Docker maps files of its own.
+_THE_SYSTEMS = ("/boot", "/dev", "/etc", "/proc", "/run", "/sys")
+
+
+def mapped_folders(mountinfo: str | None = None) -> list[str]:
+    """Every folder that is a mount of its own and may hold a person's
+    files, by path: in a container, what its template maps."""
+    if mountinfo is None:
+        mountinfo = _read_mountinfo() or ""
+    return sorted(
+        {
+            point
+            for point, fstype, _source, _root in _mounts(mountinfo)
+            if point != "/"
+            and fstype not in _NO_FILES
+            and not any(point == own or point.startswith(own + "/") for own in _THE_SYSTEMS)
+        }
+    )
+
+
 def on_another_computer(path: Path | str, mountinfo: str | None = None) -> bool:
     """Whether the files at `path` are on another computer, by the
     filesystem the mount table names: what changes there is not told of

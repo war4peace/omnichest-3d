@@ -141,7 +141,8 @@ library continues when the folder is back.
   `smb://server/models`. The [helper](slicer.md) needs this address.
 - **Set aside**: takes the library out of use and hides its packs from viewers.
   Everything you did in the library is kept, and the library can be brought back.
-  If its folder has moved, type the new path first.
+  If its folder has moved, type the new path first. The tool refuses a folder that
+  holds no pack of the library.
 
 **Forget this library…** removes the library from the tool's records: its packs,
 tags, marks and thumbnails. The files stay where they are. If you add the

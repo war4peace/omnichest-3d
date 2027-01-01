@@ -90,6 +90,14 @@ reasons are:
 | The menu says that the helper is not running | Start **OmniChest 3D helper** on your computer |
 | The helper finds no folder for a library | Your computer must be able to open the share. Open the share once in your file manager, then choose the folder in the helper's menu |
 | A slicer is missing | Add the slicer in the helper's menu |
+| **Open…** lists no program for a sliced file | The table under [Open a sliced file](slicer.md#open-a-sliced-file) shows which program opens which format. For any other program, choose **Add a slicer…** in the helper's menu |
+| The menu of a sliced file says that the helper cannot do this yet | The helper is older than version 0.2.3. Download the new helper on the **Computers** page |
+| On a Mac, CHITUBOX starts without the file | macOS does not let CHITUBOX read the share. In the Mac's **System Settings**, open **Privacy & Security / Files & Folders / CHITUBOX** and switch on **Network Volumes** |
+| On a Mac, UVtools shows the word *UVtools* instead of the file | macOS does not let UVtools read the share. In the Mac's **System Settings**, open **Privacy & Security / Files & Folders / UVtools** and switch on **Network Volumes** |
+| There is no **Open** button beside a document | No computer is paired with your account, or **This browser** on **Computers** is set to **No computer** |
+| No program opened a document | Your computer has no program for the document's format. Install a program for the format, or click the document's name to read the document in the browser |
+| OrcaSlicer cannot process a `.gcode.3mf` file | Bambu Studio saved the file. Open the file in Bambu Studio |
+| An `.x3d` model is far too large in UltiMaker Cura | UltiMaker Cura reads the sizes in an `.x3d` file as meters. If the model was made in millimeters, set the scale in UltiMaker Cura to 0.1% |
 
 ## Files named `.fuse_hidden…` or `.nfs…`
 

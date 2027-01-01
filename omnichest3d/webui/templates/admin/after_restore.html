@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}After the restore - OmniChest 3D{% endblock %}
+{% block content %}
+{# What a restored backup leaves an admin to do
+   (webui/routes_after_restore.py). A table is there only when it has
+   something to list; a row done says where the library or the folder is
+   now, and stays until the page is closed. #}
+{% import "_macros.html" as macros %}
+{% macro n(count) %}{{ '{:,}'.format(count) }}{% endmacro %}
+{% macro path_form(what, action, purpose, item, label, one) %}
+{% set bad = failed.what == what %}
+{% if one.now is not none %}
+<span class="after-restore-done" aria-hidden="true">✓</span> <code>{{ one.now }}</code>
+{% else %}
+<form method="post" action="{{ action }}" class="after-restore-path">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="text" name="path" value="{{ failed.typed if bad else one.suggested }}" aria-label="{{ label }}"
+         autocomplete="off" spellcheck="false"{% if bad %} class="is-invalid" aria-invalid="true"{% endif %}>
+  <a class="button secondary" href="/admin/folders?purpose={{ purpose }}&amp;item={{ item }}" data-fetch-modal="Choose a folder">Browse…</a>
+  <button type="submit" data-pending-label="Checking…">Use this path</button>
+</form>
+{% if bad %}<p class="name-cell-error" role="alert">{{ failed.error }}</p>{% endif %}
+{% endif %}
+{% endmacro %}
+<h2>After the restore</h2>
+<div class="after-restore">
+  <p>The backup {% if left.taken %}of <time datetime="{{ left.taken }}">{{ left.taken }}</time>{% else %}{{ left.name }}{% endif %} is restored.
+    {% if left.anything %}Some things are left to do:{% else %}<strong>Nothing is left to do.</strong>{% endif %}</p>
+
+  {% if left.libraries %}
+  {% set waiting = left.libraries | selectattr("now", "none") | list | length %}
+  <section class="setup-card">
+    <h3>Libraries</h3>
+    {% if waiting %}
+    <p>{% if waiting == 1 %}This library is not at its old path. Set the new path of the library.{% else %}These libraries are not at their old path. Set the new path of each library.{% endif %}
+      {%- call macros.help("after-restore-libraries-help", "About the libraries", mark="i") %}The packs keep their tags, marks and thumbnails. Until a library has its new path, the library is set aside and its packs are hidden from viewers.{% endcall %}</p>
+    {% endif %}
+    <table class="model-list">
+      <thead><tr><th>Library</th><th class="after-restore-count">Packs</th><th>Old path</th><th>New path</th></tr></thead>
+      <tbody>
+        {% for one in left.libraries %}
+        <tr id="library-{{ one.id }}">
+          <td>{{ one.label }}</td>
+          <td class="after-restore-count">{{ n(one.packs) }}</td>
+          <td><code>{{ one.old }}</code></td>
+          <td>{% if one.by_variable %}<code>OMNICHEST_STL_OUT_PATH</code> names the old path. Map the folder at the old path, or change <code>OMNICHEST_STL_OUT_PATH</code>, and restart the server.
+            {%- else %}{{ path_form("library-" ~ one.id, "/admin/after-restore/libraries/" ~ one.id ~ "/path",
+                           "after-restore-library", one.id, "New path of " ~ one.label, one) }}
+            {%- if one.suggested and failed.what != "library-" ~ one.id %}<p class="meta">The packs of {{ one.label }} are in this folder.</p>{% endif %}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+
+  {% if left.print_folders %}
+  {% set waiting = left.print_folders | selectattr("now", "none") | list | length %}
+  <section class="setup-card">
+    <h3>Print folders</h3>
+    {% if waiting %}
+    <p>{% if waiting == 1 %}This print folder is not at its old path. Set the new path of the folder.{% else %}These print folders are not at their old path. Set the new path of each folder.{% endif %}</p>
+    {% endif %}
+    <table class="model-list">
+      <thead><tr><th>Old path</th><th class="after-restore-count">Prints</th><th>New path</th></tr></thead>
+      <tbody>
+        {% for one in left.print_folders %}
+        <tr id="prints-{{ one.number }}">
+          <td><code>{{ one.old }}</code></td>
+          <td class="after-restore-count">{{ n(one.prints) }}</td>
+          <td>{{ path_form("prints-" ~ one.number, "/admin/after-restore/print-folders/" ~ one.number ~ "/path",
+                           "after-restore-prints", one.number, "New path of " ~ one.old, one) }}
+            {%- if one.suggested and failed.what != "prints-" ~ one.number %}<p class="meta">The prints of {{ one.old }} are in this folder.</p>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+
+  {% if left.printers %}
+  <section class="setup-card">
+    <h3>Printers</h3>
+    <p>A backup does not hold API keys. Type the API key of each printer again. Each key is saved as you enter it.</p>
+    <table class="model-list after-restore-printers">
+      <thead><tr><th>Printer</th><th>API key</th></tr></thead>
+      <tbody>
+        {% for printer in left.printers %}
+        {% with error=failed.error if failed.what == "printer-" ~ printer.id else "" %}{% include "partials/after_restore_printer.html" %}{% endwith %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+
+  <form method="post" action="/admin/after-restore/close" class="after-restore-foot">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if left.anything %}
+    <p class="meta">After you close this page, you can still change the paths on the <strong>Libraries</strong> and
+      <strong>Settings</strong> pages, and the API keys on the <strong>Printers</strong> page.</p>
+    {% endif %}
+    <button type="submit"{% if left.anything %} class="secondary"{% endif %}>Close</button>
+  </form>
+</div>
+{% endblock %}

@@ -236,7 +236,9 @@ def restart_safely(
 def restarting_page(request: Request, session, restoring: str | None = None):
     """The page a Restart answers with, and a Restore with the copy's
     name: it asks for the server until a new start of it answers, then
-    goes to the Import page. `start` is this start's, which the page
+    goes to the Import page. With no session, as after a restore from the
+    first page, it goes to the start page, which asks for a login: the
+    backup's account may be a viewer's. `start` is this start's, which the page
     waits to see replaced."""
     return render(
         request,
@@ -244,6 +246,7 @@ def restarting_page(request: Request, session, restoring: str | None = None):
         {
             "user": session,
             "restoring": restoring,
+            "goes_to": "/admin/import" if session is not None else "/",
             "start": request.app.state.start,
             "start_header": restart.START_HEADER,
         },

@@ -37,11 +37,13 @@ _CONTENTS = "README"
 #: the first that matches. Any other address gets the contents.
 _FITTING: tuple[tuple[str, str], ...] = (
     (r"/login", "troubleshooting#signing-in"),
+    (r"/restore(/.*)?", "backups#restore-a-backup-on-a-new-installation"),
     (r"/setup/library", "first-setup#add-your-first-library"),
     (r"/setup(/.*)?", "first-setup"),
     (r"/packs/selection", "finding-packs#act-on-several-packs"),
     (r"/packs/\d+/models/.*", "pack-page#look-at-a-model"),
     (r"/packs/\d+/documents/.*", "pack-page#read-the-documents"),
+    (r"/packs/\d+/sliced/.*", "pack-page#open-or-download-the-sliced-files"),
     (r"/packs/\d+/move-folders", "organizing#split-a-pack"),
     (r"/packs/\d+/rename", "organizing#rename-a-pack"),
     (r"/packs/\d+/cover/.*", "pack-page#choose-a-cover"),
@@ -65,6 +67,7 @@ _FITTING: tuple[tuple[str, str], ...] = (
     (r"/admin/packs/moves/.*", "organizing#while-packs-move"),
     (r"/admin/packs(/.*)?", "organizing#change-several-packs-at-once"),
     (r"/admin/database(/.*)?", "backups"),
+    (r"/admin/after-restore", "backups#after-the-restore"),
     (r"/admin/settings(/.*)?", "settings"),
     (r"/admin/users(/.*)?", "accounts"),
     (r"/admin/thumbnails(/.*)?", "troubleshooting#thumbnails-and-the-3d-view"),

@@ -1,39 +1,25 @@
-"""A pack's documents, as its page's Documents tab lists them and as a browser
-shows one (architecture.md, "Documents").
-
-A document has no id of its own: the content index names it by its path, and
-Read again writes the index anew. So its address holds a `key`, taken from its
-path. The path itself never comes from the browser, and the key stays the same
-as long as the file keeps its place.
+"""A pack's document as a browser shows it: a text as it is, a Markdown file
+drawn (architecture.md, "Documents and sliced files"). The list of them is a
+tab of the pack page (webui/pack_file_tabs.py).
 """
 
 from __future__ import annotations
 
 import codecs
-import hashlib
 import posixpath
 import re
 import sqlite3
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import unquote, urlsplit
 
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 from markupsafe import Markup
 
 from omnichest3d import library_db
-from omnichest3d.report.render import format_size_short
-
-#: The Documents tab in the pack page's address; the Models tab has no name.
-TAB = "documents"
-
-#: Rows in one chunk of the list, as many as of the models.
-PAGE_SIZE = 200
-
-#: The most documents one ZIP of a selection holds, as of models.
-MAX_ZIP = 200
+from omnichest3d.webui.pack_file_tabs import PackFile
 
 #: The most of a text that is shown. A longer one is a listing or a log, and a
 #: browser takes long to draw it: Download has the whole file.
@@ -45,64 +31,6 @@ EMPTY = "This document is empty."
 
 
 @dataclass(frozen=True)
-class Document:
-    """One row of the list."""
-
-    pack_id: int
-    #: From the pack's folder, as every path on the pack page.
-    path: str
-    size_bytes: int
-
-    @property
-    def key(self) -> str:
-        return hashlib.sha256(self.path.encode("utf-8", "surrogateescape")).hexdigest()[:16]
-
-    @property
-    def name(self) -> str:
-        return PurePosixPath(self.path).name
-
-    @property
-    def kind(self) -> str:
-        return PurePosixPath(self.path).suffix[1:].upper()
-
-    @property
-    def size(self) -> str:
-        return format_size_short(self.size_bytes)
-
-    @property
-    def is_pdf(self) -> bool:
-        """A PDF is shown by the browser, in a tab of its own; the others in a
-        pop-up over the list."""
-        return self.kind == "PDF"
-
-    @property
-    def _address(self) -> str:
-        return f"/packs/{self.pack_id}/documents/{self.key}"
-
-    @property
-    def view_url(self) -> str:
-        """Ends in the file's name, which a browser puts on the tab of a PDF."""
-        return f"{self._address}/view/{quote(self.name, safe='', errors='surrogateescape')}"
-
-    @property
-    def download_url(self) -> str:
-        return f"{self._address}/download"
-
-    def picture_url(self, number: int) -> str:
-        return f"{self._address}/picture/{number}"
-
-
-def listed(pack_id: int, rows: Iterable[sqlite3.Row]) -> list[Document]:
-    return [Document(pack_id, row["relative_path"], row["size_bytes"]) for row in rows]
-
-
-def with_keys(conn: sqlite3.Connection, pack_id: int, keys: Collection[str]) -> list[Document]:
-    """The pack's documents that have these keys, in the list's order. A key of
-    a file that was moved or deleted since names none."""
-    return [each for each in listed(pack_id, library_db.list_documents(conn, pack_id)) if each.key in keys]
-
-
-@dataclass(frozen=True)
 class Shown:
     """What the pop-up holds: a text, a Markdown file drawn, or why neither."""
 
@@ -111,7 +39,7 @@ class Shown:
     problem: str = ""
 
 
-def shown(conn: sqlite3.Connection, document: Document, path: Path) -> Shown:
+def shown(conn: sqlite3.Connection, document: PackFile, path: Path) -> Shown:
     """The document's text. `path` is a file known to be readable."""
     text, problem = read_text(path)
     if problem:
@@ -263,7 +191,7 @@ def picture_sources(text: str) -> list[str]:
     return [str(token.attrGet("src")) for line in lines for token in line if token.type == "image"]
 
 
-def picture_path(conn: sqlite3.Connection, document: Document, source: str) -> str | None:
+def picture_path(conn: sqlite3.Connection, document: PackFile, source: str) -> str | None:
     """The path in the pack of a picture that the document names from its own
     folder, or None for what is no picture of the pack."""
     asked = urlsplit(source)

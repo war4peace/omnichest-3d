@@ -209,6 +209,19 @@ def copy_named(config: Config, name: str, place: str = HERE) -> KeptCopy | None:
     return next((copy for copy in kept_copies(config, place) if copy.name == name), None)
 
 
+def packs_in(copy: KeptCopy) -> int | None:
+    """How many packs a copy holds, read without writing a byte; None for
+    one that cannot be read."""
+    try:
+        conn = sqlite3.connect(f"{copy.library_file.as_uri()}?mode=ro&immutable=1", uri=True)
+        try:
+            return conn.execute("SELECT COUNT(*) FROM packs").fetchone()[0]
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+
+
 def delete(config: Config, copy: KeptCopy, who: str) -> str | None:
     """A kept copy deleted from Admin -> Database, as `who` pressed
     *Delete this copy*, through the deletions log (appdata.delete_copy):

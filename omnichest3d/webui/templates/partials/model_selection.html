@@ -33,13 +33,13 @@
      With JavaScript the button fetches that menu WITH the ticks
      (hx-include), off-screen ones too; without, it is a plain GET to the
      menu's own page. #}
-  <span class="open-anchor" data-selection-menu>
-    <button type="submit" class="selection-open" form="model-selection"
+  <span class="open-anchor">
+    <button type="submit" class="selection-open" data-open-menu form="model-selection"
             formmethod="get" formaction="/packs/{{ pack.id }}/open-menu"
             data-selection-min="1" data-selection-max="{{ open_max }}"
             hx-get="/packs/{{ pack.id }}/open-menu" hx-include="#model-selection"
             hx-target="#selection-menu" hx-swap="innerHTML">Open&hellip;</button>
-    <span id="selection-menu"></span>
+    <span id="selection-menu" class="open-slot"></span>
   </span>
   <span class="meta selection-over" data-selection-over="{{ open_max }}" hidden>Open takes up to {{ open_max }} at a time.</span>
   {% endif %}

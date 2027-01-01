@@ -125,8 +125,9 @@ library](cleaning-up.md#damaged-files).
 ## Files that are not models
 
 A sliced file, such as `.gcode`, is made from a model for one printer, so the tool
-does not count the file as a model. The page [Prints](prints.md) says which sliced
-files the tool reads.
+does not count the file as a model. A `.gcode.3mf` file from Bambu Studio is a sliced
+file too: the file holds G-code and no model. The page [Prints](prints.md) says which
+sliced files the tool reads.
 
 ---
 

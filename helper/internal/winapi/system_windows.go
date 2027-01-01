@@ -651,3 +651,47 @@ func ShowFile(path string) error {
 func (System) ShowFile(path string) error {
 	return ShowFile(path)
 }
+
+// OpenDocument opens a document in the user's default program for it, as a
+// double-click in Explorer does. Opening a file this way runs a file that is
+// a program, so it is asked only for the endings the opener allows
+// (opener.documentEndings). Where no program is set for the ending, as for
+// .md on a new Windows, Windows asks the user which one to use.
+func OpenDocument(path string) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	switch err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED|windows.COINIT_DISABLE_OLE1DDE); {
+	case err == nil, errors.Is(err, sFalse):
+		defer windows.CoUninitialize()
+	case errors.Is(err, rpcChangedMode):
+		// This thread already has COM, set up another way. It still works.
+	default:
+		return fmt.Errorf("COM could not be started: %w", err)
+	}
+
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a file", path)
+	}
+	note := allowForeground()
+	// No verb: Windows takes the program's own default, as Explorer does.
+	err = windows.ShellExecute(0, nil, utf16(path), nil, nil, swShow)
+	if errors.Is(err, windows.ERROR_NO_ASSOCIATION) {
+		note += ", no default program: Windows asks"
+		err = windows.ShellExecute(0, utf16("openas"), utf16(path), nil, nil, swShow)
+	}
+	if err != nil {
+		return err
+	}
+	slog.Info("opened a document", "path", path, "foreground", note)
+	return nil
+}
+
+// OpenDocument is the opener's way to the same (opener.Launcher).
+func (System) OpenDocument(path string) error {
+	return OpenDocument(path)
+}

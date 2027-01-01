@@ -1772,7 +1772,10 @@ button[type="submit"].mark-compact {
   font-weight: 600;
 }
 
-.name-cell .name-cell-input.is-invalid {
+.name-cell .name-cell-input.is-invalid,
+.after-restore input.is-invalid,
+.library-line input.is-invalid,
+.print-folders input.is-invalid {
   border-color: var(--danger);
 }
 
@@ -3516,9 +3519,9 @@ button.row-view:hover {
   color: var(--text);
 }
 
-/* What a document is, in the place and the size of a model's thumbnail, so
-   both lists have rows of one height. */
-.document-kind {
+/* What a document or a sliced file is, in the place and the size of a model's
+   thumbnail, so all lists have rows of one height. */
+.file-kind {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3532,8 +3535,17 @@ button.row-view:hover {
   font-weight: 600;
 }
 
-.document-kind.is-pdf {
+.file-kind.is-pdf {
   color: var(--accent);
+}
+
+/* BGCODE and MAKERBOT, inside the same box. */
+.file-kind.is-long {
+  font-size: 0.625rem;
+}
+
+.file-kind.is-longest {
+  font-size: 0.5rem;
 }
 
 .model-list .size-col,
@@ -5970,6 +5982,12 @@ main {
   right: auto;
 }
 
+/* Open… on a print's page is at the left of the page, as the bar's is. */
+.print-actions .open-pop {
+  left: 0;
+  right: auto;
+}
+
 .selection-bar .selection-open.active {
   filter: brightness(0.9);
 }
@@ -6049,6 +6067,25 @@ main {
   text-decoration: none;
 }
 
+/* Open beside a document is a submit button, whose orange background outranks
+   .mark-toggle's look: the look again, so Open is drawn as Open… is. */
+button[type="submit"].row-open {
+  font-weight: 400;
+  background: var(--card);
+  color: var(--text-muted);
+  border: 1px solid var(--line);
+  padding: 0.25rem 0.55rem;
+}
+
+button[type="submit"].row-open:hover {
+  border-color: var(--accent);
+  filter: none;
+}
+
+/* Open… or Open, and Download, on one line: the table has room. */
+.file-links {
+  white-space: nowrap;
+}
 
 /* The Computers page's relay columns: whether the helper is running, and what
    it reported. */
@@ -7431,6 +7468,141 @@ button[type="submit"].setup-step:hover {
   gap: 0.6rem;
 }
 
+/* The first page's two ways (partials/setup_ways.html): two links, each
+   with the round mark of a choice, filled on the way that is open. */
+.setup-ways {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+  margin: 0.8rem 0 1.4rem;
+}
+
+.setup-way {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.2rem 0.7rem;
+  align-content: start;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.setup-way::before {
+  content: "";
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-top: 0.25rem;
+  border: 0.2rem solid var(--card);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--text-muted);
+}
+
+.setup-way:hover {
+  background: var(--accent-wash);
+}
+
+.setup-way[aria-current="page"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.setup-way[aria-current="page"]::before {
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.setup-way > span {
+  grid-column: 2;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.first-restore-copies th:nth-child(n + 3),
+.first-restore-copies td:nth-child(n + 3) {
+  text-align: right;
+}
+
+/* After the restore (admin/after_restore.html): what is left to do. */
+.after-restore {
+  display: grid;
+  gap: 1.2rem;
+  max-width: 68rem;
+}
+
+.after-restore > p,
+.after-restore .setup-card > p {
+  margin: 0;
+}
+
+.after-restore .setup-card > p {
+  margin-bottom: 0.8rem;
+}
+
+.after-restore .model-list td {
+  padding-top: 0.7rem;
+  padding-bottom: 0.7rem;
+}
+
+.after-restore .model-list code,
+.after-restore .model-list p {
+  overflow-wrap: anywhere;
+}
+
+.after-restore .model-list p {
+  margin: 0.3rem 0 0;
+}
+
+.after-restore .model-list .after-restore-count {
+  padding-right: 1.6rem;
+  text-align: right;
+}
+
+.after-restore-path {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.after-restore-path input[type="text"] {
+  flex: 1 1 15rem;
+  min-width: 12rem;
+  max-width: none;
+}
+
+.after-restore-path .button,
+.after-restore-path button {
+  white-space: nowrap;
+}
+
+.after-restore-printers th:first-child {
+  width: 16rem;
+}
+
+.after-restore-key input[type="password"] {
+  width: 20rem;
+}
+
+.after-restore-done {
+  color: var(--ok);
+}
+
+.after-restore-foot {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.after-restore-foot p {
+  margin: 0;
+}
+
+.after-restore-foot button {
+  margin-left: auto;
+}
+
 /* The setup wizard's own steps (setup.html, setup_wizard.html). */
 .setup-fields {
   display: grid;
@@ -8235,7 +8407,10 @@ button[type="submit"].secondary:disabled {
 .database-where td:last-child { white-space: nowrap; }
 .database-job { margin: 0.75rem 0; }
 .database-import { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.database-restore-form fieldset { margin: 1rem 0 0; padding: 0.4rem 1rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; }
 .database-restore-form fieldset label { display: block; margin: 0.5rem 0; }
+.database-restore-form fieldset .meta { display: block; margin: 0.2rem 0 0 1.5rem; line-height: 1.45; }
+.setup-card .database-restore { width: auto; min-width: 20rem; }
 
 /* A line above each section, and none within one: a section's settings
    belong together. */
@@ -10016,6 +10191,31 @@ main:has(#stats-by-space:checked) .chart-table td.of-space {
 .print-folders code,
 .print-folder-leaving code {
   overflow-wrap: anywhere;
+}
+
+/* The new path of one that is not there, on a line of its own. */
+.print-folder-path {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+}
+
+.print-folder-path label {
+  margin: 0;
+}
+
+.print-folder-path input[type="text"] {
+  flex: 0 1 26rem;
+  min-width: 0;
+  max-width: none;
+  font-family: var(--mono);
+}
+
+.print-folders .name-cell-error {
+  flex: 1 1 100%;
+  margin: 0;
 }
 
 .print-folders-none {

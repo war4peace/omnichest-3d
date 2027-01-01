@@ -111,13 +111,14 @@ def _rows(chart) -> list[tuple[str, str, str, str, str]]:
 def test_every_file_is_counted_as_one_of_four_kinds_by_its_extension(conn, config):
     _pack(conn, config, "Dragon", {
         "dragon.STL": 60, "parts/wing.3mf": 20, "img/front.jpg": 5, "img/back.webp": 4,
-        "plate.gcode": 7, "readme.txt": 3, "LICENSE": 1, "v1.2/notes": 2,
+        "plate.gcode": 7, "readme.txt": 3, "LICENSE": 1, "v1.2/notes": 2, "plate_2.gcode.3mf": 30,
     })
 
     assert statistics.file_totals(conn, 1) == {
         statistics.MODELS: Total(2, 80),
         statistics.IMAGES: Total(2, 9),
-        statistics.PRINT_FILES: Total(1, 7),
+        # A `.gcode.3mf` holds G-code, and no model.
+        statistics.PRINT_FILES: Total(2, 37),
         # A folder's dot is no extension.
         statistics.OTHER_FILES: Total(3, 6),
     }

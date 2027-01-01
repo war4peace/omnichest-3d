@@ -163,3 +163,31 @@ func TestAnOpenerThatEndsInTimeIsNotCalledSlow(t *testing.T) {
 		t.Errorf("logged %s", text)
 	}
 }
+
+// A document that no program opens: xdg-open ends at once, and the user is
+// told. One that an opener is still busy with counts as opened.
+func TestADocumentNoProgramOpensIsAFailure(t *testing.T) {
+	capturedLog(t)
+	err := openedWith("/a/notes.md", "sh", "-c", "exit 4")
+	if err == nil || !strings.Contains(err.Error(), "no program") || !strings.Contains(err.Error(), "exit status 4") {
+		t.Errorf("%v", err)
+	}
+	if err := openedWith("/a/notes.md", "sh", "-c", "exit 0"); err != nil {
+		t.Error(err)
+	}
+	if err := openedWith("/a/notes.md", "no-such-opener-here"); err == nil {
+		t.Error("an opener that is not installed opened it")
+	}
+	started := time.Now()
+	if err := openedWith("/a/notes.md", "sleep", "20"); err != nil || time.Since(started) < documentWait {
+		t.Errorf("%v after %s", err, time.Since(started))
+	}
+}
+
+func TestOnlyAFileIsOpenedAsADocument(t *testing.T) {
+	for _, path := range []string{t.TempDir(), "/no/such/file.txt"} {
+		if err := (Desktop{}).OpenDocument(path); err == nil {
+			t.Errorf("%s was opened", path)
+		}
+	}
+}

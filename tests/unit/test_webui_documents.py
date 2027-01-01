@@ -1,4 +1,4 @@
-"""The Documents tab of the pack page (architecture.md, "Documents"): the
+"""The Documents tab of the pack page (architecture.md, "Documents and sliced files"): the
 list, a document shown or downloaded, and the selected ones as one ZIP."""
 
 import codecs
@@ -11,7 +11,7 @@ import pytest
 
 from omnichest3d import library_db
 from omnichest3d.execution import content_index
-from omnichest3d.webui import pack_documents
+from omnichest3d.webui import pack_documents, pack_file_tabs
 from omnichest3d.webui.auth import hash_password
 from tests.unit.test_webui_model_selection import _seed_pack as _models_only
 from tests.unit.test_webui_model_selection import client, config  # noqa: F401
@@ -107,7 +107,7 @@ def test_the_search_and_the_folder_hold_for_both_tabs(client, config):  # noqa: 
 
 
 def test_a_long_list_arrives_in_parts_and_a_tab_brings_its_bar(client, config, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(pack_documents, "PAGE_SIZE", 2)
+    monkeypatch.setattr(pack_file_tabs, "PAGE_SIZE", 2)
     pack_id = _pack(config, {f"{letter}.txt": b"x" for letter in "abcde"})
     page = _tab(client, pack_id)
     assert _listed(page) == ["a.txt", "b.txt"]
@@ -118,9 +118,9 @@ def test_a_long_list_arrives_in_parts_and_a_tab_brings_its_bar(client, config, m
     assert "chunk=1" not in _tab(client, pack_id, page=3), "the last part asks for no other"
 
     # A search swaps the list alone; a click on a tab takes the bar with it.
-    assert "document-selection" not in _tab(client, pack_id, HTMX, q="a").split("<table")[0]
+    assert "file-selection" not in _tab(client, pack_id, HTMX, q="a").split("<table")[0]
     swapped = _tab(client, pack_id, HTMX | {"HX-Target": "pack-files"})
-    assert 'id="document-selection"' in swapped
+    assert 'id="file-selection"' in swapped
     assert "<html" not in swapped and 'id="model-selection"' not in swapped
 
 
@@ -273,8 +273,8 @@ def test_the_selected_documents_come_as_one_zip(client, config, monkeypatch):  #
     (Path(config.stl_out_path) / "castle" / "b.txt").unlink()
     for ids, said in (((), "Select the documents to download first."), ((keys["b.txt"],), "can be read")):
         page = ask(*ids).text
-        assert said in page and "document-selection" in page
-    monkeypatch.setattr(pack_documents, "MAX_ZIP", 1)
+        assert said in page and "file-selection" in page
+    monkeypatch.setattr(pack_file_tabs, "MAX_ZIP", 1)
     assert "holds up to 1, and 2 are selected" in ask(keys["a.txt"], keys["b.txt"]).text
 
 

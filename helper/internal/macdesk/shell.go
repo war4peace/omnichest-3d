@@ -27,6 +27,34 @@ func appName(program string) string {
 // by macOS, with the files alone (appArgs).
 const startedAsApp = "app"
 
+// startedWithFiles is how a slicer is started whose app ignores the files
+// that macOS hands over (slicers.Recipe.MacArgs): with the files on its
+// command line (commandArgs).
+const startedWithFiles = "app, with the files as its arguments"
+
+// openArgs are `open`'s arguments for a slicer found as an app, by the way
+// that it is started.
+func openArgs(sandbox, app string, files []string) ([]string, error) {
+	switch sandbox {
+	case startedAsApp:
+		return appArgs(app, files)
+	case startedWithFiles:
+		return commandArgs(app, files)
+	}
+	return nil, fmt.Errorf("%s is started a way this helper does not know", app)
+}
+
+// commandArgs start the app at `app` with `files` as its own arguments. `-n`
+// starts a second copy where one runs: without it, `open` only brings that
+// one to the front, and the files are lost.
+func commandArgs(app string, files []string) ([]string, error) {
+	args, err := appArgs(app, files)
+	if err != nil {
+		return nil, err
+	}
+	return append([]string{"-n", "-a", app, "--args"}, args[2:]...), nil
+}
+
 // appArgs are `open`'s arguments for handing `files` to the app at
 // `app`: the app, then the files and nothing else. macOS gives them to
 // the copy already running, its window in front, so Windows'

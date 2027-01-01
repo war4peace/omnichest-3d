@@ -210,7 +210,8 @@ blanked in the exported file.
 open:
 
 1. The backup is checked, copied beside the database, and checked again, every page.
-2. A backup of the present database is made.
+2. A backup of the present database is made, unless the database holds no account and no
+   pack.
 3. The tool restarts, and exchanges the files before it opens anything.
 4. If the restored database does not open, the old files come back, and the page says
    why.
@@ -220,6 +221,51 @@ backup also holds the logins of its day.
 
 **Import** takes a backup from a computer, checks it the same way and opens the same
 question.
+
+**A new installation restores a backup before any account exists.** The first page offers
+the restore beside the admin account, with the same checks and the same exchange of the
+files. These addresses are open, since nobody can sign in yet, and refuse as soon as an
+account exists. They grant no more than the first page grants: whoever opens the first page
+of a new installation can become its admin.
+
+- **An account and a restore never both happen.** While a backup is being restored, the
+  first page creates no account. If an account was created a moment before, the restore
+  stops, because the restore would delete that account without a backup.
+- **The page that waits for the restart asks the login page** whether the server has started
+  again. After a failed restore there is still no account, so the login page sends the
+  question on to the first page, which gives the same answer and says why the restore failed.
+
+**A backup names folders as the old installation had them**, and holds no API key of a
+printer. So the first start after a restore looks at each library, each print folder and each
+printer, and keeps a note of what is left to do in the restored database. The page *After the
+restore* shows the note at each sign-in of an admin, until nothing is left or an admin closes
+the page.
+
+- **A library that is not there is set aside.** Its packs keep their records, and its path
+  brings the library back, on this page or on the Libraries page. A folder at the old path
+  that holds none of the library's packs counts as another folder. While the note is kept, a
+  library that is at its old path again comes back at the next start. A library that
+  `OMNICHEST_STL_OUT_PATH` names is not set aside, because the variable would bring the
+  library back at once. The page says that the variable or the mapping has to change.
+- **A folder without the library's packs is refused** as the new path. The next refresh would
+  mark every pack of the library as missing, and take the files in the folder for new packs.
+- **The new path is looked for** beside the old path, in the mapped folders and in the
+  folders directly inside the mapped folders. Forty packs, spread over the whole library, are
+  looked for in each folder. A folder that holds more than half of the forty is filled in,
+  and an admin confirms the path. The search ends after five seconds, so that a slow share
+  does not hold up the page.
+- **A print folder's new path** rewrites the paths of its prints and the list of print folders
+  in one transaction, so the prints keep their links. The Settings page does the same for a
+  print folder that is not there.
+
+**A Library only backup leaves thumbnails missing.** The tool can shrink the large pictures
+that are already in the library, or draw every model again. On 498 models of a library with
+686,000 models, a shrunk thumbnail and a drawn one differed by 1.6 of 255 per pixel on
+average. For the whole library, shrinking was estimated at 4 hours and drawing at 24 days. A
+large picture is a JPEG and has no transparency, so a shrunk thumbnail keeps the light-gray
+background in the dark theme. The choice is kept for each library until all its large pictures
+were looked at. A restart in the middle, or a library that is not there at first, therefore
+does not turn shrinking into drawing.
 
 ## Appdata retention
 
@@ -249,4 +295,6 @@ is not stopped.
 | `execution/move_packs.py` | Moving packs to another library |
 | `database_copies.py`, `webui/daily_backup.py` | Backups |
 | `database_export.py`, `database_uploads.py`, `database_restore.py` | Export, import and restore |
+| `webui/routes_first_restore.py` | The restore on the first page |
+| `after_restore.py`, `webui/routes_after_restore.py` | What a restore leaves to do, and the page that shows it |
 | `appdata.py` | What is removed at a start |

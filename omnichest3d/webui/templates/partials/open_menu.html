@@ -106,3 +106,59 @@
   {% endif %}
 </div>
 {% endmacro %}
+
+{# Open… for a sliced file: the button, and the slot its menu lands in
+   (webui/routes_open_files.py). Without JavaScript the link is a page with the
+   same menu. `address` is the file's own, and `look` the button's classes. #}
+{% macro open_button(address, look="mark-toggle row-open") %}
+<span class="open-anchor">
+  <a class="{{ look }}" data-open-menu href="{{ address }}/open-menu"
+     hx-get="{{ address }}/open-menu" hx-target="next .open-slot" hx-swap="innerHTML">Open&hellip;</a>
+  <span class="open-slot"></span>
+</span>
+{% endmacro %}
+
+{# Open for a document: no menu, because the document opens in the default
+   program of this browser's computer (webui/routes_open_files.py). The answer
+   lands in the page's #open-status, as a model's does. #}
+{% macro open_document(address, csrf_token) %}
+<form class="inline-form" method="post" action="{{ address }}/open"
+      hx-post="{{ address }}/open" hx-target="#open-status" hx-swap="innerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit" class="mark-toggle row-open"
+          title="Open this document in its default program on your computer">Open</button>
+</form>
+{% endmacro %}
+
+{# The menu of a sliced file: the programs of this browser's computer that open
+   its format, each by its own name, or the sentence that says why there are
+   none. Its folder is last, as in a model's menu. #}
+{% macro file_menu(file, menu, csrf_token, floating=False) %}
+<div class="open-menu{% if floating %} open-pop{% endif %}" role="group"
+     aria-label="Open {{ file.name }} on your computer">
+  {% if menu.problem %}
+  <span class="open-menu-head">{{ menu.problem }}</span>
+  {% if menu.computers_link %}<a href="/computers#this-browser">Computers</a>{% endif %}
+  {% else %}
+  <span class="open-menu-head">Open on {{ menu.computer_name }}</span>
+  {% endif %}
+  {% for program in menu.programs %}
+  <form class="inline-form" method="post" action="{{ file.address }}/open"
+        hx-post="{{ file.address }}/open" hx-target="#{{ file.answer }}" hx-swap="innerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="slicer" value="{{ program.id }}">
+    <button type="submit" class="open-choice">
+      {{- program.name }}{% if program.version %} {{ program.version }}{% endif -%}
+    </button>
+  </form>
+  {% endfor %}
+  {% if menu.shows_files %}
+  <form class="inline-form open-menu-folder" method="post" action="{{ file.address }}/show"
+        hx-post="{{ file.address }}/show" hx-target="#{{ file.answer }}" hx-swap="innerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="open-choice"
+            title="Show this file in its folder on {{ menu.computer_name }}">Its folder</button>
+  </form>
+  {% endif %}
+</div>
+{% endmacro %}

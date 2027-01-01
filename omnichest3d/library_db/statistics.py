@@ -169,10 +169,10 @@ def file_totals(conn: sqlite3.Connection, folder_id: int) -> dict[str, Total]:
     FILE_KINDS, in that order.
 
     The extension is taken here and not in SQL, so that it is read as the
-    rest of the tool reads it (content_kinds.ext_of), and asked of each
+    rest of the tool reads it (content_kinds.counted_ext), and asked of each
     extension once: 0.9 s for a library of 913,475 files."""
     by_ext: dict[str, list[int]] = defaultdict(lambda: [0, 0])
-    ext_of = content_kinds.ext_of
+    ext_of = content_kinds.counted_ext
     for relative_path, size in conn.execute(
         "SELECT f.relative_path, f.size_bytes FROM pack_files f JOIN packs p ON p.id = f.pack_id "
         "WHERE p.folder_id = ?",
@@ -348,7 +348,7 @@ def repeated_files(conn: sqlite3.Connection, folder_id: int, most: int) -> Repea
     shared: dict[int, list[int]] = defaultdict(lambda: [0, 0])
     #: (copies, the space they take, the file's path, its pack, how many packs)
     repeated: list[tuple[int, int, str, int, int]] = []
-    ext_of = content_kinds.ext_of
+    ext_of = content_kinds.counted_ext
 
     def add(total: list[int], count: int, size: int) -> None:
         total[0] += count

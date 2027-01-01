@@ -945,11 +945,24 @@ def print_jobs_outside(conn: sqlite3.Connection, roots: Collection[str]) -> list
             """
             SELECT j.id, j.path,
                    (SELECT COUNT(*) FROM print_job_objects o
-                     WHERE o.print_job_id = j.id AND o.link_state = 'confirmed') AS confirmed
+                     WHERE o.print_job_id = j.id AND o.pack_id IS NOT NULL
+                       AND o.confirmed_at IS NOT NULL) AS confirmed
             FROM print_jobs j ORDER BY j.id
             """
         )
         if not (prefixes and row["path"].startswith(prefixes))
+    ]
+
+
+def print_paths_under(conn: sqlite3.Connection, root: str) -> list[str]:
+    """Where the prints under `root` are recorded, by path: a range on the
+    path's index, as handover.prints_follow asks for them."""
+    root = root.rstrip("/")
+    return [
+        row[0]
+        for row in conn.execute(
+            "SELECT path FROM print_jobs WHERE path >= ? AND path < ? ORDER BY path", (root + "/", root + "0")
+        )
     ]
 
 

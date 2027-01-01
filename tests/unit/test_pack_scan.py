@@ -172,3 +172,17 @@ def test_a_model_is_a_model_whatever_program_opens_it(tmp_path):
     found = {relative_path for relative_path, _ext, _size in scan_pack(pack).model_rows}
 
     assert found == set(names)
+
+
+def test_a_sliced_plate_in_the_container_of_a_3mf_is_no_model(tmp_path):
+    """Bambu Studio writes G-code into a `.gcode.3mf`, and no triangle. The file
+    stays in the manifest, as every file of the pack."""
+    pack = _tree(tmp_path / "pack", {
+        "Mask.3mf": b"PK", "Mask - GCODE.gcode.3mf": b"PK", "a/Mask_plate_1.GCODE.3MF": b"PK", "gcode.3mf": b"PK",
+        "a.gcode.3mf/b.stl": b"solid",
+    })
+
+    scan = scan_pack(pack)
+
+    assert sorted(row[0] for row in scan.model_rows) == ["Mask.3mf", "a.gcode.3mf/b.stl", "gcode.3mf"]
+    assert len(scan.manifest_entries) == 5

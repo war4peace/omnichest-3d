@@ -106,6 +106,21 @@ func Active(found []Found, settings Settings) []Slicer {
 			Enabled:      !settings.isDisabled(recipe.ID),
 			Alternatives: installs,
 		})
+		if viewer := recipe.Viewer; viewer != nil {
+			out = append(out, Slicer{
+				ID:           viewer.ID,
+				Name:         viewer.Name,
+				Version:      pick.Version,
+				Program:      pick.Program,
+				AppID:        pick.AppID,
+				Form:         pick.Form,
+				Sandbox:      pick.Sandbox,
+				Args:         append([]string{}, viewer.Args...),
+				Formats:      append([]string{}, viewer.Formats...),
+				Technologies: append([]string{}, recipe.Technologies...),
+				Enabled:      !settings.isDisabled(viewer.ID),
+			})
+		}
 	}
 	for _, custom := range settings.Custom {
 		out = append(out, Slicer{
@@ -209,6 +224,9 @@ func NewCustom(name, program, technology string, formats []string, existing []Cu
 	}
 	for _, recipe := range Recipes {
 		taken[recipe.ID] = true
+		if recipe.Viewer != nil {
+			taken[recipe.Viewer.ID] = true
+		}
 	}
 	for n := 2; taken[id]; n++ {
 		id = "custom-" + slug + "-" + strconv.Itoa(n)

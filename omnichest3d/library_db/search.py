@@ -10,6 +10,7 @@ microseconds and one that matched too little would lose results.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 from collections.abc import Collection, Iterable, Sequence
@@ -556,8 +557,10 @@ _selectivity_seen: dict[tuple[str, str, int], tuple[float, bool]] = {}
 
 
 #: The fields a bare term unions. Each key in the query language is the
-#: same match narrowed to one of them (architecture.md, "Search").
-_ALL_TEXT_FIELDS = ("name", "category", "tag", "model")
+#: same match narrowed to one of them (architecture.md, "Search"). The files
+#: are all files of a pack, its models among them, so `model:` is no field
+#: of its own here.
+_ALL_TEXT_FIELDS = ("name", "category", "tag", "file")
 
 
 def _tag_arm_sql(user_id: int | None) -> str:
@@ -588,9 +591,8 @@ def _tag_arm_sql(user_id: int | None) -> str:
     )
 
 
-def _model_arm_sql(conn: sqlite3.Connection | None, term: str, *, explicit: bool) -> tuple[str, list]:
-    """The model-file-name arm, or `("", [])` when this term does not get
-    one.
+def _model_arm_sql(conn: sqlite3.Connection | None, term: str) -> tuple[str, list]:
+    """The model-file-name arm, which is `model:`.
 
     `models_fts` narrows to the paths containing every literal fragment
     of the term and the SAME `LIKE` then filters what comes back, so the
@@ -599,41 +601,16 @@ def _model_arm_sql(conn: sqlite3.Connection | None, term: str, *, explicit: bool
     arrangement that is safe.
 
     **A term with no three-character fragment cannot ask the index**
-    (`ab`, `v2`, `a*b`). In a BARE term it is dropped, so such a term
-    searches pack, category and tag names only, since against the models
-    it could only be the full scan, 135 ms a pass and three passes a
-    render, for a term that matches a large share of the library anyway.
-    Under an explicit `model:` it gets that scan instead: the reader
-    asked for file names in as many words, and `model:v2` matching
+    (`ab`, `v2`, `a*b`), and gets the full scan: `model:v2` matching
     nothing would be a lie rather than a saving. The twelve-term cap
     bounds what that can cost.
-
-    **The floor is a property of the TERM, not of the direction**, so a
-    negated bare term drops this arm exactly as the positive one does.
-    That is what keeps `v2` and `!v2` a partition of the library, and the
-    partition is the point: measured on one library, taking the arm only
-    when negated put `v2` at 6 packs and `!v2` at 309 of 335, leaving
-    twenty packs - the ones whose FILE names say v2 - in neither answer
-    and findable by neither. Landing them in `!v2` instead is not a lie,
-    because under three characters "says v2" means "in the fields a short
-    term searches", which is the same sentence the positive direction has
-    always been read by. `model:!v2` is how the file names are asked, and
-    it takes the scan in both directions.
 
     No connection means nobody can be asked how selective the term is -
     which is only ever a test composing SQL directly. The index is the
     right default there.
     """
     match = fts_match_for_like(term)
-    if match is None:
-        if not explicit:
-            return ("", [])
-        return (
-            "EXISTS (SELECT 1 FROM models m WHERE m.pack_id = p.id "
-            "AND m.relative_path LIKE ? ESCAPE '\\')",
-            [term],
-        )
-    if conn is not None and not _index_is_selective_enough(conn, term):
+    if match is None or (conn is not None and not _index_is_selective_enough(conn, term)):
         return (
             "EXISTS (SELECT 1 FROM models m WHERE m.pack_id = p.id "
             "AND m.relative_path LIKE ? ESCAPE '\\')",
@@ -646,6 +623,48 @@ def _model_arm_sql(conn: sqlite3.Connection | None, term: str, *, explicit: bool
     )
 
 
+def _file_arm_sql(fits: str, params: list) -> tuple[str, list]:
+    """A pack holding a file that `fits`, a condition on `f.relative_path`.
+
+    Every file of the pack, as the content index lists them. A pack whose
+    files have not been read yet is asked by its models, which are known from
+    the day the pack was accepted.
+
+    **No text index, unlike the models'.** The lookup reads the covering
+    index of (pack_id, relative_path) and stops at a pack's first file that
+    fits: 75 to 120 ms over the 948,000 files of a library of 11,000 packs for
+    a rare word, 18 ms for one that most packs hold. packs_with_text runs it
+    once a page.
+    """
+    return (
+        f"(EXISTS (SELECT 1 FROM pack_files f WHERE f.pack_id = p.id AND {fits}) "
+        f"OR (p.files_indexed_at IS NULL AND EXISTS (SELECT 1 FROM models f WHERE f.pack_id = p.id AND {fits})))",
+        [*params, *params],
+    )
+
+
+#: The end of a path after its last dot: SQLite has no function for it
+#: (file_kinds.SLICED_FILES). For a name without a dot it runs back into the
+#: folder, so it then holds a slash.
+_AFTER_LAST_DOT_SQL = "substr(f.relative_path, length(rtrim(f.relative_path, replace(f.relative_path, '.', ''))) + 1)"
+
+
+def _extension_arm_sql(extension: str) -> tuple[str, list]:
+    """`ext:`, a pack holding a file with this extension: a LIKE pattern too,
+    but of the extension alone, with nothing put around it. `gcode.3mf` is one.
+
+    A wildcard would run over dots and slashes, and `st*` find `a.stand/b.txt`.
+    So the part after the last dot is asked as well, in the few files that the
+    first comparison leaves: asked of every file it takes eight times as long.
+    """
+    fits = "f.relative_path LIKE ? ESCAPE '\\'"
+    params = [f"%.{extension}"]
+    if "%" in extension or "_" in extension:
+        fits += f" AND {_AFTER_LAST_DOT_SQL} LIKE ? ESCAPE '\\' AND instr({_AFTER_LAST_DOT_SQL}, '/') = 0"
+        params.append(extension.rpartition(".")[2])
+    return _file_arm_sql(fits, params)
+
+
 def _text_term_sql(
     conn: sqlite3.Connection | None,
     term: str,
@@ -656,11 +675,13 @@ def _text_term_sql(
 ) -> tuple[str, list]:
     """One search term, ORed across the fields it is allowed to match.
 
-    The pack's own name is still a plain scan, and deliberately: `packs`
+    The pack's own name is a plain scan, and deliberately: `packs`
     is 11,768 rows against `models`' 729,062, so it costs under a
     millisecond and indexing it would mean a second FTS table over a
     second content table for no measurable gain. The category is the
-    same scan over the same rows, so it is very nearly free to add.
+    same scan over the same rows, so it is very nearly free to add. The
+    files come last, and are read only for a pack that nothing before them
+    found.
 
     **A negated term is NOT over the whole disjunction**, never over one
     arm: `!dragon` is "no field of this pack says dragon", and negating
@@ -681,10 +702,6 @@ def _text_term_sql(
     """
     arms: list[str] = []
     params: list = []
-    # NOT `or negated`: the three-character floor applies to a term in
-    # both directions, or a term and its negation stop covering the
-    # library between them. See _model_arm_sql.
-    explicit = tuple(fields) != _ALL_TEXT_FIELDS
     for field in fields:
         if field == "name":
             arms.append("p.display_name LIKE ? ESCAPE '\\'")
@@ -698,16 +715,17 @@ def _text_term_sql(
             if user_id is not None:
                 params.append(user_id)
         elif field == "model":
-            sql, arm_params = _model_arm_sql(conn, term, explicit=explicit)
-            if sql:
-                arms.append(sql)
-                params.extend(arm_params)
-    if not arms:
-        # Every arm declined this term, which now only happens against a
-        # field set that is somehow empty. Match nothing rather than
-        # everything - or, negated, everything rather than nothing,
-        # which is the same statement about a term nothing can test.
-        return ("1" if negated else "0", [])
+            sql, arm_params = _model_arm_sql(conn, term)
+            arms.append(sql)
+            params.extend(arm_params)
+        elif field == "file":
+            sql, arm_params = _file_arm_sql("f.relative_path LIKE ? ESCAPE '\\'", [term])
+            arms.append(sql)
+            params.extend(arm_params)
+        elif field == "extension":
+            sql, arm_params = _extension_arm_sql(term)
+            arms.append(sql)
+            params.extend(arm_params)
     joined = f"({' OR '.join(arms)})" if len(arms) > 1 else arms[0]
     return (f"NOT COALESCE({joined}, 0)" if negated else joined, params)
 
@@ -748,6 +766,9 @@ def _filter_clauses(
     name_terms: list[str | Term] | None = None,
     tag_terms: list[str | Term] | None = None,
     model_terms: list[str | Term] | None = None,
+    file_terms: list[str | Term] | None = None,
+    ext_terms: list[str | Term] | None = None,
+    found: Collection[int] | None = None,
     technologies: list[str | Term] | None = None,
     statuses: list[str | Term] | None = None,
     favorite: bool | None = None,
@@ -787,10 +808,15 @@ def _filter_clauses(
     if not_in_line := not_in_line_sql(conn):
         clauses.append(not_in_line)
 
+    # What packs_with_text found, in place of the terms themselves.
+    if found is not None:
+        clauses.append("p.id IN (SELECT value FROM json_each(?))")
+        params.append(json.dumps(list(found)))
+
     for value in any_terms or []:
         term, negated = _as_term(value)
         # A bare term searches EVERYTHING: the pack's name, its
-        # category, its tags and its model file names. "A loose string
+        # category, its tags and the names of its files. "A loose string
         # search will be comprehensive, yet still allowing disciplined
         # searching" - the keys below are the same match narrowed to one
         # of these fields, so they partition what this unions.
@@ -826,6 +852,13 @@ def _filter_clauses(
         )
         clauses.append(sql)
         params.extend(term_params)
+
+    for field, values in (("file", file_terms), ("extension", ext_terms)):
+        for value in values or []:
+            term, negated = _as_term(value)
+            sql, term_params = _text_term_sql(conn, term, fields=(field,), user_id=user_id, negated=negated)
+            clauses.append(sql)
+            params.extend(term_params)
 
     # `IN (SELECT pack_id ...)` rather than a correlated EXISTS for both
     # of these, so the partial covering indexes added in schema 20 can
@@ -1068,6 +1101,25 @@ def _facet_query(filters: dict, conn: sqlite3.Connection | None = None) -> tuple
     ]
 
 
+def packs_with_text(
+    conn: sqlite3.Connection, *, user_id: int | None = None, **terms: list[str | Term]
+) -> list[int] | None:
+    """The packs that every text term fits - the `..._terms` lists of
+    search_packs - or None when there is no term.
+
+    A page needs the answer three times: for the list, for how many packs
+    there are, and for the counts of the filters. A word costs one look
+    through the names of all files, and the search box asks 300 ms after the
+    last key, so the page asks once, here, and hands the packs to each of the
+    three as `found`.
+    """
+    if not any(terms.values()):
+        return None
+    # Hidden packs too: each of the three applies its own rule about them.
+    where_sql, params = _filter_clauses(conn, user_id=user_id, **terms)
+    return [row[0] for row in conn.execute(f"SELECT p.id FROM packs p WHERE {where_sql}", params)]
+
+
 @dataclass(frozen=True)
 class PackFacets:
     """What the filter row draws above the list: how many packs sit
@@ -1086,6 +1138,9 @@ def pack_facet_counts(
     name_terms: list[str | Term] | None = None,
     tag_terms: list[str | Term] | None = None,
     model_terms: list[str | Term] | None = None,
+    file_terms: list[str | Term] | None = None,
+    ext_terms: list[str | Term] | None = None,
+    found: Collection[int] | None = None,
     technologies: list[str | Term] | None = None,
     statuses: list[str | Term] | None = None,
     favorite: bool | None = None,
@@ -1135,6 +1190,9 @@ def pack_facet_counts(
         "name_terms": name_terms,
         "tag_terms": tag_terms,
         "model_terms": model_terms,
+        "file_terms": file_terms,
+        "ext_terms": ext_terms,
+        "found": found,
         "technologies": technologies,
         "statuses": statuses,
         "favorite": favorite,
@@ -1195,6 +1253,9 @@ def search_packs(
     name_terms: list[str | Term] | None = None,
     tag_terms: list[str | Term] | None = None,
     model_terms: list[str | Term] | None = None,
+    file_terms: list[str | Term] | None = None,
+    ext_terms: list[str | Term] | None = None,
+    found: Collection[int] | None = None,
     technologies: list[str | Term] | None = None,
     statuses: list[str | Term] | None = None,
     favorite: bool | None = None,
@@ -1217,7 +1278,8 @@ def search_packs(
     (see webui/search_query.py's glob_to_like) - this function only
     composes the WHERE clause, it doesn't do glob translation itself.
     Each entry is a `Term`, or a plain `str` meaning an un-negated one;
-    `categories` and `libraries` hold exact names rather than patterns.
+    `categories` and `libraries` hold exact names rather than patterns, and
+    `ext_terms` patterns of the extension alone (extension_to_like).
 
     favorite and wishlist are TRI-STATE: True filters to marked, False to
     unmarked, None doesn't filter (fav:no and wish:no are False, not
@@ -1246,6 +1308,9 @@ def search_packs(
         name_terms=name_terms,
         tag_terms=tag_terms,
         model_terms=model_terms,
+        file_terms=file_terms,
+        ext_terms=ext_terms,
+        found=found,
         technologies=technologies,
         statuses=statuses,
         favorite=favorite,

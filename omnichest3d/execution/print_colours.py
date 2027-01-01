@@ -54,6 +54,7 @@ from pathlib import Path
 from omnichest3d import colour_difference, library_db, needed, settings, spoolman
 from omnichest3d.cancellation import is_cancelled
 from omnichest3d.config import Config
+from omnichest3d.constants import SLICED_3MF_ENDING
 from omnichest3d.webui import colour_matches
 
 logger = logging.getLogger(__name__)
@@ -72,7 +73,7 @@ class GivenResult:
 
 
 def is_sliced(name: str) -> bool:
-    return name.lower().endswith(".gcode.3mf")
+    return name.lower().endswith(SLICED_3MF_ENDING)
 
 
 def _stem(name: str) -> str:

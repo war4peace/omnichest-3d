@@ -1,0 +1,23 @@
+{# One folder's backups on the first page. #}
+{% if place.copies %}
+<table class="model-list first-restore-copies">
+  <thead>
+    <tr><th>Made</th><th>Holds</th><th>Packs</th><th>Size</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for copy in place.copies %}
+    <tr>
+      <td><time datetime="{{ copy.taken }}">{{ copy.taken }}</time></td>
+      <td>{{ copy.holds }}</td>
+      <td>{% if copy.packs is none %}Cannot be read{% else %}{{ "{:,}".format(copy.packs) }}{% endif %}</td>
+      <td>{{ copy.size }}</td>
+      <td><a href="{{ copy.restore }}">Restore&hellip;</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% elif place.why %}
+<p class="error">The folder <code>{{ place.path }}</code> is not working: {{ place.why }}</p>
+{% else %}
+<p class="meta">No backups were found in <code>{{ place.path }}</code>.</p>
+{% endif %}

@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% import "_macros.html" as macros %}
 {% block title %}{{ name }} - Prints{% endblock %}
+{% block head %}
+{% if paired %}{% include "partials/open_menu_script.html" %}{% endif %}
+{% endblock %}
 {% block content %}
 {#
 One print job. Also the only page in the WebUI that can settle an
@@ -15,6 +18,8 @@ the job - its picture, its printer, and what else was on the plate.
 <div class="pack-actions print-actions">
   <a class="button" href="/prints/{{ job.id }}/download">Download</a>
   {% if paired %}
+  {% import "partials/open_menu.html" as openmenu %}
+  {{ openmenu.open_button('/prints/' ~ job.id, 'button') }}
   {% from "partials/print_open_folder.html" import open_folder %}
   {{ open_folder(job.id, 'print-opened', csrf_token) }}
   {% endif %}

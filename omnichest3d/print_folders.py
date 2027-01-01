@@ -18,10 +18,12 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import zlib
 from pathlib import Path
 
 from omnichest3d import library_db, library_folders, settings, share_address
 from omnichest3d.config import Config
+from omnichest3d.library_db import handover
 
 
 class PrintFolderRefused(ValueError):
@@ -43,11 +45,12 @@ def roots(config: Config, conn: sqlite3.Connection, folders: tuple[Path, ...] | 
     return folders or tuple(library.path for library in library_folders.folders(conn))
 
 
-def checked(conn: sqlite3.Connection, config: Config, text: str) -> Path:
+def checked(conn: sqlite3.Connection, config: Config, text: str, *, moving: Path | None = None) -> Path:
     """The folder typed or browsed to, normalized, once it can be a print
     folder: there, a folder, listable, in a folder the container maps, and
     neither one of the list nor inside or holding one. PrintFolderRefused
-    with the sentence otherwise."""
+    with the sentence otherwise. `moving` is one of the list whose new path
+    this is, so not counted (move)."""
     typed = str(text).strip()
     if not typed:
         raise PrintFolderRefused("Type the folder's path inside the container, such as /prints.")
@@ -71,6 +74,8 @@ def checked(conn: sqlite3.Connection, config: Config, text: str) -> Path:
     if share_address.inside_no_mapping(path):
         raise PrintFolderRefused(library_folders.NOT_MAPPED.format(path=path))
     for folder in named(config, conn):
+        if folder == moving:
+            continue
         if path == folder:
             raise PrintFolderRefused(f"{path} is already a print folder.")
         if path.is_relative_to(folder):
@@ -95,3 +100,46 @@ def change(conn: sqlite3.Connection, config: Config, folders: tuple[Path, ...], 
         conn, settings.PRINT_FOLDERS.key, settings.PRINT_FOLDERS.text(folders), user_id=user_id
     )
     return library_db.delete_print_jobs(conn, [row["id"] for row in gone])
+
+
+def is_there(conn: sqlite3.Connection, folder: Path) -> bool:
+    """Whether a print folder is there, and does not list nothing while
+    prints are recorded in it, as a share that is not mounted does."""
+    try:
+        with os.scandir(folder) as entries:
+            if next(entries, None) is not None:
+                return True
+    except OSError:
+        return False
+    return not library_db.print_paths_under(conn, str(folder))
+
+
+def number_of(folder: Path | str) -> int:
+    """What an address names a print folder by. Taken from its path, and
+    not its place in the list, which another admin may change meanwhile."""
+    return zlib.crc32(os.fsencode(folder))
+
+
+def move(conn: sqlite3.Connection, config: Config, folder: Path, text: str, *, user_id: int | None) -> Path:
+    """A print folder of the list at a new path, with its prints, which
+    keep their links and history: `folder` is where the list and the
+    prints have it. A path with none of its prints is refused, since the
+    next reading would take every one of them off the Prints page. Returns
+    the new path."""
+    folders = named(config, conn)
+    if folder not in folders:
+        raise PrintFolderRefused(f"{folder} is not a print folder anymore.")
+    path = checked(conn, config, text, moving=folder)
+    prints = library_folders.below(folder, library_db.print_paths_under(conn, str(folder)))
+    if prints and not library_folders.holds_one_of(path, prints):
+        raise PrintFolderRefused(f"No print of {folder} is in {path}. The path was not changed.")
+    # One transaction: set_setting's commit ends the one prints_follow
+    # begins.
+    handover.prints_follow(conn, str(folder), str(path))
+    library_db.set_setting(
+        conn,
+        settings.PRINT_FOLDERS.key,
+        settings.PRINT_FOLDERS.text(tuple(path if one == folder else one for one in folders)),
+        user_id=user_id,
+    )
+    return path

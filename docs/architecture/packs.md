@@ -13,7 +13,7 @@ for libraries with hundreds of thousands of models.
 | [The index behind the search](#the-index-behind-the-search) | Why the index is fast, and when the search does without the index |
 | [The pack list](#the-pack-list) | Filters, order, and coming back |
 | [The pack page](#the-pack-page) | Models, folders and editing |
-| [Documents](#documents) | Instructions, credits and licenses, shown safely |
+| [Documents and sliced files](#documents-and-sliced-files) | The files of a pack that are not models: listed, shown safely, downloaded |
 | [A selection](#a-selection) | Acting on several packs or models |
 | [Print technology, printed status, marks](#print-technology-printed-status-marks) | What people set |
 | [Tags](#tags) | Shared words, and hiding one |
@@ -23,12 +23,12 @@ for libraries with hundreds of thousands of models.
 
 ## Search
 
-**A plain word searches everything**: the names of packs, categories, tags and model
-files. **A key narrows the search to one field**, such as `tag:` or `in:`. Someone who
-types less finds more.
+**A plain word searches everything**: the names of packs, categories, tags and all files
+in a pack. **A key narrows the search to one field**, such as `tag:` or `file:`. Someone
+who types less finds more.
 
 - **A term matches any part of a name.** `*` and `?` stand for letters in between, and
-  do not tie the term to the start.
+  do not tie the term to the start. Only `ext:`, `in:` and `library:` take a whole name.
 - **`!` turns any term around**, and a term and its opposite always make up the whole
   library. Otherwise a pack could exist that no search finds.
 - **A key that the tool does not know changes nothing**, and the page says that the key
@@ -43,14 +43,20 @@ The manual lists [every key](../manual/finding-packs.md).
 ## The index behind the search
 
 A full-text index holds the paths of all models, in fragments of three letters. The
-index answers the same question as a plain search for a part of a name, without reading
-every path.
+index serves the key `model:`. The index answers the same question as a plain search for a
+part of a name, without reading every path.
 
 - **A very common word is searched without the index.** The plain search stops at the
   first model of a pack that fits, and is faster if almost every pack has such a model.
   The tool asks the index how common the word is, and then chooses.
-- **A word of one or two letters does not search the model files.** The index has no
+- **A word of one or two letters is searched without the index.** The index has no
   fragment for such a short word.
+- **The names of all files have no full-text index.** A word without a key, `file:` and
+  `ext:` read the list of files that the tool keeps for each pack, and stop at the first
+  file of a pack that fits. Reading 948,000 names took about 0.1 seconds. A full-text index
+  for so many names would make the database larger, and every refresh slower.
+- **A page reads the names once.** The list, the number of packs and the counts of the
+  filters share the result.
 - **The index is left out of backups**, and built again when a backup is restored.
 
 ## The pack list
@@ -81,23 +87,38 @@ every path.
 - **The search on this page has no keys.** Within one pack there is nothing for a key to
   narrow.
 - **An admin sees more on the same page**, and not on a page of their own.
-- **Models and documents are two tabs of one list.** A click on a tab swaps the list and
-  the bar of the selection above the list. Nothing else on the page moves. The search and
-  the folder hold for both tabs, and each tab shows how many files they leave.
+- **Models, documents and sliced files are three tabs of one list.** A click on a tab
+  swaps the list and the bar of the selection above the list. Nothing else on the page
+  moves. The search and the folder hold for every tab, and each tab shows how many files
+  the search and the folder leave. A pack without documents has no tab for documents, and a
+  pack without sliced files has no tab for sliced files.
 
-## Documents
+## Documents and sliced files
 
 A document is a `.pdf`, `.txt` or `.md` file in the folder of a pack. In the library that
 the tab was measured on, one pack in five holds documents, and most of these packs hold
-fewer than ten.
+fewer than ten. A sliced file is ready for a printer, such as a `.gcode` or `.ctb` file.
 
-- **Documents have no table of their own.** The content index lists every file of every
-  pack, and the end of the name says which files are documents.
+- **Documents and sliced files have no table of their own.** The content index lists every
+  file of every pack, and the end of the name says what a file is. The formats of sliced
+  files are `PRINT_FILE_EXTS` in `constants.py`.
+- **A `.gcode.3mf` file is a sliced file, and no model.** Bambu Studio saves a sliced plate
+  in the container of a `.3mf` file: G-code, pictures of the plate and settings. The place
+  for the model is empty. `content_kinds.counted_ext` says what a file is counted as, for
+  every list of models and of sliced files. A `.3mf` file with any other name is a model,
+  also if the file carries G-code beside the model.
+- **The server looks up the end of a name in the list of sliced formats**, and does not
+  compare the name with each format in turn. For a pack of 31,000 files, counting the
+  sliced files took 26 ms instead of 52 ms.
 - **PDFs come first in the list.** Instructions are usually PDFs, and most text files are
   credits and licenses.
-- **The address of a document holds a key made from the document's path.** A document has
-  no number, because each reading of a pack writes the index anew. The server looks the
-  key up among the documents of the pack, so no path ever comes from the browser.
+- **The address of a file holds a key made from the file's path.** A document or a sliced
+  file has no number, because each reading of a pack writes the index anew. The server
+  looks the key up among the files of the tab, so no path ever comes from the browser.
+- **A document opens in two ways.** A click on the name shows the document in the browser, and
+  **Open** hands the document to [the helper](helper.md#what-the-server-sends), for a user with
+  a paired computer. Only **Open** leads to the library's own file, which the user's program
+  can change.
 - **The browser shows a PDF, in a tab of its own.** The tool sends the file as a PDF and
   forbids the browser to guess another type.
 - **The tool shows a text in a pop-up.** A text file does not say how its letters are
@@ -198,6 +219,6 @@ the database.
 | `library_db/` | The queries, the index, marks, tags and hidden packs |
 | `webui/routes_library.py`, `webui/routes_tags.py` | The pack list, the pack page and the Tags page |
 | `webui/routes_admin_packs.py`, `webui/routes_admin_pack_files.py`, `webui/queue_walk.py` | What an admin does to packs |
-| `library_db/documents.py`, `webui/pack_documents.py`, `webui/routes_documents.py` | The documents of a pack |
+| `library_db/file_kinds.py`, `webui/pack_file_tabs.py`, `webui/pack_documents.py`, `webui/routes_pack_files.py` | The documents and the sliced files of a pack |
 | `webui/model_selection.py`, `webui/downloads.py` | Selected models, and zips |
 | `webui/going.py` | What a pop-up shows before a deletion |
